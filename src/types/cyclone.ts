@@ -136,6 +136,9 @@ export interface CycloneProviderHealth {
   error?: string | null;
 }
 
+export type CycloneFeedState = 'LIVE' | 'CACHED' | 'UNAVAILABLE' | 'ERROR';
+export type CycloneDataState = CycloneFeedState;
+
 export interface CyclonePayload {
   systems: WeatherSystemEvent[];
   activeCount: number;
@@ -145,6 +148,8 @@ export interface CyclonePayload {
   utCount: number;
   totalRegions: number;
   lastSync: string;
+  dataStatus?: CycloneFeedState;
+  dataState?: CycloneDataState;
   providerHealth: {
     imdCyclone: CycloneProviderHealth;
     imdWarnings: CycloneProviderHealth;

@@ -4,7 +4,7 @@
 // OpenFreeMap vector style customization + 15° planetary graticule.
 // ====================================================================
 
-import type { Map as MapLibreMap } from 'maplibre-gl';
+import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import {
   computeInitialGlobeZoom,
   WORLD_LOCATIONS,
@@ -12,6 +12,112 @@ import {
   type WorldRegionKey,
 } from '../config/globalMapConfig';
 import { fixMapGlyphFonts, MAUSAM_MAP_FONT } from './map/fixGlyphFonts';
+
+export const MAUSAM_RADAR_SOURCE_ID = 'mausam-global-radar-src';
+export const MAUSAM_RADAR_LAYER_ID = 'mausam-global-radar-layer';
+
+export function switchMapProjection(
+  map: MapLibreMap,
+  projection: GlobalMapProjection
+): void {
+  const currentCenter = map.getCenter();
+  const currentZoom = map.getZoom();
+
+  map.stop();
+
+  if (typeof map.setProjection === 'function') {
+    map.setProjection({ type: projection });
+  }
+
+  map.easeTo({
+    center: [currentCenter.lng, currentCenter.lat],
+    zoom: Math.max(1.5, currentZoom),
+    pitch: projection === 'mercator' ? 0 : 12,
+    bearing: projection === 'mercator' ? 0 : -6,
+    duration: 450,
+    essential: true,
+  });
+}
+
+export interface SyncGlobalRadarOptions {
+  visible: boolean;
+  tileUrl: string | null;
+  opacity: number;
+  lastAppliedTileUrl: string | null;
+  beforeLayerId?: string;
+}
+
+/**
+ * Idempotent MapLibre raster radar lifecycle:
+ * - Creates the raster source & layer at most once per style load.
+ * - Updates tile URL via setTiles() ONLY when the tile URL actually changes.
+ * - Updates visibility via setLayoutProperty() and opacity via setPaintProperty().
+ * - Never destroys and recreates the source/layer during timeline playback or layer toggles.
+ */
+export function syncGlobalRadarLayer(
+  map: MapLibreMap,
+  options: SyncGlobalRadarOptions
+): string | null {
+  const { visible, tileUrl, opacity, lastAppliedTileUrl, beforeLayerId } = options;
+
+  if (!visible || !tileUrl) {
+    if (map.getLayer(MAUSAM_RADAR_LAYER_ID)) {
+      map.setLayoutProperty(MAUSAM_RADAR_LAYER_ID, 'visibility', 'none');
+    }
+    return lastAppliedTileUrl;
+  }
+
+  let appliedUrl = lastAppliedTileUrl;
+  const existingSource = map.getSource(MAUSAM_RADAR_SOURCE_ID) as RasterTileSource | undefined;
+
+  if (!existingSource) {
+    map.addSource(MAUSAM_RADAR_SOURCE_ID, {
+      type: 'raster',
+      tiles: [tileUrl],
+      tileSize: 256,
+      maxzoom: 10,
+    });
+    appliedUrl = tileUrl;
+  } else if (appliedUrl !== tileUrl) {
+    if (typeof existingSource.setTiles === 'function') {
+      existingSource.setTiles([tileUrl]);
+    } else {
+      // Fallback only for mocks/engines lacking RasterTileSource.setTiles
+      if (map.getLayer(MAUSAM_RADAR_LAYER_ID)) map.removeLayer(MAUSAM_RADAR_LAYER_ID);
+      map.removeSource(MAUSAM_RADAR_SOURCE_ID);
+      map.addSource(MAUSAM_RADAR_SOURCE_ID, {
+        type: 'raster',
+        tiles: [tileUrl],
+        tileSize: 256,
+        maxzoom: 10,
+      });
+    }
+    appliedUrl = tileUrl;
+  }
+
+  if (!map.getLayer(MAUSAM_RADAR_LAYER_ID)) {
+    const targetBeforeId =
+      beforeLayerId && map.getLayer(beforeLayerId) ? beforeLayerId : undefined;
+    map.addLayer(
+      {
+        id: MAUSAM_RADAR_LAYER_ID,
+        type: 'raster',
+        source: MAUSAM_RADAR_SOURCE_ID,
+        layout: { visibility: 'visible' },
+        paint: {
+          'raster-opacity': opacity,
+          'raster-fade-duration': 180,
+        },
+      },
+      targetBeforeId
+    );
+  } else {
+    map.setLayoutProperty(MAUSAM_RADAR_LAYER_ID, 'visibility', 'visible');
+    map.setPaintProperty(MAUSAM_RADAR_LAYER_ID, 'raster-opacity', opacity);
+  }
+
+  return appliedUrl;
+}
 
 export function resetGlobalView(
   map: MapLibreMap,
@@ -26,20 +132,24 @@ export function resetGlobalView(
   map.flyTo({
     center: [...target.center],
     zoom: projection === 'globe' ? responsiveGlobeZoom : 1.5,
-    pitch: projection === 'globe' ? target.pitch : 10,
+    pitch: projection === 'globe' ? target.pitch : 0,
     bearing: projection === 'globe' ? target.bearing : 0,
     duration: 1100,
     essential: true,
   });
 }
 
-export function flyToRegion(map: MapLibreMap, region: WorldRegionKey): void {
+export function flyToRegion(
+  map: MapLibreMap,
+  region: WorldRegionKey,
+  projection: GlobalMapProjection = 'globe'
+): void {
   const target = WORLD_LOCATIONS[region];
   map.flyTo({
     center: [...target.center],
     zoom: target.zoom,
-    pitch: target.pitch,
-    bearing: target.bearing,
+    pitch: projection === 'mercator' ? 0 : target.pitch,
+    bearing: projection === 'mercator' ? 0 : target.bearing,
     duration: 1200,
     essential: true,
   });
@@ -49,7 +159,8 @@ export function flyToCoordinates(
   map: MapLibreMap,
   longitude: number,
   latitude: number,
-  zoom = 6.2
+  zoom = 6.2,
+  projection: GlobalMapProjection = 'globe'
 ): void {
   if (
     !Number.isFinite(longitude) ||
@@ -65,7 +176,8 @@ export function flyToCoordinates(
   map.flyTo({
     center: [longitude, latitude],
     zoom: Math.min(14.5, Math.max(1.2, zoom)),
-    pitch: 24,
+    pitch: projection === 'mercator' ? 0 : 24,
+    bearing: projection === 'mercator' ? 0 : undefined,
     duration: 1150,
     essential: true,
   });

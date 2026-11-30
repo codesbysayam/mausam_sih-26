@@ -4,25 +4,24 @@
 //
 // Rules enforced:
 // 1. Single authoritative client-side data service for Cyclone Tracker.
-// 2. Real-time synchronization with server gateway (/api/cyclone).
-// 3. Truthful meteorological reporting: Never invent a cyclone or landfall.
-// 4. Clearly distinguishes between Marine Cyclone, Inland Depression,
-//    and Dissipated Historical Archives.
-// 5. Normalizes all bulletins, tracks, threats, and provider diagnostics.
+// 2. Real-time synchronization with same-origin server gateway (/api/cyclone).
+// 3. Truthful meteorological reporting: Never invent a cyclone or all-clear.
+// 4. Five-minute cache TTL, five-minute failure cooldown, zero 60s polling.
+// 5. Explicit data provenance: LIVE | CACHED | UNAVAILABLE | ERROR.
 // ====================================================================
 
 import {
   CyclonePayload,
+  CycloneFeedState,
   WeatherSystemEvent,
   RegionalWarningStatus,
   CycloneProviderHealth,
   WeatherSystemForecastPoint,
-  WarningLevel,
   ThreatLevel,
 } from '../types/cyclone';
 
 export interface MarineWarningInfo {
-  status: 'NO_STORM_WARNING' | 'WARNING_ACTIVE';
+  status: 'NO_STORM_WARNING' | 'WARNING_ACTIVE' | 'DATA_UNAVAILABLE';
   title: string;
   bulletinText: string;
   issuedAt: string;
@@ -41,7 +40,9 @@ export interface SystemStatusSummary {
   stageProtocolLabel: string;
   headline: string;
   subHeadline: string;
-  statusBadge: 'NORMAL' | 'WATCH' | 'ALERT' | 'WARNING';
+  statusBadge: 'NORMAL' | 'WATCH' | 'ALERT' | 'WARNING' | 'UNAVAILABLE';
+  dataStatus?: CycloneFeedState;
+  lastSync?: string;
 }
 
 export interface RainfallThreatSummary {
@@ -62,31 +63,40 @@ export class CycloneLiveDataService {
   private static instance: CycloneLiveDataService;
 
   private cachedPayload: CyclonePayload | null = null;
-  private lastFetchTime: number = 0;
-  private readonly CACHE_TTL_MS = 60 * 1000; // 60 seconds
+  private lastFetchTime = 0;
+
+  private readonly CACHE_TTL_MS = 5 * 60 * 1000;
+  private readonly FAILURE_COOLDOWN_MS = 5 * 60 * 1000;
+  private readonly MAX_BACKOFF_MS = 15 * 60 * 1000;
+  private readonly REQUEST_TIMEOUT_MS = 12000;
+
   private inFlightPromise: Promise<CyclonePayload> | null = null;
   private abortController: AbortController | null = null;
+  private cancelReason: 'none' | 'timeout' | 'manual-destroy' = 'none';
+
+  private lastFailureTime = 0;
+  private cooldownUntil = 0;
+  private lastFailureState: 'UNAVAILABLE' | 'ERROR' = 'UNAVAILABLE';
+  private lastFailureMessage = '';
+  private lastWarningTime = 0;
+
   private listeners: Set<CycloneDataListener> = new Set();
-  private autoRefreshTimer: any = null;
+
+  private onlineHandler: (() => void) | null = null;
 
   private constructor() {
-    if (typeof window !== 'undefined') {
-      // Re-sync on network reconnect and tab visibility change
-      window.addEventListener('online', () => {
-        this.fetchCycloneData(true).catch(() => {});
-      });
+    if (typeof window === 'undefined') return;
 
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && this.isCacheStale()) {
-          this.fetchCycloneData(true).catch(() => {});
-        }
-      });
+    this.onlineHandler = () => {
+      if (this.isFailureCooldownOver()) {
+        void this.fetchCycloneData(false);
+      }
+    };
 
-      // 60-second background refresh interval
-      this.autoRefreshTimer = setInterval(() => {
-        this.fetchCycloneData(false).catch(() => {});
-      }, 60 * 1000);
-    }
+    window.addEventListener('online', this.onlineHandler);
+
+    // Deliberately no setInterval and no visibilitychange auto-fetches.
+    // Refresh is strictly state-driven (explicit demand, online recovery after cooldown, or manual retry).
   }
 
   public static getInstance(): CycloneLiveDataService {
@@ -96,72 +106,305 @@ export class CycloneLiveDataService {
     return CycloneLiveDataService.instance;
   }
 
+  private resolveTargetUrl(forceRefresh: boolean): string {
+    const configured =
+      typeof import.meta !== 'undefined' && import.meta.env
+        ? import.meta.env.VITE_MAUSAM_CYCLONE_API_URL?.trim()
+        : undefined;
+
+    const base = configured || '/api/cyclone';
+    const separator = base.includes('?') ? '&' : '?';
+    const hasMode = /(?:[?&])mode=/i.test(base);
+    let url = hasMode ? base : `${base}${separator}mode=bundle`;
+    if (forceRefresh) {
+      url += '&force=1';
+    }
+    return url;
+  }
+
+  private isFailureCooldownOver(): boolean {
+    if (!this.lastFailureTime && !this.cooldownUntil) return true;
+    const now = Date.now();
+    const targetUntil = Math.max(
+      this.cooldownUntil,
+      this.lastFailureTime + this.FAILURE_COOLDOWN_MS
+    );
+    return now >= targetUntil;
+  }
+
   public isCacheStale(): boolean {
     if (!this.cachedPayload) return true;
     return Date.now() - this.lastFetchTime > this.CACHE_TTL_MS;
   }
 
   public getCachedPayload(): CyclonePayload | null {
-    return this.cachedPayload;
+    if (!this.cachedPayload) return null;
+    return {
+      ...this.cachedPayload,
+      dataStatus: 'CACHED',
+      dataState: 'CACHED',
+    };
+  }
+
+  private isValidPayload(value: unknown): value is CyclonePayload {
+    if (!value || typeof value !== 'object') return false;
+    const data = value as Partial<CyclonePayload>;
+
+    return (
+      Array.isArray(data.systems) &&
+      Array.isArray(data.regionalWarnings) &&
+      typeof data.lastSync === 'string' &&
+      data.lastSync.trim().length > 0 &&
+      typeof data.activeCount === 'number' &&
+      Number.isFinite(data.activeCount) &&
+      !!data.providerHealth &&
+      typeof data.providerHealth === 'object'
+    );
+  }
+
+  private isPayloadVerified(payload: CyclonePayload | null): boolean {
+    if (!payload) return false;
+    const status = payload.dataStatus || payload.dataState;
+    if (status === 'UNAVAILABLE' || status === 'ERROR') {
+      return false;
+    }
+    const ph = payload.providerHealth;
+    if (!ph) return false;
+    return [ph.imdCyclone?.status, ph.imdWarnings?.status, ph.sachet?.status].some(
+      (s) => s === 'LIVE' || s === 'RECENT'
+    );
+  }
+
+  private getFallbackPayload(
+    state: 'UNAVAILABLE' | 'ERROR',
+    message: string
+  ): CyclonePayload {
+    if (this.cachedPayload) {
+      // Preserve original verified lastSync timestamp and mark explicitly as CACHED.
+      return {
+        ...this.cachedPayload,
+        dataStatus: 'CACHED',
+        dataState: 'CACHED',
+      };
+    }
+
+    const fallback = this.buildTruthfulDefaultPayload(message, state);
+    return {
+      ...fallback,
+      dataStatus: state,
+      dataState: state,
+    };
+  }
+
+  private logFailureOnce(message: string): void {
+    const now = Date.now();
+    if (this.lastWarningTime && now - this.lastWarningTime < this.FAILURE_COOLDOWN_MS) {
+      return;
+    }
+
+    this.lastWarningTime = now;
+    console.warn(
+      '[MAUSAM] Cyclone live feed unavailable. Verified live data is not currently available. Using cached data if available.',
+      message
+    );
+  }
+
+  private parseRetryAfterMs(headerValue: string | null): number {
+    if (!headerValue) return this.FAILURE_COOLDOWN_MS;
+    const seconds = Number(headerValue);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(this.MAX_BACKOFF_MS, Math.max(this.FAILURE_COOLDOWN_MS, seconds * 1000));
+    }
+    const dateMs = Date.parse(headerValue);
+    if (!Number.isNaN(dateMs)) {
+      const delta = dateMs - Date.now();
+      if (delta > 0) {
+        return Math.min(this.MAX_BACKOFF_MS, Math.max(this.FAILURE_COOLDOWN_MS, delta));
+      }
+    }
+    return this.FAILURE_COOLDOWN_MS;
   }
 
   /**
    * Primary fetch for canonical cyclone & synoptic disturbances payload
    */
   public async fetchCycloneData(forceRefresh = false): Promise<CyclonePayload> {
-    const now = Date.now();
-
-    if (!forceRefresh && this.cachedPayload && now - this.lastFetchTime < this.CACHE_TTL_MS) {
-      return this.cachedPayload;
+    if (!forceRefresh && this.cachedPayload && !this.isCacheStale()) {
+      return {
+        ...this.cachedPayload,
+        dataStatus: 'CACHED',
+        dataState: 'CACHED',
+      };
     }
 
+    // Deduplicate concurrent requests.
     if (this.inFlightPromise) {
       return this.inFlightPromise;
     }
 
-    if (this.abortController) {
-      this.abortController.abort();
+    // Do not repeatedly hit an unavailable endpoint inside cooldown.
+    if (!forceRefresh && !this.isFailureCooldownOver()) {
+      return this.getFallbackPayload(this.lastFailureState, this.lastFailureMessage);
     }
-    this.abortController = new AbortController();
+
+    const controller = new AbortController();
+    this.abortController = controller;
+    this.cancelReason = 'none';
 
     this.inFlightPromise = (async () => {
-      try {
-        const baseUrl = typeof window !== 'undefined' ? '' : 'http://127.0.0.1:3000';
-        const query = forceRefresh ? '?mode=bundle&force=1' : '?mode=bundle';
-        const targetUrl = `${baseUrl}/api/cyclone${query}`;
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
+      let failureState: 'UNAVAILABLE' | 'ERROR' = 'UNAVAILABLE';
+      let backoffMs = this.FAILURE_COOLDOWN_MS;
 
-        const res = await fetch(targetUrl, {
+      try {
+        const targetUrl = this.resolveTargetUrl(forceRefresh);
+
+        timeoutId = setTimeout(() => {
+          this.cancelReason = 'timeout';
+          controller.abort();
+        }, this.REQUEST_TIMEOUT_MS);
+
+        const response = await fetch(targetUrl, {
           method: 'GET',
           headers: {
             Accept: 'application/json',
           },
-          signal: this.abortController?.signal,
+          cache: 'no-store',
+          signal: controller.signal,
         });
 
-        if (!res.ok) {
-          throw new Error(`Cyclone API returned status ${res.status}`);
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) {
+            failureState = 'ERROR';
+          } else if (response.status === 429) {
+            failureState = 'UNAVAILABLE';
+            backoffMs = this.parseRetryAfterMs(response.headers.get('retry-after'));
+          } else {
+            failureState = 'UNAVAILABLE';
+          }
+          throw new Error(`Cyclone API HTTP ${response.status}`);
         }
 
-        const data: CyclonePayload = await res.json();
-        this.cachedPayload = data;
-        this.lastFetchTime = Date.now();
-        this.notifyListeners(data);
-        return data;
-      } catch (err) {
-        console.warn('[CycloneLiveDataService] Fetch fallback to cached/reference state:', err);
-        if (this.cachedPayload) {
-          return this.cachedPayload;
+        const contentType = response.headers.get('content-type') || '';
+        if (!contentType.toLowerCase().includes('application/json')) {
+          failureState = 'ERROR';
+          throw new Error('Cyclone endpoint returned non-JSON content');
         }
-        const fallback = this.buildTruthfulDefaultPayload(err instanceof Error ? err.message : 'Cyclone API unreachable');
-        this.cachedPayload = fallback;
+
+        let raw: unknown;
+        try {
+          raw = await response.json();
+        } catch {
+          failureState = 'ERROR';
+          throw new Error('Cyclone endpoint returned invalid JSON');
+        }
+
+        if (!this.isValidPayload(raw)) {
+          failureState = 'ERROR';
+          throw new Error('Cyclone endpoint returned an invalid payload');
+        }
+
+        // Distinguish gateway reachability (HTTP 200 JSON) from upstream provider verification.
+        if (!this.isPayloadVerified(raw)) {
+          const upstreamError =
+            raw.providerHealth.imdCyclone?.error ||
+            raw.providerHealth.imdWarnings?.error ||
+            raw.providerHealth.sachet?.error ||
+            'Upstream RSMC / IMD / SACHET feeds are currently unreachable.';
+          const now = Date.now();
+          this.lastFailureTime = now;
+          this.cooldownUntil = now + this.FAILURE_COOLDOWN_MS;
+          this.lastFailureState = 'UNAVAILABLE';
+          this.lastFailureMessage = upstreamError;
+          this.logFailureOnce(upstreamError);
+
+          if (this.cachedPayload) {
+            return {
+              ...this.cachedPayload,
+              dataStatus: 'CACHED',
+              dataState: 'CACHED',
+            };
+          }
+
+          return {
+            ...raw,
+            dataStatus: 'UNAVAILABLE',
+            dataState: 'UNAVAILABLE',
+          };
+        }
+
+        const verifiedPayload: CyclonePayload = {
+          ...raw,
+          dataStatus: 'LIVE',
+          dataState: 'LIVE',
+        };
+
+        this.cachedPayload = verifiedPayload;
         this.lastFetchTime = Date.now();
-        return fallback;
+        this.lastFailureTime = 0;
+        this.cooldownUntil = 0;
+        this.lastFailureState = 'UNAVAILABLE';
+        this.lastFailureMessage = '';
+        this.lastWarningTime = 0;
+
+        this.notifyListeners(verifiedPayload);
+        return verifiedPayload;
+      } catch (error) {
+        const isAbort =
+          (error instanceof DOMException && error.name === 'AbortError') ||
+          (error instanceof Error && error.name === 'AbortError');
+
+        // Explicit destroy/cancellation must NOT be recorded as a real provider failure.
+        if (isAbort && this.cancelReason === 'manual-destroy') {
+          return this.getFallbackPayload(
+            'UNAVAILABLE',
+            'Cyclone request cancelled during service teardown.'
+          );
+        }
+
+        if (isAbort && this.cancelReason === 'timeout') {
+          this.lastFailureMessage = 'Cyclone request timed out.';
+        } else if (isAbort) {
+          this.lastFailureMessage = 'Cyclone request was cancelled.';
+        } else {
+          this.lastFailureMessage =
+            error instanceof Error ? error.message : 'Unknown cyclone gateway error';
+        }
+
+        const now = Date.now();
+        this.lastFailureTime = now;
+        this.cooldownUntil = now + backoffMs;
+        this.lastFailureState = failureState;
+
+        this.logFailureOnce(this.lastFailureMessage);
+
+        return this.getFallbackPayload(failureState, this.lastFailureMessage);
       } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+        if (this.abortController === controller) {
+          this.abortController = null;
+        }
+        this.cancelReason = 'none';
         this.inFlightPromise = null;
       }
     })();
 
     return this.inFlightPromise;
+  }
+
+  public destroy(): void {
+    if (this.abortController) {
+      this.cancelReason = 'manual-destroy';
+      this.abortController.abort();
+      this.abortController = null;
+    }
+
+    if (typeof window !== 'undefined' && this.onlineHandler) {
+      window.removeEventListener('online', this.onlineHandler);
+      this.onlineHandler = null;
+    }
+
+    this.listeners.clear();
   }
 
   // ==========================================
@@ -189,6 +432,7 @@ export class CycloneLiveDataService {
     source: string;
   }> {
     const payload = await this.fetchCycloneData();
+    const feedStatus = payload.dataStatus || payload.dataState;
     const system = systemId
       ? payload.systems.find((s) => s.id === systemId)
       : payload.systems[0];
@@ -199,7 +443,34 @@ export class CycloneLiveDataService {
         headline: `${system.classification} - ${system.name}`,
         issuedAt: system.issuedAt,
         text: system.advisoryText || 'Active synoptic surveillance by IMD.',
-        source: system.source || 'IMD / RSMC New Delhi',
+        source:
+          feedStatus === 'CACHED'
+            ? `${system.source || 'IMD / RSMC New Delhi'} (Cached)`
+            : system.source || 'IMD / RSMC New Delhi',
+      };
+    }
+
+    if (
+      feedStatus === 'UNAVAILABLE' ||
+      feedStatus === 'ERROR' ||
+      !this.isPayloadVerified(payload)
+    ) {
+      return {
+        bulletinNumber: 'DATA UNAVAILABLE',
+        headline: 'CYCLONE BULLETIN UNAVAILABLE — LIVE FEED UNVERIFIED',
+        issuedAt: payload.lastSync,
+        text: 'Live RSMC New Delhi / IMD cyclone bulletins could not be verified. Unavailable feed status must not be interpreted as an official no-storm bulletin.',
+        source: 'MAUSAM Gateway Diagnostics (Unverified)',
+      };
+    }
+
+    if (feedStatus === 'CACHED') {
+      return {
+        bulletinNumber: 'RSMC Sea Area Bulletin (Cached)',
+        headline: 'CACHED / STALE SYNOPTIC BULLETIN — NO ACTIVE SYSTEM AT LAST SYNC',
+        issuedAt: payload.lastSync,
+        text: `Showing previously verified RSMC New Delhi bulletin from ${payload.lastSync}. Refresh when connectivity recovers for latest status.`,
+        source: 'IMD / RSMC New Delhi (Cached)',
       };
     }
 
@@ -238,19 +509,48 @@ export class CycloneLiveDataService {
 
   /**
    * 5. fetchWarnings()
-   * Returns all 36 state & UT warning statuses
+   * Returns all 36 state & UT warning statuses (never fabricating NO_ACTIVE_WARNING on unavailable feeds)
    */
   public async fetchWarnings(): Promise<RegionalWarningStatus[]> {
     const payload = await this.fetchCycloneData();
+    const feedStatus = payload.dataStatus || payload.dataState;
+    if (
+      (feedStatus === 'UNAVAILABLE' || feedStatus === 'ERROR' || !this.isPayloadVerified(payload)) &&
+      (!payload.regionalWarnings || payload.regionalWarnings.length === 0)
+    ) {
+      return [];
+    }
     return payload.regionalWarnings || [];
   }
 
   /**
    * 6. fetchMarineWarning()
-   * Returns official IMD Sea Area & Fishermen warning
+   * Returns official IMD Sea Area & Fishermen warning (never returns NO_STORM_WARNING when unverified)
    */
   public async fetchMarineWarning(): Promise<MarineWarningInfo> {
     const payload = await this.fetchCycloneData();
+    const feedStatus = payload.dataStatus || payload.dataState;
+
+    if (
+      feedStatus === 'UNAVAILABLE' ||
+      feedStatus === 'ERROR' ||
+      !this.isPayloadVerified(payload)
+    ) {
+      return {
+        status: 'DATA_UNAVAILABLE',
+        title: 'Marine Cyclone Feed Unavailable (Unverified)',
+        bulletinText:
+          'Live RSMC New Delhi / IMD Sea Area bulletins could not be verified from upstream servers. This unavailable state is not an official all-clear.',
+        issuedAt: payload.lastSync,
+        seaAreas: {
+          bayOfBengal: 'Data Unavailable — live RSMC bulletin unverified',
+          arabianSea: 'Data Unavailable — live RSMC bulletin unverified',
+        },
+        fishermenAdvisory:
+          'Consult official IMD / RSMC New Delhi or local coastal port authorities before venturing into deep sea waters.',
+      };
+    }
+
     const hasCyclone = (payload.systems || []).some(
       (s) => s.status === 'ACTIVE' && s.basin !== 'Inland Central India'
     );
@@ -267,6 +567,21 @@ export class CycloneLiveDataService {
           arabianSea: active.basin === 'Arabian Sea' ? 'Rough to very rough' : 'Moderate',
         },
         fishermenAdvisory: 'Fishermen are strictly advised not to venture into deep sea areas.',
+      };
+    }
+
+    if (feedStatus === 'CACHED') {
+      return {
+        status: 'NO_STORM_WARNING',
+        title: 'IMD RSMC Sea Area Bulletin (Cached / Stale): No Active Storm At Last Sync',
+        bulletinText: `Previously verified RSMC New Delhi bulletin (synced ${payload.lastSync}) reported no storm warning. Live refresh is currently unavailable.`,
+        issuedAt: payload.lastSync,
+        seaAreas: {
+          bayOfBengal: 'Cached — no active cyclonic storm at last verified sync',
+          arabianSea: 'Cached — no active cyclonic storm at last verified sync',
+        },
+        fishermenAdvisory:
+          'Cached synoptic report shown. Confirm latest local port signals before deep sea departure.',
       };
     }
 
@@ -291,8 +606,22 @@ export class CycloneLiveDataService {
    */
   public async fetchRainfallThreat(): Promise<RainfallThreatSummary> {
     const payload = await this.fetchCycloneData();
-    const active = payload.systems.find((s) => s.status === 'ACTIVE');
+    const feedStatus = payload.dataStatus || payload.dataState;
 
+    if (
+      feedStatus === 'UNAVAILABLE' ||
+      feedStatus === 'ERROR' ||
+      !this.isPayloadVerified(payload)
+    ) {
+      return {
+        maxThreatLevel: 'NOT_AVAILABLE',
+        affectedStates: [],
+        rainfallAdvisory:
+          'Live cyclone rainfall threat unavailable — upstream RSMC / IMD feed could not be verified.',
+      };
+    }
+
+    const active = payload.systems.find((s) => s.status === 'ACTIVE');
     if (active) {
       return {
         maxThreatLevel: active.rainfallThreat,
@@ -304,7 +633,10 @@ export class CycloneLiveDataService {
     return {
       maxThreatLevel: 'NO_WARNING',
       affectedStates: [],
-      rainfallAdvisory: 'No cyclone-induced rainfall threat currently active.',
+      rainfallAdvisory:
+        feedStatus === 'CACHED'
+          ? `Cached status (${payload.lastSync}): No cyclone-induced rainfall threat reported at last sync.`
+          : 'No cyclone-induced rainfall threat currently active.',
     };
   }
 
@@ -314,8 +646,22 @@ export class CycloneLiveDataService {
    */
   public async fetchWindThreat(): Promise<WindThreatSummary> {
     const payload = await this.fetchCycloneData();
-    const active = payload.systems.find((s) => s.status === 'ACTIVE');
+    const feedStatus = payload.dataStatus || payload.dataState;
 
+    if (
+      feedStatus === 'UNAVAILABLE' ||
+      feedStatus === 'ERROR' ||
+      !this.isPayloadVerified(payload)
+    ) {
+      return {
+        maxSpeedKmph: 'Unavailable',
+        squallAreas: [],
+        windAdvisory:
+          'Live cyclonic wind threat unavailable — upstream RSMC / IMD feed could not be verified.',
+      };
+    }
+
+    const active = payload.systems.find((s) => s.status === 'ACTIVE');
     if (active) {
       return {
         maxSpeedKmph: String(active.maxSustainedWind || 'Unavailable'),
@@ -327,7 +673,10 @@ export class CycloneLiveDataService {
     return {
       maxSpeedKmph: 'Routine Coastal Regime',
       squallAreas: [],
-      windAdvisory: 'No cyclonic squall warning active across Indian coastal waters.',
+      windAdvisory:
+        feedStatus === 'CACHED'
+          ? `Cached status (${payload.lastSync}): No cyclonic squall warning reported at last sync.`
+          : 'No cyclonic squall warning active across Indian coastal waters.',
     };
   }
 
@@ -343,16 +692,18 @@ export class CycloneLiveDataService {
       basin: raw.basin || 'Bay of Bengal',
       source: raw.source || 'IMD / RSMC New Delhi',
       sourceUrl: raw.sourceUrl || 'https://rsmcnewdelhi.imd.gov.in',
-      latitude: typeof raw.latitude === 'number' && Number.isFinite(raw.latitude)
-        ? raw.latitude
-        : Number.isFinite(Number(raw.latitude)) && String(raw.latitude ?? '').trim() !== ''
-        ? Number(raw.latitude)
-        : 0,
-      longitude: typeof raw.longitude === 'number' && Number.isFinite(raw.longitude)
-        ? raw.longitude
-        : Number.isFinite(Number(raw.longitude)) && String(raw.longitude ?? '').trim() !== ''
-        ? Number(raw.longitude)
-        : 0,
+      latitude:
+        typeof raw.latitude === 'number' && Number.isFinite(raw.latitude)
+          ? raw.latitude
+          : Number.isFinite(Number(raw.latitude)) && String(raw.latitude ?? '').trim() !== ''
+          ? Number(raw.latitude)
+          : 0,
+      longitude:
+        typeof raw.longitude === 'number' && Number.isFinite(raw.longitude)
+          ? raw.longitude
+          : Number.isFinite(Number(raw.longitude)) && String(raw.longitude ?? '').trim() !== ''
+          ? Number(raw.longitude)
+          : 0,
       pressure: raw.pressure || 'Unavailable',
       maxSustainedWind: raw.maxSustainedWind || 'Unavailable',
       windGust: raw.windGust || 'Unavailable',
@@ -413,27 +764,40 @@ export class CycloneLiveDataService {
 
   /**
    * 12. getSystemStatus()
-   * Returns high-level operational status of Indian Seas & Coasts
+   * Returns high-level operational status of Indian Seas & Coasts.
+   * Never converts an unavailable/unverified feed into an official all-clear.
    */
-  public getSystemStatus(): SystemStatusSummary {
-    const payload = this.cachedPayload;
-    if (!payload) {
+  public getSystemStatus(payloadOverride?: CyclonePayload | null): SystemStatusSummary {
+    const payload = payloadOverride !== undefined ? payloadOverride : this.cachedPayload;
+    const feedStatus = payload?.dataStatus || payload?.dataState;
+
+    if (
+      !payload ||
+      feedStatus === 'UNAVAILABLE' ||
+      feedStatus === 'ERROR' ||
+      !this.isPayloadVerified(payload)
+    ) {
       return {
         hasActiveMarineCyclone: false,
         activeCycloneCount: 0,
         monitoredDisturbancesCount: 0,
         stageProtocolNumber: 0,
-        stageProtocolLabel: 'STAGE 0: NO CYCLONE ALERT',
-        headline: 'NO ACTIVE CYCLONIC DISTURBANCE',
-        subHeadline: 'Surveillance active across Bay of Bengal and Arabian Sea.',
-        statusBadge: 'NORMAL',
+        stageProtocolLabel: 'DATA UNAVAILABLE',
+        headline: 'CYCLONE FEED UNAVAILABLE',
+        subHeadline:
+          'Live cyclone status could not be verified. Consult the latest official IMD bulletin.',
+        statusBadge: 'UNAVAILABLE',
+        dataStatus: feedStatus === 'ERROR' ? 'ERROR' : 'UNAVAILABLE',
+        lastSync: payload?.lastSync,
       };
     }
+
+    const isCached = feedStatus === 'CACHED' || this.isCacheStale();
 
     const marineCyclone = (payload.systems || []).find(
       (s) =>
         s.status === 'ACTIVE' &&
-        (s.classification.includes('Cyclone') || s.classification === 'Deep Depression') &&
+        (/cyclon/i.test(s.classification) || s.classification === 'Deep Depression') &&
         s.basin !== 'Inland Central India'
     );
 
@@ -443,14 +807,35 @@ export class CycloneLiveDataService {
         activeCycloneCount: 1,
         monitoredDisturbancesCount: payload.systems.length,
         stageProtocolNumber: 3,
-        stageProtocolLabel: 'STAGE 3: CYCLONE WARNING (ORANGE)',
+        stageProtocolLabel: isCached
+          ? 'STAGE 3: CYCLONE WARNING (CACHED / STALE)'
+          : 'STAGE 3: CYCLONE WARNING (ORANGE)',
         headline: `${marineCyclone.classification.toUpperCase()} IN PROGRESS`,
-        subHeadline: `${marineCyclone.currentLocation}`,
+        subHeadline: isCached
+          ? `${marineCyclone.currentLocation} (Cached from ${payload.lastSync})`
+          : `${marineCyclone.currentLocation}`,
         statusBadge: 'ALERT',
+        dataStatus: isCached ? 'CACHED' : 'LIVE',
+        lastSync: payload.lastSync,
       };
     }
 
     const monitoredCount = (payload.systems || []).filter((s) => s.status === 'ACTIVE').length;
+
+    if (isCached) {
+      return {
+        hasActiveMarineCyclone: false,
+        activeCycloneCount: 0,
+        monitoredDisturbancesCount: monitoredCount,
+        stageProtocolNumber: 0,
+        stageProtocolLabel: 'CACHED / STALE — LAST VERIFIED NO CYCLONE ALERT',
+        headline: 'CACHED SYNOPTIC STATUS (REFRESH REQUIRED)',
+        subHeadline: `Last verified IMD RSMC Sea Area Bulletin (${payload.lastSync}) reported no active cyclonic disturbance.`,
+        statusBadge: 'WATCH',
+        dataStatus: 'CACHED',
+        lastSync: payload.lastSync,
+      };
+    }
 
     return {
       hasActiveMarineCyclone: false,
@@ -462,6 +847,8 @@ export class CycloneLiveDataService {
       subHeadline:
         'Official IMD RSMC Sea Area Bulletin: No Storm Warning. Indian coasts are clear of cyclonic threats.',
       statusBadge: 'NORMAL',
+      dataStatus: 'LIVE',
+      lastSync: payload.lastSync,
     };
   }
 
@@ -505,10 +892,14 @@ export class CycloneLiveDataService {
   }
 
   /**
-   * Builds honest unavailable state when cyclone API gateway cannot be reached
+   * Builds honest unavailable/error state when cyclone API gateway cannot be reached
    */
-  private buildTruthfulDefaultPayload(errorMsg?: string): CyclonePayload {
+  private buildTruthfulDefaultPayload(
+    errorMsg?: string,
+    dataStatus: Extract<CycloneFeedState, 'UNAVAILABLE' | 'ERROR'> = 'UNAVAILABLE'
+  ): CyclonePayload {
     const now = new Date().toISOString();
+    const providerStatus = dataStatus === 'ERROR' ? 'ERROR' : 'UNAVAILABLE';
 
     return {
       systems: [],
@@ -519,10 +910,27 @@ export class CycloneLiveDataService {
       utCount: 8,
       totalRegions: 36,
       lastSync: now,
+      dataStatus,
+      dataState: dataStatus,
       providerHealth: {
-        imdCyclone: { status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errorMsg || 'Gateway unreachable' },
-        imdWarnings: { status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errorMsg || 'Gateway unreachable' },
-        sachet: { status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errorMsg || 'Gateway unreachable' },
+        imdCyclone: {
+          status: providerStatus,
+          latencyMs: null,
+          lastFetch: null,
+          error: errorMsg || 'Gateway unreachable',
+        },
+        imdWarnings: {
+          status: providerStatus,
+          latencyMs: null,
+          lastFetch: null,
+          error: errorMsg || 'Gateway unreachable',
+        },
+        sachet: {
+          status: providerStatus,
+          latencyMs: null,
+          lastFetch: null,
+          error: errorMsg || 'Gateway unreachable',
+        },
       },
     };
   }

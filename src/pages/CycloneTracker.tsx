@@ -41,7 +41,6 @@ export const CycloneTrackerPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(!payload);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [selectedSystemId, setSelectedSystemId] = useState<string | null>(null);
-  const [countdownSeconds, setCountdownSeconds] = useState<number>(60);
   const [marineWarning, setMarineWarning] = useState<MarineWarningInfo | null>(null);
 
   const loadData = useCallback(async (force = false) => {
@@ -59,7 +58,6 @@ export const CycloneTrackerPage: React.FC = () => {
         const active = data.systems.find((s) => s.status === 'ACTIVE');
         return active ? active.id : data.systems.length > 0 ? data.systems[0].id : null;
       });
-      setCountdownSeconds(60);
     } catch (err) {
       console.error('[CycloneTracker] Load error:', err);
     } finally {
@@ -69,7 +67,7 @@ export const CycloneTrackerPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    loadData(false);
+    void loadData(false);
 
     const unsubscribe = cycloneLiveDataService.subscribe((data) => {
       setPayload(data);
@@ -82,25 +80,24 @@ export const CycloneTrackerPage: React.FC = () => {
       });
     });
 
-    const timer = setInterval(() => {
-      setCountdownSeconds((prev) => (prev <= 1 ? 60 : prev - 1));
-    }, 1000);
-
     return () => {
       unsubscribe();
-      clearInterval(timer);
     };
   }, [loadData]);
 
   const systemStatus: SystemStatusSummary = useMemo(() => {
-    return cycloneLiveDataService.getSystemStatus();
+    return cycloneLiveDataService.getSystemStatus(payload);
   }, [payload]);
 
-  const providerHealth = cycloneLiveDataService.getProviderHealth();
+  const providerHealth = payload?.providerHealth || cycloneLiveDataService.getProviderHealth();
+  const feedStatus = payload?.dataStatus || payload?.dataState;
   const allProvidersUnavailable =
-    providerHealth.imdCyclone.status === 'UNAVAILABLE' &&
-    providerHealth.imdWarnings.status === 'UNAVAILABLE' &&
-    providerHealth.sachet.status === 'UNAVAILABLE';
+    feedStatus === 'UNAVAILABLE' ||
+    feedStatus === 'ERROR' ||
+    ((providerHealth.imdCyclone.status === 'UNAVAILABLE' || providerHealth.imdCyclone.status === 'ERROR') &&
+      (providerHealth.imdWarnings.status === 'UNAVAILABLE' || providerHealth.imdWarnings.status === 'ERROR') &&
+      (providerHealth.sachet.status === 'UNAVAILABLE' || providerHealth.sachet.status === 'ERROR'));
+  const isCachedFeed = feedStatus === 'CACHED' && !allProvidersUnavailable;
 
   const activeSystem: WeatherSystemEvent | null = useMemo(() => {
     if (!payload || payload.systems.length === 0) return null;
@@ -125,7 +122,8 @@ export const CycloneTrackerPage: React.FC = () => {
         activeSystem={activeSystem}
         hasActiveMarineCyclone={systemStatus.hasActiveMarineCyclone}
         providerHealth={providerHealth}
-        countdownSeconds={countdownSeconds}
+        dataStatus={feedStatus}
+        lastSync={payload?.lastSync}
         isRefreshing={isRefreshing}
         onRefresh={() => loadData(true)}
       />
@@ -135,7 +133,7 @@ export const CycloneTrackerPage: React.FC = () => {
         <SeverityBanner
           state="UNAVAILABLE"
           title="Upstream RSMC / IMD / SACHET Synoptic Gateway Unreachable"
-          description="Live marine cyclone bulletins could not be verified from upstream servers. This does not confirm an all-clear; reference synoptic archive entries are shown below with unavailable feed provenance."
+          description="Live marine cyclone bulletins could not be verified from upstream servers. This does not confirm an all-clear; consult official IMD bulletins or retry synchronization."
           source={providerHealth.imdCyclone.error || 'RSMC New Delhi / IMD / NDMA SACHET'}
           action={
             <button
@@ -145,6 +143,23 @@ export const CycloneTrackerPage: React.FC = () => {
               className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
             >
               Retry Sync
+            </button>
+          }
+        />
+      ) : isCachedFeed && !systemStatus.hasActiveMarineCyclone ? (
+        <SeverityBanner
+          state="WATCH"
+          title="Showing Cached Synoptic Bulletin (Live Refresh Pending)"
+          description={`Last verified RSMC New Delhi / IMD status (${payload?.lastSync || 'earlier sync'}) reported no active marine cyclone. Trigger a manual refresh to verify live conditions.`}
+          source="IMD RSMC New Delhi (Cached)"
+          action={
+            <button
+              type="button"
+              onClick={() => loadData(true)}
+              disabled={isRefreshing}
+              className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
+            >
+              Refresh Now
             </button>
           }
         />
@@ -260,8 +275,24 @@ export const CycloneTrackerPage: React.FC = () => {
                 icon={<Ship className="w-4 h-4" />}
                 badge={
                   <SourceStatus
-                    status={allProvidersUnavailable ? 'UNAVAILABLE' : marineWarning.status === 'WARNING_ACTIVE' ? 'LIVE' : 'ALL_CLEAR'}
-                    labelOverride={allProvidersUnavailable ? 'UNVERIFIED' : marineWarning.status === 'WARNING_ACTIVE' ? 'WARNING ACTIVE' : 'NO ACTIVE MARINE THREAT'}
+                    status={
+                      allProvidersUnavailable || marineWarning.status === 'DATA_UNAVAILABLE'
+                        ? 'UNAVAILABLE'
+                        : isCachedFeed
+                        ? 'STALE'
+                        : marineWarning.status === 'WARNING_ACTIVE'
+                        ? 'LIVE'
+                        : 'ALL_CLEAR'
+                    }
+                    labelOverride={
+                      allProvidersUnavailable || marineWarning.status === 'DATA_UNAVAILABLE'
+                        ? 'DATA UNAVAILABLE'
+                        : isCachedFeed
+                        ? 'CACHED / STALE'
+                        : marineWarning.status === 'WARNING_ACTIVE'
+                        ? 'WARNING ACTIVE'
+                        : 'NO ACTIVE MARINE THREAT'
+                    }
                   />
                 }
               />

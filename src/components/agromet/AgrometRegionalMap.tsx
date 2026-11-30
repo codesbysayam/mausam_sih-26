@@ -23,6 +23,7 @@ import {
 } from '../../utils/mapBasemaps';
 import { formatCoordinatePair } from '../../../shared/weatherContract';
 import { BasemapStyleSwitcher } from '../maps';
+import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 
 export type AgrometMapOverlay = 'moisture' | 'rainfall' | 'thermal_stress' | 'advisory';
 
@@ -212,11 +213,12 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
 
     mapRef.current = map;
 
-    const ro = new ResizeObserver(() => map.invalidateSize({ pan: false, animate: false }));
-    ro.observe(containerRef.current);
+    const stopResize = observeElementResize(containerRef.current, () => {
+      map.invalidateSize({ pan: false, animate: false });
+    });
 
     return () => {
-      ro.disconnect();
+      stopResize();
       map.remove();
       mapRef.current = null;
       basemapGroupRef.current = null;

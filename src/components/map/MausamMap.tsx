@@ -34,6 +34,7 @@ import {
 } from '../../utils/mapBasemaps';
 import type { PlaybackSpeed } from '../../hooks/useFramePlayback';
 import { formatCoordinatePair } from '../../../shared/weatherContract';
+import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 
 export interface MausamMapControls {
   zoomIn: () => void;
@@ -164,19 +165,16 @@ function MapResizeFix() {
 
   useEffect(() => {
     const element = map.getContainer();
-
-    const observer = new ResizeObserver(() => {
+    const stopResize = observeElementResize(element, () => {
       map.invalidateSize({ pan: false, animate: false });
     });
-
-    observer.observe(element);
 
     const timer = setTimeout(() => {
       map.invalidateSize({ pan: false, animate: false });
     }, 200);
 
     return () => {
-      observer.disconnect();
+      stopResize();
       clearTimeout(timer);
     };
   }, [map]);
@@ -935,7 +933,7 @@ export const MausamMap: React.FC<MausamMapProps> = ({
         {/* Real RainViewer Doppler Radar Tile Overlay in Radar Mode */}
         {viewMode === 'radar' && radarTileUrl && (
           <TileLayer
-            key={`radar-tile-${radarTileUrl}-${effectivePrecipLevels.join(',')}`}
+            key={`radar-tile-${radarTileUrl}`}
             url={radarTileUrl}
             opacity={computedTileOpacity}
             zIndex={300}

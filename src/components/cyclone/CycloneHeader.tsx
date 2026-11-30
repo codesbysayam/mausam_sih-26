@@ -1,6 +1,10 @@
 import React from 'react';
 import { Clock, RefreshCw } from 'lucide-react';
-import { WeatherSystemEvent, CycloneProviderHealth } from '../../types/cyclone';
+import {
+  WeatherSystemEvent,
+  CycloneProviderHealth,
+  CycloneFeedState,
+} from '../../types/cyclone';
 import { PageHeader, ProvenanceStatus, SourceStatus } from '../ui/ObservatoryPrimitives';
 
 interface CycloneHeaderProps {
@@ -11,7 +15,8 @@ interface CycloneHeaderProps {
     imdWarnings: CycloneProviderHealth;
     sachet: CycloneProviderHealth;
   };
-  countdownSeconds: number;
+  dataStatus?: CycloneFeedState;
+  lastSync?: string;
   isRefreshing: boolean;
   onRefresh: () => void;
 }
@@ -27,7 +32,8 @@ export const CycloneHeader: React.FC<CycloneHeaderProps> = ({
   activeSystem,
   hasActiveMarineCyclone,
   providerHealth,
-  countdownSeconds,
+  dataStatus,
+  lastSync,
   isRefreshing,
   onRefresh,
 }) => {
@@ -36,34 +42,40 @@ export const CycloneHeader: React.FC<CycloneHeaderProps> = ({
     providerHealth.imdWarnings.status === 'LIVE' ||
     providerHealth.sachet.status === 'LIVE';
   const anyStale =
+    dataStatus === 'CACHED' ||
     providerHealth.imdCyclone.status === 'STALE' ||
     providerHealth.imdWarnings.status === 'STALE' ||
     providerHealth.sachet.status === 'STALE';
+  const isFeedUnavailable = dataStatus === 'UNAVAILABLE' || dataStatus === 'ERROR';
 
   const overallStatus: ProvenanceStatus = isRefreshing && !anyLive
     ? 'LOADING'
+    : isFeedUnavailable
+    ? 'UNAVAILABLE'
+    : anyStale
+    ? 'STALE'
     : anyLive
     ? hasActiveMarineCyclone
       ? 'LIVE'
       : 'ALL_CLEAR'
-    : anyStale
-    ? 'STALE'
     : 'UNAVAILABLE';
 
   const latestFetch =
+    lastSync ||
     providerHealth.imdCyclone.lastFetch ||
     providerHealth.imdWarnings.lastFetch ||
     providerHealth.sachet.lastFetch ||
     null;
 
-  const formattedUpdated = latestFetch
-    ? new Date(latestFetch).toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-        timeZone: 'Asia/Kolkata',
-      }) + ' IST'
-    : 'Feed Unreachable';
+  const formattedUpdated =
+    !isFeedUnavailable && latestFetch
+      ? new Date(latestFetch).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+          timeZone: 'Asia/Kolkata',
+        }) + ' IST'
+      : 'Feed Unreachable';
 
   const renderProviderChip = (health: CycloneProviderHealth, label: string) => {
     const prov = mapProviderToProvenance(health.status);
@@ -95,7 +107,7 @@ export const CycloneHeader: React.FC<CycloneHeaderProps> = ({
         hasActiveMarineCyclone
           ? activeSystem?.classification.toUpperCase() || 'CYCLONE ALERT'
           : overallStatus === 'UNAVAILABLE'
-          ? 'FEED UNAVAILABLE'
+          ? 'DATA UNAVAILABLE'
           : overallStatus === 'STALE'
           ? 'CACHED / STALE'
           : 'ALL CLEAR · NO ACTIVE CYCLONE'
@@ -104,10 +116,15 @@ export const CycloneHeader: React.FC<CycloneHeaderProps> = ({
       updatedAt={formattedUpdated}
       actions={
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-inset)] border border-[var(--m-border)] text-xs font-mono text-[var(--m-text-secondary)] tabular-nums">
+          <div className="flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-inset)] border border-[var(--m-border)] text-xs font-mono text-[var(--m-text-secondary)]">
             <Clock className="w-3.5 h-3.5 text-[var(--m-accent)]" />
-            <span>Sync in</span>
-            <strong className="text-[var(--m-text-primary)] w-6 text-right">{countdownSeconds}s</strong>
+            <span>
+              {overallStatus === 'UNAVAILABLE'
+                ? '5m cooldown'
+                : overallStatus === 'STALE'
+                ? 'Cached snapshot'
+                : '5m cache TTL'}
+            </span>
           </div>
 
           <button

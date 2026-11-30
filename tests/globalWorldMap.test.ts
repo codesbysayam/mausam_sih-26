@@ -13,7 +13,11 @@ import {
 } from '../src/config/globalMapConfig';
 import {
   buildGlobalGraticuleGeoJSON,
+  MAUSAM_RADAR_LAYER_ID,
+  MAUSAM_RADAR_SOURCE_ID,
   parseCoordinateSearchQuery,
+  switchMapProjection,
+  syncGlobalRadarLayer,
 } from '../src/utils/globalMapCamera';
 import {
   fixMapGlyphFonts,
@@ -30,12 +34,16 @@ import {
   computeRoundedViewportKey,
 } from '../src/services/map/viewportWeatherSync';
 import {
+  fetchGlobalAtmosphericField,
+  GLOBAL_WIND_LATS,
+  GLOBAL_WIND_LNGS,
   normalizeLongitude,
   sampleGlobalWindField,
   windSpeedDirToUV,
   type GlobalAtmosphericField,
   type GlobalGridSample,
 } from '../src/services/globalWindService';
+import { CycloneLiveDataService } from '../src/services/CycloneLiveDataService';
 import { searchGlobalLocationsSync } from '../src/services/globalGeocodingService';
 import { locationService } from '../src/services/locationService';
 
@@ -345,4 +353,327 @@ test('attachViewportWeatherSync debounces rapid moveend bursts, aborts supersede
   assert.equal(received.length, 3);
 
   detach();
+});
+
+test('sampleGlobalWindField preserves exact bilinear interpolation on regular & irregular axes (including GLOBAL_WIND_LATS tail band)', () => {
+  const lats = [...GLOBAL_WIND_LATS]; // [-55, -25, 5, 35, 62] (irregular last band: 27°)
+  const lngs = [...GLOBAL_WIND_LNGS]; // [-165 .. 165] (regular step 30°)
+  const samples: GlobalGridSample[] = [];
+
+  for (const lat of lats) {
+    for (const lng of lngs) {
+      // Linearly varying field in both lat and lng for exact bilinear verification
+      const u = 10 + 0.2 * lng + 0.1 * lat;
+      const v = -5 + 0.05 * lat;
+      samples.push({
+        lat,
+        lng,
+        temperatureC: 20,
+        windSpeedKmh: Math.hypot(u, v),
+        windDirDeg: 270,
+        u,
+        v,
+        rainMm: 0,
+        cloudCoverPct: 20,
+      });
+    }
+  }
+
+  const field: GlobalAtmosphericField = {
+    fetchedAt: new Date().toISOString(),
+    source: 'Test Regular+Irregular Grid',
+    status: 'LIVE',
+    lats,
+    lngs,
+    samples,
+  };
+
+  // Sample in regular interior band (lat = 20 between 5 and 35; lng = 30 between 15 and 45)
+  const mid = sampleGlobalWindField(field, 30, 20);
+  assert.ok(mid);
+  assert.ok(Math.abs(mid.u - (10 + 0.2 * 30 + 0.1 * 20)) < 1e-6);
+  assert.ok(Math.abs(mid.v - (-5 + 0.05 * 20)) < 1e-6);
+
+  // Sample in irregular top latitude band (lat = 48.5 halfway between 35 and 62; lng = -60)
+  const top = sampleGlobalWindField(field, -60, 48.5);
+  assert.ok(top);
+  assert.ok(Math.abs(top.u - (10 + 0.2 * -60 + 0.1 * 48.5)) < 1e-6);
+  assert.ok(Math.abs(top.v - (-5 + 0.05 * 48.5)) < 1e-6);
+
+  // Equator, high southern boundary, grid boundary, and invalid NaN/Infinity coordinates
+  const eq = sampleGlobalWindField(field, 0, 0);
+  assert.ok(eq && Math.abs(eq.u - 10) < 1e-6 && Math.abs(eq.v - -5) < 1e-6);
+
+  const southClamp = sampleGlobalWindField(field, -165, -80);
+  assert.ok(southClamp && Math.abs(southClamp.u - (10 + 0.2 * -165 + 0.1 * -55)) < 1e-6);
+
+  assert.equal(sampleGlobalWindField(field, Number.NaN, 10), null);
+  assert.equal(sampleGlobalWindField(field, 10, Number.POSITIVE_INFINITY), null);
+});
+
+test('fetchGlobalAtmosphericField respects AbortSignal and preserves shared in-flight requests for other callers', async () => {
+  const originalFetch = globalThis.fetch;
+  const totalPoints = GLOBAL_WIND_LATS.length * GLOBAL_WIND_LNGS.length;
+  let underlyingAbortCount = 0;
+  let fetchInvocationCount = 0;
+
+  globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) => {
+    fetchInvocationCount += 1;
+    return new Promise<Response>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const list = Array.from({ length: totalPoints }, () => ({
+          current: {
+            temperature_2m: 22,
+            wind_speed_10m: 18,
+            wind_direction_10m: 270,
+            rain: 0,
+            cloud_cover: 15,
+          },
+        }));
+        resolve(
+          new Response(JSON.stringify(list), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        );
+      }, 60);
+
+      init?.signal?.addEventListener('abort', () => {
+        underlyingAbortCount += 1;
+        clearTimeout(timer);
+        reject(new DOMException('Aborted', 'AbortError'));
+      });
+    });
+  }) as typeof fetch;
+
+  try {
+    // Scenario 1: Two callers share one in-flight request; aborting Caller A must NOT cancel Caller B
+    const ctrlA = new AbortController();
+    const ctrlB = new AbortController();
+
+    const pA = fetchGlobalAtmosphericField(true, ctrlA.signal);
+    const pB = fetchGlobalAtmosphericField(false, ctrlB.signal);
+    ctrlA.abort();
+
+    await assert.rejects(pA, (err: unknown) => err instanceof Error && err.name === 'AbortError');
+    const resultB = await pB;
+    assert.equal(resultB.status, 'LIVE');
+    assert.equal(resultB.samples.length, totalPoints);
+    assert.equal(underlyingAbortCount, 0, 'Shared fetch must stay alive while another subscriber awaits');
+    assert.equal(fetchInvocationCount, 1, 'Both callers must share a single network request');
+
+    // Scenario 2: Aborting the ONLY active caller must abort the underlying fetch signal
+    const ctrlSolo = new AbortController();
+    const pSolo = fetchGlobalAtmosphericField(true, ctrlSolo.signal);
+    ctrlSolo.abort();
+
+    await assert.rejects(pSolo, (err: unknown) => err instanceof Error && err.name === 'AbortError');
+    assert.equal(underlyingAbortCount, 1, 'Underlying fetch must abort once all subscribers abort');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('switchMapProjection stops active animations, switches projection, and applies projection-specific pitch/bearing', () => {
+  const calls: Array<{ method: string; args: unknown }> = [];
+  const mockMap = {
+    getCenter: () => ({ lng: 77.2, lat: 28.6 }),
+    getZoom: () => 3.4,
+    stop: () => calls.push({ method: 'stop', args: null }),
+    setProjection: (spec: unknown) => calls.push({ method: 'setProjection', args: spec }),
+    easeTo: (opts: unknown) => calls.push({ method: 'easeTo', args: opts }),
+  };
+
+  switchMapProjection(mockMap as unknown as import('maplibre-gl').Map, 'mercator');
+  assert.deepEqual(calls, [
+    { method: 'stop', args: null },
+    { method: 'setProjection', args: { type: 'mercator' } },
+    {
+      method: 'easeTo',
+      args: {
+        center: [77.2, 28.6],
+        zoom: 3.4,
+        pitch: 0,
+        bearing: 0,
+        duration: 450,
+        essential: true,
+      },
+    },
+  ]);
+
+  calls.length = 0;
+  switchMapProjection(mockMap as unknown as import('maplibre-gl').Map, 'globe');
+  assert.deepEqual(calls[2], {
+    method: 'easeTo',
+    args: {
+      center: [77.2, 28.6],
+      zoom: 3.4,
+      pitch: 12,
+      bearing: -6,
+      duration: 450,
+      essential: true,
+    },
+  });
+});
+
+test('syncGlobalRadarLayer creates source/layer once, updates tiles via setTiles(), and toggles visibility without recreating', () => {
+  let addSourceCalls = 0;
+  let addLayerCalls = 0;
+  let removeSourceCalls = 0;
+  let removeLayerCalls = 0;
+  let setTilesCalls = 0;
+  const layoutProps: Array<{ id: string; prop: string; value: unknown }> = [];
+  const paintProps: Array<{ id: string; prop: string; value: unknown }> = [];
+  const sources = new Map<string, { setTiles: (tiles: string[]) => void }>();
+  const layers = new Set<string>(['mausam-anchor-halo']);
+
+  const mockMap = {
+    getSource: (id: string) => sources.get(id),
+    getLayer: (id: string) => (layers.has(id) ? { id } : undefined),
+    addSource: (id: string) => {
+      addSourceCalls += 1;
+      sources.set(id, {
+        setTiles: () => {
+          setTilesCalls += 1;
+        },
+      });
+    },
+    addLayer: (spec: { id: string }) => {
+      addLayerCalls += 1;
+      layers.add(spec.id);
+    },
+    removeSource: (id: string) => {
+      removeSourceCalls += 1;
+      sources.delete(id);
+    },
+    removeLayer: (id: string) => {
+      removeLayerCalls += 1;
+      layers.delete(id);
+    },
+    setLayoutProperty: (id: string, prop: string, value: unknown) => {
+      layoutProps.push({ id, prop, value });
+    },
+    setPaintProperty: (id: string, prop: string, value: unknown) => {
+      paintProps.push({ id, prop, value });
+    },
+  };
+
+  // Frame 1: creates source and layer once
+  let applied = syncGlobalRadarLayer(mockMap as unknown as import('maplibre-gl').Map, {
+    visible: true,
+    tileUrl: 'https://tilecache.rainviewer.com/frame1/{z}/{x}/{y}.png',
+    opacity: 0.72,
+    lastAppliedTileUrl: null,
+    beforeLayerId: 'mausam-anchor-halo',
+  });
+  assert.equal(addSourceCalls, 1);
+  assert.equal(addLayerCalls, 1);
+  assert.equal(setTilesCalls, 0);
+
+  // Same frame URL with new opacity: must NOT call setTiles or recreate source/layer
+  applied = syncGlobalRadarLayer(mockMap as unknown as import('maplibre-gl').Map, {
+    visible: true,
+    tileUrl: 'https://tilecache.rainviewer.com/frame1/{z}/{x}/{y}.png',
+    opacity: 0.56,
+    lastAppliedTileUrl: applied,
+    beforeLayerId: 'mausam-anchor-halo',
+  });
+  assert.equal(setTilesCalls, 0);
+  assert.equal(addSourceCalls, 1);
+  assert.equal(addLayerCalls, 1);
+
+  // Frame 2: updates tile URL in-place via setTiles() without removing source/layer
+  applied = syncGlobalRadarLayer(mockMap as unknown as import('maplibre-gl').Map, {
+    visible: true,
+    tileUrl: 'https://tilecache.rainviewer.com/frame2/{z}/{x}/{y}.png',
+    opacity: 0.72,
+    lastAppliedTileUrl: applied,
+    beforeLayerId: 'mausam-anchor-halo',
+  });
+  assert.equal(setTilesCalls, 1);
+  assert.equal(removeSourceCalls, 0);
+  assert.equal(removeLayerCalls, 0);
+
+  // Hiding radar sets visibility='none' without destroying source/layer
+  syncGlobalRadarLayer(mockMap as unknown as import('maplibre-gl').Map, {
+    visible: false,
+    tileUrl: 'https://tilecache.rainviewer.com/frame2/{z}/{x}/{y}.png',
+    opacity: 0.72,
+    lastAppliedTileUrl: applied,
+    beforeLayerId: 'mausam-anchor-halo',
+  });
+  assert.equal(removeSourceCalls, 0);
+  assert.equal(removeLayerCalls, 0);
+  assert.equal(sources.has(MAUSAM_RADAR_SOURCE_ID), true);
+  assert.equal(layers.has(MAUSAM_RADAR_LAYER_ID), true);
+  assert.deepEqual(layoutProps[layoutProps.length - 1], {
+    id: MAUSAM_RADAR_LAYER_ID,
+    prop: 'visibility',
+    value: 'none',
+  });
+  assert.ok(paintProps.some((p) => p.prop === 'raster-opacity' && p.value === 0.56));
+});
+
+test('CycloneLiveDataService targets /api/cyclone?mode=bundle, enforces 5-minute failure cooldown, logs warning once, and never fabricates NO STORM WARNING', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const requestedUrls: string[] = [];
+  let warnCalls = 0;
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    requestedUrls.push(String(input));
+    throw new TypeError('Failed to fetch');
+  }) as typeof fetch;
+
+  console.warn = (...args: unknown[]) => {
+    const first = String(args[0] ?? '');
+    if (first.includes('Cyclone live feed unavailable')) {
+      warnCalls += 1;
+    }
+  };
+
+  const svc = CycloneLiveDataService.getInstance() as unknown as {
+    fetchCycloneData: (forceRefresh?: boolean) => Promise<import('../src/types/cyclone').CyclonePayload>;
+    fetchMarineWarning: () => Promise<import('../src/services/CycloneLiveDataService').MarineWarningInfo>;
+    fetchLatestBulletin: () => Promise<{ headline: string }>;
+    getSystemStatus: () => import('../src/services/CycloneLiveDataService').SystemStatusSummary;
+    getCachedPayload: () => import('../src/types/cyclone').CyclonePayload | null;
+    cachedPayload: import('../src/types/cyclone').CyclonePayload | null;
+    lastFetchTime: number;
+    lastFailureTime: number;
+    cooldownUntil: number;
+    lastWarningTime: number;
+  };
+
+  try {
+    svc.cachedPayload = null;
+    svc.lastFetchTime = 0;
+    svc.lastFailureTime = 0;
+    svc.cooldownUntil = 0;
+    svc.lastWarningTime = 0;
+
+    const first = await svc.fetchCycloneData(false);
+    const second = await svc.fetchCycloneData(false);
+    const marine = await svc.fetchMarineWarning();
+    const bulletin = await svc.fetchLatestBulletin();
+    const status = svc.getSystemStatus();
+
+    assert.equal(requestedUrls.length, 1, 'Second call inside 5-minute failure cooldown must not hit the network');
+    assert.equal(requestedUrls[0], '/api/cyclone?mode=bundle');
+    assert.equal(warnCalls, 1, `Expected exactly 1 warning per cooldown window, saw ${warnCalls}`);
+    assert.deepEqual(first.systems, []);
+    assert.equal(first.activeCount, 0);
+    assert.equal(first.dataStatus, 'UNAVAILABLE');
+    assert.equal(second.dataStatus, 'UNAVAILABLE');
+    assert.equal(svc.getCachedPayload(), null, 'Error fallback payload must not pollute verified cache');
+    assert.equal(marine.status, 'DATA_UNAVAILABLE', 'Unverified feed must never report NO_STORM_WARNING');
+    assert.doesNotMatch(bulletin.headline, /NO STORM WARNING/i);
+    assert.equal(status.statusBadge, 'UNAVAILABLE');
+  } finally {
+    svc.lastFailureTime = 0;
+    svc.cooldownUntil = 0;
+    svc.lastWarningTime = 0;
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
 });

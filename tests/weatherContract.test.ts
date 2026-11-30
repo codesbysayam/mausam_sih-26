@@ -326,6 +326,103 @@ test('weatherService unwraps { raw: { current, hourly, daily } } and createUnava
   }
 });
 
+test('weatherService handles HTML <!doctype> proxy responses cleanly via direct Open-Meteo fallback without SyntaxError warnings', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const warnings: string[] = [];
+  const requestedUrls: string[] = [];
+
+  console.warn = (...args: unknown[]) => {
+    warnings.push(args.map(String).join(' '));
+  };
+
+  const nowIso = new Date().toISOString().slice(0, 13) + ':00';
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    requestedUrls.push(url);
+    if (url.startsWith('/api/weather')) {
+      return new Response('<!doctype html><html><body>SPA Fallback</body></html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
+    }
+    if (url.includes('air-quality-api.open-meteo.com')) {
+      return new Response(JSON.stringify({ current: { us_aqi: 42, pm2_5: 10.2, pm10: 18.4 } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+    return new Response(
+      JSON.stringify({
+        current: {
+          time: nowIso,
+          temperature_2m: 26.4,
+          apparent_temperature: 27.1,
+          relative_humidity_2m: 58,
+          pressure_msl: 1012.2,
+          wind_speed_10m: 9.2,
+          wind_direction_10m: 210,
+          weather_code: 1,
+          is_day: 1,
+          precipitation: 0,
+          cloud_cover: 15,
+        },
+        hourly: {
+          time: [nowIso],
+          temperature_2m: [26.4],
+          relative_humidity_2m: [58],
+          precipitation_probability: [5],
+          precipitation: [0],
+          weather_code: [1],
+          wind_speed_10m: [9.2],
+        },
+        daily: {
+          time: [nowIso.slice(0, 10)],
+          temperature_2m_max: [30.0],
+          temperature_2m_min: [21.0],
+          precipitation_probability_max: [10],
+          precipitation_sum: [0],
+          weather_code: [1],
+          uv_index_max: [6.8],
+          wind_speed_10m_max: [14],
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  }) as typeof fetch;
+
+  try {
+    const htmlLoc: LocationRecord = { ...SAMPLE_LOCATION, id: 'test-html-fallback-loc' };
+    const bundle = await weatherService.fetchWeatherForLocation(htmlLoc, true);
+    assert.equal(bundle.current.temp, 26.4);
+    assert.equal(bundle.current.observationStatus, 'LIVE');
+    assert.ok(
+      requestedUrls.some((u) => u.startsWith('https://api.open-meteo.com/v1/forecast')),
+      'Must fall back to direct Open-Meteo when proxy returns HTML'
+    );
+    assert.equal(
+      warnings.some((w) => w.includes('Proxy fetch attempt failed') || w.includes('Unexpected token')),
+      false,
+      'Must not throw or log SyntaxError warning on HTML SPA fallback'
+    );
+
+    // Subsequent call during proxy cooldown skips /api/weather and goes straight to Open-Meteo
+    const callsBefore = requestedUrls.filter((u) => u.startsWith('/api/weather')).length;
+    const secondLoc: LocationRecord = { ...SAMPLE_LOCATION, id: 'test-html-fallback-loc-2' };
+    const bundle2 = await weatherService.fetchWeatherForLocation(secondLoc, true);
+    assert.equal(bundle2.current.temp, 26.4);
+    assert.equal(
+      requestedUrls.filter((u) => u.startsWith('/api/weather')).length,
+      callsBefore,
+      'Must skip HTML-returning proxy during 5-minute cooldown'
+    );
+  } finally {
+    (weatherService as any).proxyUnavailableUntil = 0;
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
+});
+
 test('Cyclone gateway and service never fabricate active cyclones', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response('', { status: 503 })) as typeof fetch;

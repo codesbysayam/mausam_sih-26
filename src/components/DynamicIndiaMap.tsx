@@ -78,10 +78,11 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
     setZoom((prev) => Math.min(Math.max(prev + zoomDelta, 0.7), 3.5));
   };
 
-  // Playback timer
+  // Playback timer (paused when tab is hidden)
   useEffect(() => {
     if (!isPlaying) return;
     const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       setTimeIndex((prev) => (prev + 1) % timeLabels.length);
     }, 2800);
     return () => clearInterval(interval);

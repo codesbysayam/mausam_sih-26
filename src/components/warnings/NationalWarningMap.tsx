@@ -24,6 +24,7 @@ import {
   type BasemapStyleId,
 } from '../../utils/mapBasemaps';
 import { BasemapStyleSwitcher } from '../maps';
+import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 
 interface NationalWarningMapProps {
   selectedState: string | null;
@@ -66,19 +67,13 @@ const MapController: React.FC<{
       }
     }, 120);
 
-    const observer =
-      typeof ResizeObserver !== 'undefined' && container
-        ? new ResizeObserver(() => {
-            map.invalidateSize({ animate: false, pan: false });
-          })
-        : null;
-    if (observer && container) {
-      observer.observe(container);
-    }
+    const stopResize = observeElementResize(container, () => {
+      map.invalidateSize({ animate: false, pan: false });
+    });
 
     return () => {
       clearTimeout(timer);
-      observer?.disconnect();
+      stopResize();
     };
   }, [map, isFullscreen]);
 

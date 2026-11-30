@@ -23,6 +23,7 @@ import {
 import { useFramePlayback } from '../../hooks/useFramePlayback';
 import { buildCyclonePlaybackFrames } from '../../services/map/mapFrameService';
 import { BasemapStyleSwitcher, MapPlaybackControls } from '../maps';
+import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 
 interface CycloneTrackMapProps {
   activeSystem: WeatherSystemEvent | null;
@@ -126,17 +127,16 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
     mapInstanceRef.current = map;
 
     const container = mapContainerRef.current;
-    const resizeObserver = new ResizeObserver(() => {
+    const stopResize = observeElementResize(container, () => {
       map.invalidateSize({ pan: false, animate: false });
     });
-    resizeObserver.observe(container);
 
     const initialTimer = setTimeout(() => {
       map.invalidateSize({ pan: false, animate: false });
     }, 250);
 
     return () => {
-      resizeObserver.disconnect();
+      stopResize();
       clearTimeout(initialTimer);
       map.remove();
       mapInstanceRef.current = null;

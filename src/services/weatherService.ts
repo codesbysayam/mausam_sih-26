@@ -86,6 +86,33 @@ class WeatherService {
   private demoOverride: DemoWeatherOverride = 'LIVE'; // Disabled by default per Part 22
   private inFlightFetches: Map<string, Promise<WeatherDataBundle>> = new Map();
   private abortControllers: Map<string, AbortController> = new Map();
+  private proxyUnavailableUntil = 0;
+  private readonly proxyCooldownMs = 5 * 60 * 1000;
+
+  private async parseJsonResponse(
+    res: Response
+  ): Promise<{ data: any | null; isHtmlFallback: boolean }> {
+    if (!res.ok) {
+      return { data: null, isHtmlFallback: false };
+    }
+    const contentType = (res.headers?.get?.('content-type') || '').toLowerCase();
+    if (
+      contentType.includes('text/html') ||
+      contentType.includes('application/xhtml') ||
+      (contentType.length > 0 && !contentType.includes('json'))
+    ) {
+      return { data: null, isHtmlFallback: true };
+    }
+    try {
+      const text = (await res.text()).trim();
+      if (!text || text.startsWith('<')) {
+        return { data: null, isHtmlFallback: true };
+      }
+      return { data: JSON.parse(text), isHtmlFallback: false };
+    } catch {
+      return { data: null, isHtmlFallback: false };
+    }
+  }
 
   constructor() {
     // Ingest data broadcasted from other tabs to eliminate redundant network fetches
@@ -232,17 +259,45 @@ class WeatherService {
         let weatherData: any = null;
         let airData: any = null;
 
-        // Try local same-origin proxy first (guaranteed no CORS or sandbox blocking)
-        try {
-          const [wRes, aRes] = await Promise.all([
-            fetch(`/api/weather?mode=current&${weatherQuery}`, { signal: controller.signal }),
-            fetch(`/api/weather?mode=air&${airQuery}`, { signal: controller.signal }),
-          ]);
-          if (wRes.ok) weatherData = await wRes.json();
-          if (aRes.ok) airData = await aRes.json();
-        } catch (proxyErr: any) {
-          if (proxyErr.name === 'AbortError') throw proxyErr;
-          console.warn('[WeatherService] Proxy fetch attempt failed, trying direct Open-Meteo:', proxyErr);
+        // Try local same-origin proxy first when not in HTML-fallback/offline cooldown
+        if (Date.now() >= this.proxyUnavailableUntil) {
+          try {
+            const [wSettled, aSettled] = await Promise.allSettled([
+              fetch(`/api/weather?mode=current&${weatherQuery}`, {
+                signal: controller.signal,
+                headers: { Accept: 'application/json' },
+              }),
+              fetch(`/api/weather?mode=air&${airQuery}`, {
+                signal: controller.signal,
+                headers: { Accept: 'application/json' },
+              }),
+            ]);
+
+            let hitHtmlFallback = false;
+            if (wSettled.status === 'fulfilled') {
+              const parsed = await this.parseJsonResponse(wSettled.value);
+              if (parsed.isHtmlFallback) hitHtmlFallback = true;
+              else weatherData = parsed.data;
+            } else if (wSettled.reason?.name === 'AbortError') {
+              throw wSettled.reason;
+            }
+
+            if (aSettled.status === 'fulfilled') {
+              const parsed = await this.parseJsonResponse(aSettled.value);
+              if (parsed.isHtmlFallback) hitHtmlFallback = true;
+              else airData = parsed.data;
+            } else if (aSettled.reason?.name === 'AbortError') {
+              throw aSettled.reason;
+            }
+
+            if (hitHtmlFallback) {
+              // Static preview / SPA fallback returned HTML instead of JSON; skip proxy for 5 minutes.
+              this.proxyUnavailableUntil = Date.now() + this.proxyCooldownMs;
+            }
+          } catch (proxyErr: any) {
+            if (proxyErr?.name === 'AbortError') throw proxyErr;
+            this.proxyUnavailableUntil = Date.now() + this.proxyCooldownMs;
+          }
         }
 
         // Extract payload safely even if wrapped by /api/weather gateway
@@ -253,24 +308,33 @@ class WeatherService {
           weatherData = null;
         }
 
-        // If proxy didn't succeed or lacked weather block, try direct Open-Meteo
+        // If proxy didn't succeed or lacked weather block, fall back directly to Open-Meteo
         if (!weatherData) {
           const weatherUrl = `https://api.open-meteo.com/v1/forecast?${weatherQuery}`;
           const airQualityUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?${airQuery}`;
           const [weatherRes, airRes] = await Promise.allSettled([
-            fetch(weatherUrl, { signal: controller.signal }),
-            fetch(airQualityUrl, { signal: controller.signal }),
+            fetch(weatherUrl, {
+              signal: controller.signal,
+              headers: { Accept: 'application/json' },
+            }),
+            airData
+              ? Promise.resolve(null)
+              : fetch(airQualityUrl, {
+                  signal: controller.signal,
+                  headers: { Accept: 'application/json' },
+                }),
           ]);
 
-          if (weatherRes.status === 'fulfilled' && weatherRes.value.ok) {
-            weatherData = await weatherRes.value.json();
+          if (weatherRes.status === 'fulfilled') {
+            const parsed = await this.parseJsonResponse(weatherRes.value);
+            weatherData = parsed.data;
+          } else if (weatherRes.reason?.name === 'AbortError') {
+            throw weatherRes.reason;
           }
-          if (airRes.status === 'fulfilled' && airRes.value.ok) {
-            try {
-              airData = await airRes.value.json();
-            } catch (e) {
-              console.warn('[WeatherService] Direct Air quality JSON parse error:', e);
-            }
+
+          if (!airData && airRes.status === 'fulfilled' && airRes.value) {
+            const parsed = await this.parseJsonResponse(airRes.value);
+            airData = parsed.data;
           }
         }
 

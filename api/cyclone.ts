@@ -515,13 +515,22 @@ export class CycloneIngestionService {
 
     try {
       const payload = await this.ingestLiveCycloneData();
-      this.cachedPayload = payload;
-      this.lastFetchTime = now;
-      return payload;
-    } catch {
+      const anyLive =
+        payload.providerHealth.imdCyclone.status === 'LIVE' ||
+        payload.providerHealth.imdWarnings.status === 'LIVE' ||
+        payload.providerHealth.sachet.status === 'LIVE';
+
+      if (anyLive) {
+        this.cachedPayload = payload;
+        this.lastFetchTime = now;
+        return payload;
+      }
+
       if (this.cachedPayload && now - this.lastFetchTime < this.STALE_TTL_MS) {
         return {
           ...this.cachedPayload,
+          dataStatus: 'CACHED',
+          dataState: 'CACHED',
           providerHealth: {
             imdCyclone: { ...this.cachedPayload.providerHealth.imdCyclone, status: 'STALE' },
             imdWarnings: { ...this.cachedPayload.providerHealth.imdWarnings, status: 'STALE' },
@@ -529,7 +538,26 @@ export class CycloneIngestionService {
           },
         };
       }
-      return this.buildTruthfulSynopticPayload(new Date().toISOString());
+
+      return payload;
+    } catch {
+      if (this.cachedPayload && now - this.lastFetchTime < this.STALE_TTL_MS) {
+        return {
+          ...this.cachedPayload,
+          dataStatus: 'CACHED',
+          dataState: 'CACHED',
+          providerHealth: {
+            imdCyclone: { ...this.cachedPayload.providerHealth.imdCyclone, status: 'STALE' },
+            imdWarnings: { ...this.cachedPayload.providerHealth.imdWarnings, status: 'STALE' },
+            sachet: { ...this.cachedPayload.providerHealth.sachet, status: 'STALE' },
+          },
+        };
+      }
+      return {
+        ...this.buildTruthfulSynopticPayload(new Date().toISOString()),
+        dataStatus: 'UNAVAILABLE',
+        dataState: 'UNAVAILABLE',
+      };
     }
   }
 
@@ -671,6 +699,8 @@ export class CycloneIngestionService {
         utCount: ALL_36_INDIA_REGIONS.filter((r) => r.type === 'UNION_TERRITORY').length,
         totalRegions: ALL_36_INDIA_REGIONS.length,
         lastSync: fetchTimestamp,
+        dataStatus: 'UNAVAILABLE',
+        dataState: 'UNAVAILABLE',
         providerHealth: {
           imdCyclone: imdCycloneHealth,
           imdWarnings: imdWarningsHealth,
@@ -730,6 +760,17 @@ export class CycloneIngestionService {
     const uts = regionalWarnings.filter((r) => r.regionType === 'UNION_TERRITORY');
     const activeSystems = systems.filter((s) => s.status === 'ACTIVE' || s.status === 'WEAKENED');
 
+    const resolvedHealth = health || {
+      imdCyclone: { status: 'UNAVAILABLE' as const, latencyMs: null, lastFetch: null },
+      imdWarnings: { status: 'UNAVAILABLE' as const, latencyMs: null, lastFetch: null },
+      sachet: { status: 'UNAVAILABLE' as const, latencyMs: null, lastFetch: null },
+    };
+    const isLive =
+      resolvedHealth.imdCyclone.status === 'LIVE' ||
+      resolvedHealth.imdWarnings.status === 'LIVE' ||
+      resolvedHealth.sachet.status === 'LIVE';
+    const feedState = isLive ? 'LIVE' : 'UNAVAILABLE';
+
     return {
       systems,
       activeCount: activeSystems.length,
@@ -739,11 +780,9 @@ export class CycloneIngestionService {
       utCount: uts.length,
       totalRegions: regionalWarnings.length,
       lastSync: fetchTimestamp,
-      providerHealth: health || {
-        imdCyclone: { status: 'UNAVAILABLE', latencyMs: null, lastFetch: null },
-        imdWarnings: { status: 'UNAVAILABLE', latencyMs: null, lastFetch: null },
-        sachet: { status: 'UNAVAILABLE', latencyMs: null, lastFetch: null },
-      },
+      dataStatus: feedState,
+      dataState: feedState,
+      providerHealth: resolvedHealth,
     };
   }
 
@@ -795,26 +834,56 @@ export default async function cycloneHandler(req: any, res: any) {
     return sendJson(res, 200, {});
   }
 
+  if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {
+    return sendJson(
+      res,
+      405,
+      { error: 'Method Not Allowed', status: 'ERROR' },
+      { 'Cache-Control': 'no-store' }
+    );
+  }
+
   const query = parseQuery(req);
   const mode = (query.mode || 'bundle').toString().toLowerCase();
   const force = query.force === '1' || query.refresh === 'true';
 
   try {
     const payload = await cycloneIngestionService.getCyclonePayload(force);
+    const cacheHeader =
+      force || payload.dataStatus !== 'LIVE'
+        ? 'no-cache, no-store, must-revalidate'
+        : 'public, s-maxage=60, stale-while-revalidate=300';
 
     switch (mode) {
       case 'system':
       case 'active': {
+        if (payload.dataStatus !== 'LIVE' && payload.dataStatus !== 'CACHED') {
+          return sendJson(
+            res,
+            200,
+            {
+              status: 'DATA_UNAVAILABLE',
+              message: 'Live cyclone feed could not be verified from upstream RSMC/IMD servers.',
+            },
+            { 'Cache-Control': 'no-cache, no-store, must-revalidate' }
+          );
+        }
         const active = payload.systems.find((s) => s.status === 'ACTIVE') || null;
-        return sendJson(res, 200, active || { status: 'NO_ACTIVE_SYSTEM', message: 'No active cyclonic disturbance in Indian seas' }, {
-          'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
-        });
+        return sendJson(
+          res,
+          200,
+          active || {
+            status: 'NO_ACTIVE_SYSTEM',
+            message: 'No active cyclonic disturbance in Indian seas',
+          },
+          { 'Cache-Control': cacheHeader }
+        );
       }
 
       case 'regions':
       case 'states': {
         return sendJson(res, 200, payload.regionalWarnings, {
-          'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+          'Cache-Control': cacheHeader,
         });
       }
 
@@ -827,14 +896,19 @@ export default async function cycloneHandler(req: any, res: any) {
       case 'bundle':
       default: {
         return sendJson(res, 200, payload, {
-          'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+          'Cache-Control': cacheHeader,
         });
       }
     }
   } catch (err: any) {
-    return sendJson(res, 500, {
-      error: err?.message || 'Cyclone service failure',
-      status: 'ERROR',
-    });
+    return sendJson(
+      res,
+      500,
+      {
+        error: err?.message || 'Cyclone service failure',
+        status: 'ERROR',
+      },
+      { 'Cache-Control': 'no-cache, no-store, must-revalidate' }
+    );
   }
 }

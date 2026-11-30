@@ -38,9 +38,12 @@ import {
   flyToCoordinates,
   flyToRegion,
   resetGlobalView,
+  switchMapProjection,
+  syncGlobalRadarLayer,
 } from '../../utils/globalMapCamera';
 import { fixMapGlyphFonts, MAUSAM_MAP_FONT } from '../../utils/map/fixGlyphFonts';
 import { registerMissingStyleImageResolver } from '../../utils/map/missingStyleImageResolver';
+import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 import {
   classifyMapError,
   formatMapErrorMessage,
@@ -211,6 +214,11 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const selectedLocRef = useRef<LocationRecord>(selectedLocation);
   const onSelectLocRef = useRef(onSelectLocation);
   const onSelectFeatureRef = useRef(onSelectFeature);
+  const resizeWindCanvasRef = useRef<(() => void) | null>(null);
+  const syncWindLoopRef = useRef<(() => void) | null>(null);
+  const lastRadarTileUrlRef = useRef<string | null>(null);
+  const lastAppliedGridFieldRef = useRef<GlobalAtmosphericField | null>(null);
+  const lastAppliedGridStyleRevRef = useRef<number>(-1);
 
   activeLayerRef.current = activeLayer;
   projectionRef.current = projection;
@@ -227,26 +235,6 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const [styleProviderLabel, setStyleProviderLabel] = useState<string>('OpenFreeMap Dark Vector');
   const [globalField, setGlobalField] = useState<GlobalAtmosphericField | null>(null);
   const [styleRevision, setStyleRevision] = useState(0);
-
-  // Initial fetch of real global Open-Meteo 10m wind & surface atmospheric grid
-  useEffect(() => {
-    let active = true;
-    fetchGlobalAtmosphericField()
-      .then((field) => {
-        if (!active) return;
-        windFieldRef.current = field;
-        setGlobalField(field);
-        setOverlayNotice(null);
-      })
-      .catch((err) => {
-        if (!active) return;
-        const category = classifyMapError(undefined, err instanceof Error ? err.message : '');
-        setOverlayNotice(formatMapErrorMessage(category, 'Wind & surface grid'));
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // Resolve active RainViewer global radar frame synced to ForecastTimeline
   const activeRadarFrame = useMemo(() => {
@@ -466,6 +454,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         style: GLOBAL_MAP_STYLE,
         ...GLOBAL_MAP_CONFIG,
         zoom: initialZoom,
+        pitch: projectionRef.current === 'mercator' ? 0 : GLOBAL_MAP_CONFIG.pitch,
+        bearing: projectionRef.current === 'mercator' ? 0 : GLOBAL_MAP_CONFIG.bearing,
         attributionControl: false,
       });
     } catch (err) {
@@ -505,6 +495,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
     const handleStyleLoad = () => {
       styleLoadedOnceRef.current = true;
+      lastRadarTileUrlRef.current = null;
+      lastAppliedGridStyleRevRef.current = -1;
       ensureNormalizedGlyphFonts();
       try {
         if (typeof map.setProjection === 'function') {
@@ -582,20 +574,15 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     const detachViewportSync = attachViewportWeatherSync<GlobalAtmosphericField>(map, {
       debounceMs: 750,
       cacheTtlMs: 60_000,
-      fetcher: async (_viewport, signal) => {
-        if (signal.aborted) {
-          throw new DOMException('Aborted', 'AbortError');
-        }
-        const field = await fetchGlobalAtmosphericField();
-        if (signal.aborted) {
-          throw new DOMException('Aborted', 'AbortError');
-        }
-        return field;
-      },
+      fetcher: async (_viewport, signal) => fetchGlobalAtmosphericField(false, signal),
       onData: (field) => {
-        windFieldRef.current = field;
-        setGlobalField(field);
-        setOverlayNotice(null);
+        if (field.status === 'LIVE' || !windFieldRef.current) {
+          windFieldRef.current = field;
+          setGlobalField(field);
+        }
+        if (field.status === 'LIVE') {
+          setOverlayNotice(null);
+        }
       },
       onError: (_err, category) => {
         setOverlayNotice(formatMapErrorMessage(category, 'Wind & surface grid'));
@@ -613,7 +600,13 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         const anchor = GLOBAL_MAJOR_ANCHORS.find((a) => a.id === props.id);
         if (anchor) {
           onSelectLocRef.current(anchor);
-          flyToCoordinates(map, anchor.lng, anchor.lat, Math.max(map.getZoom(), 4.6));
+          flyToCoordinates(
+            map,
+            anchor.lng,
+            anchor.lat,
+            Math.max(map.getZoom(), 4.6),
+            projectionRef.current
+          );
           const windSample = sampleGlobalWindField(windFieldRef.current, anchor.lng, anchor.lat);
           onSelectFeatureRef.current({
             kind: 'location',
@@ -699,15 +692,15 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     map.on('mouseenter', 'mausam-anchor-dots', handleMouseEnterAnchor);
     map.on('mouseleave', 'mausam-anchor-dots', handleMouseLeaveAnchor);
 
-    const resizeObserver = new ResizeObserver(() => {
+    const stopObservingResize = observeElementResize(container, () => {
       map.resize();
+      resizeWindCanvasRef.current?.();
     });
-    resizeObserver.observe(container);
 
     return () => {
       detachViewportSync();
       unregisterMissingImageResolver();
-      resizeObserver.disconnect();
+      stopObservingResize();
       map.off('style.load', handleStyleLoad);
       map.off('styledata', handleStyleData);
       map.off('error', handleError as unknown as () => void);
@@ -724,40 +717,18 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded()) return;
 
-    const projectionChanged = prevProjectionRef.current !== projection;
+    const changed = prevProjectionRef.current !== projection;
+    if (!changed) return;
     prevProjectionRef.current = projection;
 
     try {
-      if (typeof map.setProjection === 'function') {
-        map.setProjection({ type: projection });
-      }
-      if (!projectionChanged) return;
-
-      const container = containerRef.current;
-      if (projection === 'mercator') {
-        map.easeTo({
-          zoom: Math.max(map.getZoom(), 1.5),
-          pitch: 10,
-          bearing: 0,
-          duration: 650,
-        });
-      } else if (projection === 'globe' && map.getZoom() <= 2.6) {
-        const targetGlobeZoom = container
-          ? computeInitialGlobeZoom(container.clientWidth, container.clientHeight)
-          : 2.1;
-        map.easeTo({
-          zoom: targetGlobeZoom,
-          pitch: 18,
-          bearing: -6,
-          duration: 650,
-        });
-      }
+      switchMapProjection(map, projection);
     } catch {
-      // Ignore if projection not supported
+      // Ignore if projection switch is unsupported
     }
-  }, [projection, styleRevision]);
+  }, [projection]);
 
-  // Update GeoJSON sources whenever global field or selectedLocation changes
+  // Update anchor GeoJSON only when selectedLocation or styleRevision changes
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded()) return;
@@ -765,13 +736,27 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     if (anchorSrc) {
       anchorSrc.setData(buildGlobalAnchorGeoJSON(selectedLocation));
     }
-    const gridSrc = map.getSource('mausam-global-grid') as GeoJSONSource | undefined;
-    if (gridSrc && globalField) {
-      gridSrc.setData(buildAtmosphericGridGeoJSON(globalField));
-    }
-  }, [selectedLocation, globalField, styleRevision]);
+  }, [selectedLocation, styleRevision]);
 
-  // Sync active weather layer visibility & live RainViewer Global Radar raster tiles
+  // Update atmospheric grid GeoJSON only when globalField or styleRevision actually changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded() || !globalField) return;
+    if (
+      lastAppliedGridFieldRef.current === globalField &&
+      lastAppliedGridStyleRevRef.current === styleRevision
+    ) {
+      return;
+    }
+    const gridSrc = map.getSource('mausam-global-grid') as GeoJSONSource | undefined;
+    if (gridSrc) {
+      gridSrc.setData(buildAtmosphericGridGeoJSON(globalField));
+      lastAppliedGridFieldRef.current = globalField;
+      lastAppliedGridStyleRevRef.current = styleRevision;
+    }
+  }, [globalField, styleRevision]);
+
+  // Sync active weather layer visibility & idempotent RainViewer Global Radar raster tiles
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded()) return;
@@ -786,37 +771,13 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     setVis('mausam-cloud-veil', activeLayer === 'satellite');
 
     const wantsRadar = activeLayer === 'radar' || activeLayer === 'rain';
-    const radarSourceId = 'mausam-global-radar-src';
-    const radarLayerId = 'mausam-global-radar-layer';
-
-    if (wantsRadar && activeRadarTileUrl) {
-      if (map.getLayer(radarLayerId)) map.removeLayer(radarLayerId);
-      if (map.getSource(radarSourceId)) map.removeSource(radarSourceId);
-
-      map.addSource(radarSourceId, {
-        type: 'raster',
-        tiles: [activeRadarTileUrl],
-        tileSize: 256,
-        maxzoom: 10,
-      });
-
-      const beforeId = map.getLayer('mausam-anchor-halo') ? 'mausam-anchor-halo' : undefined;
-      map.addLayer(
-        {
-          id: radarLayerId,
-          type: 'raster',
-          source: radarSourceId,
-          paint: {
-            'raster-opacity': activeLayer === 'radar' ? 0.72 : 0.56,
-            'raster-fade-duration': 180,
-          },
-        },
-        beforeId
-      );
-    } else {
-      if (map.getLayer(radarLayerId)) map.removeLayer(radarLayerId);
-      if (map.getSource(radarSourceId)) map.removeSource(radarSourceId);
-    }
+    lastRadarTileUrlRef.current = syncGlobalRadarLayer(map, {
+      visible: wantsRadar,
+      tileUrl: activeRadarTileUrl,
+      opacity: activeLayer === 'radar' ? 0.72 : 0.56,
+      lastAppliedTileUrl: lastRadarTileUrlRef.current,
+      beforeLayerId: 'mausam-anchor-halo',
+    });
   }, [activeLayer, activeRadarTileUrl, styleRevision]);
 
   // Respond to external camera flyTo commands (global search, station click, recenter World)
@@ -831,7 +792,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       cameraFlyTarget.zoom ??
       (cameraFlyTarget.distance && cameraFlyTarget.distance >= 3.4 ? 2.1 : 5.4);
     try {
-      flyToCoordinates(map, cameraFlyTarget.lng, cameraFlyTarget.lat, targetZoom);
+      flyToCoordinates(map, cameraFlyTarget.lng, cameraFlyTarget.lat, targetZoom, projection);
     } catch {
       resetGlobalView(map, projection);
     }
@@ -841,11 +802,12 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !regionFlyTarget) return;
-    flyToRegion(map, regionFlyTarget.region);
-  }, [regionFlyTarget]);
+    flyToRegion(map, regionFlyTarget.region, projection);
+  }, [regionFlyTarget, projection]);
 
   // Global Animated White Wind Streamlines Canvas Overlay
-  // Synchronized cleanly with zoom/pan/rotation and clipped to front hemisphere in 3D Globe view
+  // 30 FPS capped, delta-time advection, adaptive particle budget (35–180),
+  // paused during map movement/tab hidden/inactive layer, zero idle rAF
   useEffect(() => {
     const canvas = windCanvasRef.current;
     const container = containerRef.current;
@@ -854,44 +816,17 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animId = 0;
-    let width = container.clientWidth || 800;
-    let height = container.clientHeight || 500;
+    const FRAME_INTERVAL = 1000 / 30;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    const clearCanvas = () => {
-      ctx.clearRect(0, 0, width, height);
+    const getParticleBudget = (w: number): number => {
+      if (w < 600) return 35;
+      if (w < 900) return 65;
+      if (w < 1400) return 100;
+      if (w < 1920) return 140;
+      return 180;
     };
 
-    const resizeCanvas = () => {
-      width = container.clientWidth || 800;
-      height = container.clientHeight || 500;
-      canvas.width = Math.max(1, Math.floor(width * dpr));
-      canvas.height = Math.max(1, Math.floor(height * dpr));
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      clearCanvas();
-    };
-    resizeCanvas();
-
-    const ro = new ResizeObserver(resizeCanvas);
-    ro.observe(container);
-
-    // Clear stale motion trails during zoom/pan/rotation so streamlines stay tightly registered
-    let attachedMap: MapLibreMap | null = null;
-    const bindMapMotionListeners = (map: MapLibreMap) => {
-      if (attachedMap === map) return;
-      if (attachedMap) {
-        attachedMap.off('movestart', clearCanvas);
-        attachedMap.off('zoomstart', clearCanvas);
-        attachedMap.off('move', clearCanvas);
-      }
-      attachedMap = map;
-      map.on('movestart', clearCanvas);
-      map.on('zoomstart', clearCanvas);
-      map.on('move', clearCanvas);
-    };
-
-    const particleCount = width < 768 ? 150 : 380;
     const spawnParticle = (): WindParticle => ({
       lng: Math.random() * 360 - 180,
       lat: Math.random() * 124 - 62,
@@ -899,25 +834,92 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       maxAge: 55 + Math.floor(Math.random() * 55),
     });
 
-    const particles: WindParticle[] = Array.from({ length: particleCount }, spawnParticle);
+    let animationId = 0;
+    let disposed = false;
+    let lastFrameTime = 0;
+    let mapIsMoving = false;
+    let width = container.clientWidth || 800;
+    let height = container.clientHeight || 500;
+    const particles: WindParticle[] = Array.from(
+      { length: getParticleBudget(width) },
+      spawnParticle
+    );
 
-    const renderFrame = () => {
-      animId = window.requestAnimationFrame(renderFrame);
-      if (typeof document !== 'undefined' && document.hidden) return;
+    const clearCanvas = () => {
+      ctx.clearRect(0, 0, width, height);
+    };
 
+    const stopWindAnimation = () => {
+      if (animationId) {
+        window.cancelAnimationFrame(animationId);
+        animationId = 0;
+      }
+    };
+
+    const shouldAnimate = (): boolean => {
       const map = mapRef.current;
-      const layer = activeLayerRef.current;
+      return Boolean(
+        !disposed &&
+          map &&
+          !document.hidden &&
+          activeLayerRef.current === 'wind' &&
+          windFieldRef.current?.status === 'LIVE' &&
+          !windPausedRef.current &&
+          !reducedMotionRef.current &&
+          !mapIsMoving
+      );
+    };
 
-      if (!map || layer !== 'wind' || !windFieldRef.current || windFieldRef.current.status !== 'LIVE') {
-        clearCanvas();
+    let attachedMap: MapLibreMap | null = null;
+
+    const handleMoveStart = () => {
+      mapIsMoving = true;
+      stopWindAnimation();
+      clearCanvas();
+    };
+
+    const handleMoveEnd = () => {
+      mapIsMoving = false;
+      startWindAnimation();
+    };
+
+    const bindMapMotionListeners = (map: MapLibreMap) => {
+      if (attachedMap === map) return;
+      if (attachedMap) {
+        attachedMap.off('movestart', handleMoveStart);
+        attachedMap.off('moveend', handleMoveEnd);
+      }
+      attachedMap = map;
+      map.on('movestart', handleMoveStart);
+      map.on('moveend', handleMoveEnd);
+    };
+
+    const renderFrame = (timestamp: number) => {
+      animationId = 0;
+      const map = mapRef.current;
+
+      if (!shouldAnimate() || !map) {
+        if (
+          !map ||
+          activeLayerRef.current !== 'wind' ||
+          windFieldRef.current?.status !== 'LIVE' ||
+          mapIsMoving
+        ) {
+          clearCanvas();
+        }
         return;
       }
 
       bindMapMotionListeners(map);
 
-      if (windPausedRef.current || reducedMotionRef.current) {
+      const elapsed = lastFrameTime ? timestamp - lastFrameTime : FRAME_INTERVAL;
+      if (lastFrameTime && elapsed < FRAME_INTERVAL) {
+        animationId = window.requestAnimationFrame(renderFrame);
         return;
       }
+      lastFrameTime = timestamp;
+      // Normalize movement step to 30 FPS baseline so speed is independent of display refresh rate
+      const dtScale = Math.min(2.0, Math.max(0.5, elapsed / FRAME_INTERVAL));
 
       // Soft translucent fade for crisp atmospheric streamline tails
       ctx.globalCompositeOperation = 'destination-in';
@@ -928,7 +930,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       const zoom = map.getZoom();
       const center = map.getCenter();
       const isGlobeClipActive = projectionRef.current === 'globe' && zoom < 4.5;
-      const stepScale = (0.011 / Math.max(0.7, Math.pow(zoom, 0.72))) * (speedRef.current || 1);
+      const stepScale =
+        (0.011 / Math.max(0.7, Math.pow(zoom, 0.72))) * (speedRef.current || 1) * dtScale;
 
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
@@ -999,20 +1002,88 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         p.lng = nextLng;
         p.lat = nextLat;
       }
+
+      if (shouldAnimate()) {
+        animationId = window.requestAnimationFrame(renderFrame);
+      }
     };
 
-    animId = window.requestAnimationFrame(renderFrame);
+    const startWindAnimation = () => {
+      const map = mapRef.current;
+      if (map) {
+        bindMapMotionListeners(map);
+      }
+
+      if (!shouldAnimate()) {
+        stopWindAnimation();
+        if (
+          !map ||
+          activeLayerRef.current !== 'wind' ||
+          windFieldRef.current?.status !== 'LIVE' ||
+          mapIsMoving
+        ) {
+          clearCanvas();
+        }
+        return;
+      }
+
+      if (!animationId) {
+        lastFrameTime = 0;
+        animationId = window.requestAnimationFrame(renderFrame);
+      }
+    };
+
+    const resizeCanvas = () => {
+      width = container.clientWidth || 800;
+      height = container.clientHeight || 500;
+      canvas.width = Math.max(1, Math.floor(width * dpr));
+      canvas.height = Math.max(1, Math.floor(height * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const targetCount = getParticleBudget(width);
+      if (particles.length > targetCount) {
+        particles.length = targetCount;
+      } else {
+        while (particles.length < targetCount) {
+          particles.push(spawnParticle());
+        }
+      }
+
+      clearCanvas();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        stopWindAnimation();
+      } else {
+        startWindAnimation();
+      }
+    };
+
+    resizeCanvas();
+    resizeWindCanvasRef.current = resizeCanvas;
+    syncWindLoopRef.current = startWindAnimation;
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    startWindAnimation();
 
     return () => {
-      window.cancelAnimationFrame(animId);
-      ro.disconnect();
+      disposed = true;
+      stopWindAnimation();
+      resizeWindCanvasRef.current = null;
+      syncWindLoopRef.current = null;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (attachedMap) {
-        attachedMap.off('movestart', clearCanvas);
-        attachedMap.off('zoomstart', clearCanvas);
-        attachedMap.off('move', clearCanvas);
+        attachedMap.off('movestart', handleMoveStart);
+        attachedMap.off('moveend', handleMoveEnd);
+        attachedMap = null;
       }
     };
   }, []);
+
+  // Restart or stop wind streamline loop cleanly whenever layer, field, pause, or motion settings change
+  useEffect(() => {
+    syncWindLoopRef.current?.();
+  }, [activeLayer, globalField, windFlowPaused, reducedMotion, styleRevision]);
 
   const handleRetryBasemap = () => {
     const map = mapRef.current;

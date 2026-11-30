@@ -21,10 +21,15 @@ export default defineConfig(() => {
               enforce: 'post' as const,
               transform(code: string, id: string) {
                 if (id.includes('vite/dist/client/client.mjs') || id.endsWith('/@vite/client')) {
-                  return code.replace(
-                    /const transport = normalizeModuleRunnerTransport\([\s\S]*?\n\);\n(?=let willUnload = false;)/,
-                    'const transport = normalizeModuleRunnerTransport({ connect() {}, disconnect() {}, send() {} });\n'
-                  );
+                  return code
+                    .replace(
+                      /console\.debug\((['"])\[vite\] connecting\.\.\.\1\);?/,
+                      'console.debug("[vite] HMR disabled in preview environment.");'
+                    )
+                    .replace(
+                      /const transport = normalizeModuleRunnerTransport\([\s\S]*?\n\);\n(?=let willUnload = false;)/,
+                      'const transport = normalizeModuleRunnerTransport({ connect() {}, disconnect() {}, send() {} });\n'
+                    );
                 }
                 return null;
               },

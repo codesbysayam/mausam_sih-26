@@ -52,6 +52,7 @@ import {
 } from '../../data/radarStations';
 
 import { RadarProductAlertInfo } from './RadarProductAlert';
+import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 
 export type { RadarStation, RadarProduct, RadarProductType, RadarDataStatus };
 
@@ -142,28 +143,15 @@ function MapResizeHandler({ onReady }: { onReady?: () => void }) {
   useEffect(() => {
     onReadyRef.current?.();
     const container = map.getContainer();
-
-    const resizeObserver = new ResizeObserver(() => {
-      requestAnimationFrame(() => {
-        map.invalidateSize({
-          animate: false,
-          pan: false,
-        });
+    const stopResize = observeElementResize(container, () => {
+      map.invalidateSize({
+        animate: false,
+        pan: false,
       });
     });
 
-    resizeObserver.observe(container);
-
-    const handleWindowResize = () => {
-      requestAnimationFrame(() => {
-        map.invalidateSize({ animate: false, pan: false });
-      });
-    };
-    window.addEventListener('resize', handleWindowResize);
-
     return () => {
-      resizeObserver.disconnect();
-      window.removeEventListener('resize', handleWindowResize);
+      stopResize();
     };
   }, [map]);
 

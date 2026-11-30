@@ -38,6 +38,7 @@ import {
   formatEpochIST,
   type NormalizedRadarPlaybackFrame,
 } from '../../services/map/mapFrameService';
+import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 import {
   resolveBasemapSpec,
   type BasemapStyleId,
@@ -111,16 +112,13 @@ function MapResizeHandler() {
     }, 200);
 
     const container = map.getContainer();
-    const observer = new ResizeObserver(() => {
-      requestAnimationFrame(() => {
-        map.invalidateSize({ animate: false, pan: false });
-      });
+    const stopResize = observeElementResize(container, () => {
+      map.invalidateSize({ animate: false, pan: false });
     });
 
-    observer.observe(container);
     return () => {
       clearTimeout(timer);
-      observer.disconnect();
+      stopResize();
     };
   }, [map]);
 

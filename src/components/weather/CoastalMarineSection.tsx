@@ -22,6 +22,7 @@ import {
   type BasemapStyleId,
 } from '../../utils/mapBasemaps';
 import { BasemapStyleSwitcher } from '../maps';
+import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 
 interface CoastalMarineSectionProps {
   location: LocationRecord;
@@ -63,11 +64,12 @@ const CoastalMarineMiniMap: React.FC<{
     markerGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
 
-    const ro = new ResizeObserver(() => map.invalidateSize({ pan: false, animate: false }));
-    ro.observe(containerRef.current);
+    const stopResize = observeElementResize(containerRef.current, () => {
+      map.invalidateSize({ pan: false, animate: false });
+    });
 
     return () => {
-      ro.disconnect();
+      stopResize();
       map.remove();
       mapRef.current = null;
       basemapGroupRef.current = null;
