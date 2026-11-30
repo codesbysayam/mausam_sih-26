@@ -84,11 +84,19 @@ export function computeInitialGlobeZoom(
   return 1.45;
 }
 
+/**
+ * OpenFreeMap's OpenMapTiles planet vector source natively ships tiles up to z14.
+ * MapLibre cleanly overzooms vector geometry, POIs, buildings, and housenumbers
+ * up to camera zoom 18 without fabricating unavailable synthetic detail.
+ */
+export const OPENFREEMAP_VECTOR_SOURCE_MAX_ZOOM = 14;
+export const GLOBAL_MAP_CAMERA_MAX_ZOOM = 18;
+
 export const GLOBAL_MAP_CONFIG: Partial<MapOptions> = {
   center: [...GLOBAL_CAMERA.center],
   zoom: GLOBAL_CAMERA.zoom,
   minZoom: 0.75,
-  maxZoom: 15,
+  maxZoom: GLOBAL_MAP_CAMERA_MAX_ZOOM,
   pitch: GLOBAL_CAMERA.pitch,
   bearing: GLOBAL_CAMERA.bearing,
   renderWorldCopies: true,

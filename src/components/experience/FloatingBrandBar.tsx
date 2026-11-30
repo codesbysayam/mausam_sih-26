@@ -97,6 +97,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [remoteSearchResults, setRemoteSearchResults] = useState<LocationRecord[]>([]);
   const [isSearchingGlobal, setIsSearchingGlobal] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -110,7 +111,8 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
     return searchGlobalLocationsSync(q).slice(0, 8);
   }, [searchQuery]);
 
-  // Debounced live global Open-Meteo geocoding search for any city, country, island, or airport worldwide
+  // Debounced live global OSM/Photon + Open-Meteo geocoding search
+  // (countries, states, districts, cities, towns, villages, airports, hospitals, landmarks)
   useEffect(() => {
     const q = searchQuery.trim();
     if (!isSearchOpen || q.length < 2) {
@@ -120,23 +122,25 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
     }
 
     let cancelled = false;
+    const controller = new AbortController();
     setIsSearchingGlobal(true);
 
     const timer = window.setTimeout(async () => {
       try {
-        const merged = await searchGlobalLocationsAsync(q);
+        const merged = await searchGlobalLocationsAsync(q, controller.signal);
         if (!cancelled) {
           setRemoteSearchResults(merged.slice(0, 10));
         }
       } catch {
-        // Keep local matches silently on offline network
+        // Keep local matches silently on abort or offline network
       } finally {
         if (!cancelled) setIsSearchingGlobal(false);
       }
-    }, 220);
+    }, 240);
 
     return () => {
       cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [searchQuery, isSearchOpen]);
@@ -146,6 +150,10 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
     if (remoteSearchResults.length > 0) return remoteSearchResults;
     return localSearchResults;
   }, [searchQuery, localSearchResults, remoteSearchResults]);
+
+  useEffect(() => {
+    setHighlightedIndex(0);
+  }, [searchQuery, searchResults.length]);
 
   // Close popovers on outside click or Escape
   useEffect(() => {
@@ -203,9 +211,14 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
 
   const handleSelectCity = (loc: LocationRecord) => {
     onSelectLocation(loc);
-    flyCameraTo(loc.lat, loc.lng, 2.95, 5.8);
+    const targetZoom =
+      typeof loc.recommendedZoom === 'number' && Number.isFinite(loc.recommendedZoom)
+        ? loc.recommendedZoom
+        : 10.2;
+    flyCameraTo(loc.lat, loc.lng, 2.95, targetZoom);
     setSearchQuery('');
     setRemoteSearchResults([]);
+    setHighlightedIndex(0);
     setIsSearchOpen(false);
   };
 
@@ -325,13 +338,26 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                   setIsSearchOpen(true);
                 }}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && searchResults.length > 0) {
+                  if (e.key === 'ArrowDown' && searchResults.length > 0) {
                     e.preventDefault();
-                    handleSelectCity(searchResults[0]);
+                    setIsSearchOpen(true);
+                    setHighlightedIndex((prev) => (prev + 1) % searchResults.length);
+                  } else if (e.key === 'ArrowUp' && searchResults.length > 0) {
+                    e.preventDefault();
+                    setIsSearchOpen(true);
+                    setHighlightedIndex((prev) => (prev - 1 + searchResults.length) % searchResults.length);
+                  } else if (e.key === 'Enter' && searchResults.length > 0) {
+                    e.preventDefault();
+                    const picked = searchResults[highlightedIndex] || searchResults[0];
+                    if (picked) handleSelectCity(picked);
+                  } else if (e.key === 'Escape') {
+                    setIsSearchOpen(false);
                   }
                 }}
                 placeholder={`${locationPlaceholder} · Search world…`}
-                aria-label="Search any city, country, region, airport, or coordinates worldwide"
+                aria-label="Search any country, state, district, city, town, village, airport, hospital, landmark, or coordinates worldwide"
+                aria-expanded={isSearchOpen}
+                aria-autocomplete="list"
                 className="w-full bg-transparent text-xs font-medium text-[var(--m-text-primary)] placeholder:text-[var(--m-text-secondary)] focus:outline-none truncate"
               />
               {isSearchingGlobal && (
@@ -342,7 +368,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 onClick={async () => {
                   const res = await onDetectLocation(true);
                   if (res && typeof res.lat === 'number' && typeof res.lng === 'number') {
-                    flyCameraTo(res.lat, res.lng, 2.9, 6.2);
+                    flyCameraTo(res.lat, res.lng, 2.9, 10.5);
                   }
                 }}
                 title="Detect GPS location"
@@ -360,14 +386,14 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -4, scale: 0.98 }}
                   transition={{ duration: MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
-                  className="absolute top-12 left-0 w-[min(340px,calc(100vw-24px))] max-h-[min(70dvh,400px)] overflow-hidden spatial-hud-surface-elevated rounded-[11px] p-1.5 z-50"
+                  className="absolute top-12 left-0 w-[min(360px,calc(100vw-24px))] max-h-[min(70dvh,420px)] overflow-hidden spatial-hud-surface-elevated rounded-[11px] p-1.5 z-50"
                 >
                   <div className="px-2.5 py-1.5 flex items-center justify-between border-b border-[var(--m-border)]">
                     <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-[var(--m-text-muted)]">
                       {searchQuery.trim()
                         ? isSearchingGlobal
                           ? 'Searching Worldwide…'
-                          : 'Global Matches'
+                          : 'Global Places & Landmarks'
                         : 'Global Observatory Hubs'}
                     </span>
                     <button
@@ -381,34 +407,58 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                       Directory →
                     </button>
                   </div>
-                  <div className="max-h-64 overflow-y-auto py-1 scrollbar-thin">
+                  <div role="listbox" className="max-h-72 overflow-y-auto py-1 scrollbar-thin">
                     {searchResults.length === 0 ? (
                       <div className="px-3 py-3 text-xs text-[var(--m-text-muted)]">
                         {isSearchingGlobal
-                          ? 'Searching global geocoder…'
-                          : 'No matching city, country, or coordinates found. Try "Tokyo", "London", or "35.68, 139.65".'}
+                          ? 'Searching OpenStreetMap & global geocoder…'
+                          : 'No matching place found. Try a city, village, airport, hospital, landmark, or coordinates.'}
                       </div>
                     ) : (
-                      searchResults.map((loc) => (
-                        <button
-                          key={loc.id}
-                          type="button"
-                          onClick={() => handleSelectCity(loc)}
-                          className="w-full text-left px-2.5 min-h-[44px] sm:min-h-[40px] py-1.5 rounded-lg hover:bg-[var(--m-surface-2)] flex items-center justify-between gap-2 transition-colors cursor-pointer m-focus-ring"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-[var(--m-text-primary)] truncate">
-                              {loc.city || loc.name || formatLocationShort(loc)}
+                      searchResults.map((loc, idx) => {
+                        const isActive = idx === highlightedIndex;
+                        const hierarchy = [
+                          loc.district && loc.district !== loc.city ? loc.district : '',
+                          loc.state && loc.state !== loc.city && loc.state !== loc.district ? loc.state : '',
+                          loc.country && loc.country !== loc.city && loc.country !== loc.state ? loc.country : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ');
+
+                        return (
+                          <button
+                            key={loc.id}
+                            type="button"
+                            role="option"
+                            aria-selected={isActive}
+                            onMouseEnter={() => setHighlightedIndex(idx)}
+                            onClick={() => handleSelectCity(loc)}
+                            className={`w-full text-left px-2.5 min-h-[44px] sm:min-h-[42px] py-1.5 rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer m-focus-ring ${
+                              isActive ? 'bg-[var(--m-surface-2)]' : 'hover:bg-[var(--m-surface-2)]'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-xs font-semibold text-[var(--m-text-primary)] truncate">
+                                  {loc.city || loc.name || formatLocationShort(loc)}
+                                </span>
+                                {loc.category && (
+                                  <span className="text-[9px] font-mono uppercase tracking-wide text-[var(--m-accent)] bg-[var(--m-accent-soft)] px-1.5 py-0.5 rounded shrink-0">
+                                    {loc.category}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-[var(--m-text-muted)] truncate mt-0.5">
+                                {hierarchy || formatLocationTitle(loc)}
+                              </div>
                             </div>
-                            <div className="text-[11px] text-[var(--m-text-muted)] truncate">
-                              {[loc.state, loc.country].filter(Boolean).join(' · ') || formatLocationTitle(loc)}
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-mono text-[var(--m-text-muted)] shrink-0 tabular-nums">
-                            {Math.abs(loc.lat).toFixed(1)}°{loc.lat >= 0 ? 'N' : 'S'}, {Math.abs(loc.lng).toFixed(1)}°{loc.lng >= 0 ? 'E' : 'W'}
-                          </span>
-                        </button>
-                      ))
+                            <span className="text-[10px] font-mono text-[var(--m-text-muted)] shrink-0 tabular-nums">
+                              {Math.abs(loc.lat).toFixed(1)}°{loc.lat >= 0 ? 'N' : 'S'},{' '}
+                              {Math.abs(loc.lng).toFixed(1)}°{loc.lng >= 0 ? 'E' : 'W'}
+                            </span>
+                          </button>
+                        );
+                      })
                     )}
                   </div>
                 </motion.div>

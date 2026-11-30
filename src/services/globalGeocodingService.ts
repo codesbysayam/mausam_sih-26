@@ -19,18 +19,49 @@ function mapOpenMeteoGeoResult(item: any): LocationRecord | null {
 
   const city = String(item?.name || '').trim();
   const admin1 = String(item?.admin1 || '').trim();
+  const admin2 = String(item?.admin2 || '').trim();
   const country = String(item?.country || '').trim();
   const countryCode = String(item?.country_code || '').trim().toUpperCase();
   if (!city && !country) return null;
 
   const stateLabel = admin1 || country || 'Global';
-  const parts = [city, admin1 && admin1 !== city ? admin1 : '', country && country !== city ? country : ''].filter(Boolean);
+  const districtLabel = admin2 || admin1 || city || country;
+  const featureCode = String(item?.feature_code || '').toUpperCase();
+  const category =
+    featureCode === 'PCLI'
+      ? 'Country'
+      : featureCode === 'ADM1'
+      ? 'State / Province'
+      : featureCode === 'ADM2'
+      ? 'District'
+      : featureCode === 'AIRP'
+      ? 'Airport'
+      : featureCode.startsWith('PPL')
+      ? 'City / Settlement'
+      : 'Geographic Place';
+  const recommendedZoom =
+    featureCode === 'PCLI'
+      ? 4.5
+      : featureCode === 'ADM1'
+      ? 6.5
+      : featureCode === 'ADM2'
+      ? 9.2
+      : featureCode === 'AIRP'
+      ? 13.5
+      : 10.5;
+
+  const parts = [
+    city,
+    admin2 && admin2 !== city ? admin2 : '',
+    admin1 && admin1 !== city && admin1 !== admin2 ? admin1 : '',
+    country && country !== city ? country : '',
+  ].filter(Boolean);
   const displayName = parts.join(', ');
 
   return {
     id: `geo-${countryCode.toLowerCase() || 'wd'}-${item?.id || `${lat.toFixed(2)}-${lng.toFixed(2)}`}`,
     city: city || country,
-    district: admin1 || city || country,
+    district: districtLabel,
     state: stateLabel,
     country: country || stateLabel,
     name: displayName,
@@ -43,8 +74,12 @@ function mapOpenMeteoGeoResult(item: any): LocationRecord | null {
         ? `${Math.round(item.elevation)}m ASL`
         : undefined,
     weatherStation: `${city || country} Global Grid`,
+    category,
+    recommendedZoom,
   };
 }
+
+let serverSearchUnavailableUntil = 0;
 
 /**
  * Synchronous instant search across global anchors, Indian stations, and direct coordinates.
@@ -52,7 +87,11 @@ function mapOpenMeteoGeoResult(item: any): LocationRecord | null {
 export function searchGlobalLocationsSync(query: string): LocationRecord[] {
   const trimmed = query.trim();
   if (!trimmed) {
-    return GLOBAL_MAJOR_ANCHORS.slice(0, 10);
+    return GLOBAL_MAJOR_ANCHORS.slice(0, 10).map((a) => ({
+      ...a,
+      category: a.isCapital ? 'Capital City' : 'Observatory Hub',
+      recommendedZoom: 10.2,
+    }));
   }
 
   // 1. Direct coordinate search (e.g. "35.68, 139.77" or "51.5N 0.12W")
@@ -72,6 +111,8 @@ export function searchGlobalLocationsSync(query: string): LocationRecord[] {
         lng: coords.lng,
         timezone: 'UTC',
         weatherStation: 'Open-Meteo Coordinate Grid',
+        category: 'Coordinates',
+        recommendedZoom: 11.5,
       },
     ];
   }
@@ -88,10 +129,18 @@ export function searchGlobalLocationsSync(query: string): LocationRecord[] {
       a.iso2.toLowerCase() === q ||
       a.displayName.toLowerCase().includes(q) ||
       (a.aliases || []).some((al) => al.toLowerCase().includes(q))
-  );
+  ).map((a) => ({
+    ...a,
+    category: a.isCapital ? 'Capital City' : 'Observatory Hub',
+    recommendedZoom: 10.2,
+  }));
 
   // 3. Also include local catalog matches (preserving full India search too)
-  const localMatches = locationService.searchLocations(trimmed);
+  const localMatches = locationService.searchLocations(trimmed).map((loc) => ({
+    ...loc,
+    category: loc.category || 'City / District',
+    recommendedZoom: loc.recommendedZoom ?? 10.5,
+  }));
 
   // Merge deduplicated by normalized city + approx coordinates
   const seen = new Set<string>();
@@ -108,9 +157,15 @@ export function searchGlobalLocationsSync(query: string): LocationRecord[] {
 }
 
 /**
- * Live worldwide geocoding via Open-Meteo Geocoding API merged with local matches.
+ * Live worldwide geocoding covering countries, states, districts, cities,
+ * towns, villages, neighbourhoods, airports, railway stations, hospitals,
+ * universities, and landmarks via MAUSAM's /api/geocode/search gateway
+ * (Photon / OpenStreetMap) with direct Open-Meteo fallback.
  */
-export async function searchGlobalLocationsAsync(query: string): Promise<LocationRecord[]> {
+export async function searchGlobalLocationsAsync(
+  query: string,
+  signal?: AbortSignal
+): Promise<LocationRecord[]> {
   const trimmed = query.trim();
   const syncResults = searchGlobalLocationsSync(trimmed);
   if (trimmed.length < 2 || parseCoordinateSearchQuery(trimmed)) {
@@ -122,35 +177,92 @@ export async function searchGlobalLocationsAsync(query: string): Promise<Locatio
     return searchCache.get(cacheKey)!;
   }
 
-  try {
-    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
-      trimmed
-    )}&count=8&language=en&format=json`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return syncResults;
+  const remoteItems: LocationRecord[] = [];
 
-    const data = await res.json();
-    const remoteItems: LocationRecord[] = Array.isArray(data?.results)
-      ? data.results
-          .map(mapOpenMeteoGeoResult)
-          .filter((r: LocationRecord | null): r is LocationRecord => Boolean(r))
-      : [];
+  // 1. Try MAUSAM server-side OSM/Photon search gateway (/api/geocode/search)
+  if (Date.now() >= serverSearchUnavailableUntil) {
+    try {
+      const serverRes = await fetch(
+        `/api/geocode/search?q=${encodeURIComponent(trimmed)}&limit=8`,
+        {
+          headers: { Accept: 'application/json' },
+          signal: signal ?? AbortSignal.timeout(5000),
+        }
+      );
+      const ct = (serverRes.headers.get('content-type') || '').toLowerCase();
+      if (serverRes.ok && ct.includes('application/json')) {
+        const data = (await serverRes.json()) as { results?: Array<Record<string, any>> };
+        for (const item of Array.isArray(data?.results) ? data.results : []) {
+          const lat = Number(item?.lat);
+          const lng = Number(item?.lng);
+          const name = String(item?.name || item?.city || '').trim();
+          if (!name || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
 
-    const seen = new Set<string>();
-    const merged: LocationRecord[] = [];
-    for (const loc of [...syncResults, ...remoteItems]) {
-      const key = `${loc.city.toLowerCase()}:${loc.lat.toFixed(1)}:${loc.lng.toFixed(1)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      merged.push(loc);
-      if (merged.length >= 10) break;
+          remoteItems.push({
+            id: String(item.id || `osm-${lat.toFixed(3)}-${lng.toFixed(3)}`),
+            city: name,
+            district: String(item.district || item.state || name),
+            state: String(item.state || item.country || 'Global'),
+            country: String(item.country || item.state || 'Global'),
+            name: String(item.displayName || name),
+            displayName: String(item.displayName || name),
+            lat,
+            lng,
+            timezone: 'UTC',
+            weatherStation: `${name} Global Grid`,
+            category: typeof item.category === 'string' ? item.category : 'Place',
+            recommendedZoom:
+              typeof item.recommendedZoom === 'number' ? item.recommendedZoom : 11.5,
+          });
+        }
+      } else if (serverRes.status === 404 || ct.includes('text/html')) {
+        serverSearchUnavailableUntil = Date.now() + 3 * 60 * 1000;
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
+      serverSearchUnavailableUntil = Date.now() + 3 * 60 * 1000;
     }
-
-    searchCache.set(cacheKey, merged);
-    return merged;
-  } catch {
-    return syncResults;
   }
+
+  // 2. Fallback to direct Open-Meteo Geocoding API if server search returned nothing
+  if (remoteItems.length === 0) {
+    try {
+      const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+        trimmed
+      )}&count=8&language=en&format=json`;
+      const res = await fetch(url, { signal: signal ?? AbortSignal.timeout(5000) });
+      if (res.ok) {
+        const data = await res.json();
+        const omItems: LocationRecord[] = Array.isArray(data?.results)
+          ? data.results
+              .map(mapOpenMeteoGeoResult)
+              .filter((r: LocationRecord | null): r is LocationRecord => Boolean(r))
+          : [];
+        remoteItems.push(...omItems);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
+    }
+  }
+
+  const seen = new Set<string>();
+  const merged: LocationRecord[] = [];
+  for (const loc of [...syncResults, ...remoteItems]) {
+    const key = `${loc.city.toLowerCase()}:${loc.lat.toFixed(2)}:${loc.lng.toFixed(2)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(loc);
+    if (merged.length >= 10) break;
+  }
+
+  if (merged.length > 0) {
+    searchCache.set(cacheKey, merged);
+  }
+  return merged;
 }
 
 /**

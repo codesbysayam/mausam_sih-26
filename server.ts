@@ -12,6 +12,7 @@ import { multiSourceRouter } from './server/routes/multiSourceRoutes';
 import { unifiedApiRouter } from './server/routes/unifiedApiRoutes';
 import { weatherNewsRouter } from './server/routes/weatherNewsRoute';
 import { agrometImdRouter } from './server/routes/agrometImdRoute';
+import { geocodeRouter } from './server/routes/geocodeRoutes';
 import weatherHandler from './api/weather';
 import warningsHandler from './api/warnings';
 import radarHandler from './api/radar';
@@ -107,6 +108,9 @@ async function startServer() {
 
   // Official IMD Agromet (GKMS) Live Metadata Endpoint
   app.use('/api/agromet', agrometImdRouter);
+
+  // Global Geocoding & Reverse Geocoding Gateway (Photon/OSM + BigDataCloud/Open-Meteo fallback)
+  app.use('/api/geocode', geocodeRouter);
 
   // Broadcast TTS Endpoint (gracefully instructs client to use Web Speech API when server TTS is not configured)
   app.post('/api/tts', async (req: express.Request, res: express.Response) => {

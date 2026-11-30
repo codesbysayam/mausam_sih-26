@@ -5,12 +5,25 @@ import {
   computeInitialGlobeZoom,
   DEFAULT_GLOBAL_LOCATION,
   GLOBAL_MAJOR_ANCHORS,
+  GLOBAL_MAP_CAMERA_MAX_ZOOM,
   GLOBAL_MAP_CONFIG,
   GLOBAL_MAP_STYLE,
   GLOBAL_MAP_FALLBACK_STYLE,
   GLOBAL_RASTER_FALLBACK_STYLE,
+  OPENFREEMAP_VECTOR_SOURCE_MAX_ZOOM,
   WORLD_LOCATIONS,
 } from '../src/config/globalMapConfig';
+import {
+  detectVectorSourceId,
+  extractClickedFeatureInfo,
+  GLOBAL_GEOGRAPHIC_LAYER_IDS,
+  installGlobalGeographicLabels,
+  installGlobalPlaceLabels,
+} from '../src/components/map/layers/installGlobalGeographicLabels';
+import {
+  clearReverseGeocodeCache,
+  reverseGeocodeMapLocation,
+} from '../src/services/map/reverseGeocodeService';
 import {
   buildGlobalGraticuleGeoJSON,
   MAUSAM_RADAR_LAYER_ID,
@@ -675,5 +688,178 @@ test('CycloneLiveDataService targets /api/cyclone?mode=bundle, enforces 5-minute
     svc.lastWarningTime = 0;
     globalThis.fetch = originalFetch;
     console.warn = originalWarn;
+  }
+});
+
+test('Zoom configuration aligns with OpenFreeMap native maxzoom 14 and camera overzoom 18', () => {
+  assert.equal(OPENFREEMAP_VECTOR_SOURCE_MAX_ZOOM, 14);
+  assert.equal(GLOBAL_MAP_CAMERA_MAX_ZOOM, 18);
+  assert.equal(GLOBAL_MAP_CONFIG.maxZoom, 18);
+});
+
+test('installGlobalGeographicLabels reuses existing vector source, installs 11 progressive layers idempotently, and skips raster fallback', () => {
+  const addedLayers: Array<{ spec: Record<string, unknown>; beforeId?: string }> = [];
+  const layerIds = new Set<string>(['place_city', 'mausam-anchor-halo']);
+  const fontUpdates: Array<{ id: string; value: unknown }> = [];
+
+  const buildMockVectorMap = (hasContinentLayer = false) => {
+    const existingLayers: Array<Record<string, unknown>> = [
+      { id: 'place_city', type: 'symbol', source: 'openmaptiles', 'source-layer': 'place' },
+      { id: 'mausam-anchor-halo', type: 'circle', source: 'mausam-global-anchors' },
+    ];
+    if (hasContinentLayer) {
+      existingLayers.push({
+        id: 'label_continent',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'place',
+      });
+    }
+
+    return {
+      isStyleLoaded: () => true,
+      getStyle: () => ({
+        sources: {
+          openmaptiles: { type: 'vector' },
+          'mausam-global-anchors': { type: 'geojson' },
+        },
+        layers: [
+          ...existingLayers,
+          ...addedLayers.map((entry) => entry.spec),
+        ],
+      }),
+      getSource: (id: string) => (id === 'openmaptiles' ? { type: 'vector' } : undefined),
+      getLayer: (id: string) => (layerIds.has(id) ? { id } : undefined),
+      addLayer: (spec: Record<string, unknown>, beforeId?: string) => {
+        addedLayers.push({ spec, beforeId });
+        layerIds.add(String(spec.id));
+      },
+      setLayoutProperty: (id: string, prop: string, value: unknown) => {
+        if (prop === 'text-font') fontUpdates.push({ id, value });
+      },
+    } as unknown as import('maplibre-gl').Map;
+  };
+
+  const vectorMap = buildMockVectorMap(false);
+  assert.equal(detectVectorSourceId(vectorMap), 'openmaptiles');
+  assert.equal(installGlobalPlaceLabels, installGlobalGeographicLabels);
+
+  const firstRun = installGlobalGeographicLabels(vectorMap);
+  assert.equal(firstRun.sourceId, 'openmaptiles');
+  assert.equal(firstRun.installedLayers.length, GLOBAL_GEOGRAPHIC_LAYER_IDS.length);
+  for (const entry of addedLayers) {
+    assert.equal(entry.spec.source, 'openmaptiles', 'Every layer must reuse existing vector source');
+    assert.equal(entry.beforeId, 'mausam-anchor-halo', 'Geographic labels must sit below MAUSAM anchor beacon');
+    const layout = entry.spec.layout as Record<string, unknown>;
+    assert.deepEqual(layout['text-font'], MAUSAM_MAP_FONT, 'Every symbol layer must use Noto Sans Regular');
+  }
+
+  // Second invocation must be strictly idempotent (zero duplicate layers)
+  const secondRun = installGlobalGeographicLabels(vectorMap);
+  assert.equal(secondRun.installedLayers.length, 0);
+
+  // Raster-only fallback style must be skipped cleanly without errors
+  const rasterOnlyMap = {
+    isStyleLoaded: () => true,
+    getStyle: () => ({
+      sources: { 'osm-raster': { type: 'raster' } },
+      layers: [{ id: 'osm-tiles', type: 'raster', source: 'osm-raster' }],
+    }),
+    getSource: () => undefined,
+    getLayer: () => undefined,
+  } as unknown as import('maplibre-gl').Map;
+  assert.equal(detectVectorSourceId(rasterOnlyMap), null);
+  const rasterResult = installGlobalGeographicLabels(rasterOnlyMap);
+  assert.equal(rasterResult.sourceId, null);
+  assert.equal(rasterResult.skippedReason, 'no-vector-source');
+  assert.equal(rasterResult.installedLayers.length, 0);
+});
+
+test('extractClickedFeatureInfo prioritizes airport/POI/peak over roads/water and formats real OpenMapTiles attributes', () => {
+  const result = extractClickedFeatureInfo([
+    {
+      sourceLayer: 'waterway',
+      layer: { id: 'mausam-geo-waterway-labels' } as unknown as import('maplibre-gl').MapGeoJSONFeature['layer'],
+      properties: { name: 'River Thames', class: 'river' },
+    },
+    {
+      sourceLayer: 'aerodrome_label',
+      layer: { id: 'mausam-geo-aerodrome-labels' } as unknown as import('maplibre-gl').MapGeoJSONFeature['layer'],
+      properties: { 'name:en': 'London Heathrow Airport', class: 'international', iata: 'LHR' },
+    },
+    {
+      sourceLayer: 'place',
+      layer: { id: 'place_city' } as unknown as import('maplibre-gl').MapGeoJSONFeature['layer'],
+      properties: { name: 'London', class: 'city' },
+    },
+  ]);
+
+  assert.ok(result);
+  assert.equal(result.name, 'London Heathrow Airport');
+  assert.equal(result.category, 'International Airport');
+  assert.equal(result.iata, 'LHR');
+  assert.equal(result.sourceLayer, 'aerodrome_label');
+
+  const peak = extractClickedFeatureInfo([
+    {
+      sourceLayer: 'mountain_peak',
+      layer: { id: 'mausam-geo-peak-labels' } as unknown as import('maplibre-gl').MapGeoJSONFeature['layer'],
+      properties: { 'name:en': 'Mount Fuji', class: 'volcano', ele: 3776.2 },
+    },
+  ]);
+  assert.ok(peak);
+  assert.equal(peak.name, 'Mount Fuji');
+  assert.equal(peak.category, 'Volcano');
+  assert.equal(peak.elevationM, 3776);
+});
+
+test('reverseGeocodeMapLocation validates coordinates, caches quantized lookups, and guards against HTML fallback responses', async () => {
+  const originalFetch = globalThis.fetch;
+  let fetchCount = 0;
+  clearReverseGeocodeCache();
+
+  // Out-of-range coordinates must return null without network calls
+  assert.equal(await reverseGeocodeMapLocation(95, 10), null);
+  assert.equal(await reverseGeocodeMapLocation(10, -210), null);
+  assert.equal(fetchCount, 0);
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    fetchCount += 1;
+    const url = String(input);
+    if (url.startsWith('/api/geocode/reverse')) {
+      return new Response(
+        JSON.stringify({
+          displayName: 'Koraput, Odisha, India',
+          placeName: 'Koraput',
+          locality: 'Koraput',
+          district: 'Koraput',
+          state: 'Odisha',
+          country: 'India',
+          countryCode: 'IN',
+          category: 'Town',
+          latitude: 18.81,
+          longitude: 82.71,
+          dataAvailability: 'EXACT',
+          attribution: 'OpenStreetMap contributors via Photon',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    throw new Error(`Unexpected URL ${url}`);
+  }) as typeof fetch;
+
+  try {
+    const first = await reverseGeocodeMapLocation(18.8101, 82.7102);
+    const second = await reverseGeocodeMapLocation(18.8102, 82.7103); // Same 0.001 quantized cell
+    assert.ok(first);
+    assert.equal(first.displayName, 'Koraput, Odisha, India');
+    assert.equal(first.district, 'Koraput');
+    assert.equal(first.state, 'Odisha');
+    assert.equal(first.country, 'India');
+    assert.equal(second?.displayName, first.displayName);
+    assert.equal(fetchCount, 1, 'Quantized nearby repeat lookup must hit cache');
+  } finally {
+    clearReverseGeocodeCache();
+    globalThis.fetch = originalFetch;
   }
 });

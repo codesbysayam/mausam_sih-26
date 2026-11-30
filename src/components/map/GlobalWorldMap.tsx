@@ -56,6 +56,14 @@ import {
   type GlobalAtmosphericField,
 } from '../../services/globalWindService';
 import { reverseGeocodeGlobalPoint } from '../../services/globalGeocodingService';
+import {
+  reverseGeocodeMapLocation,
+  type ResolvedMapPlace,
+} from '../../services/map/reverseGeocodeService';
+import {
+  extractClickedFeatureInfo,
+  installGlobalGeographicLabels,
+} from './layers/installGlobalGeographicLabels';
 import type { LocationRecord } from '../../types';
 import type { WeatherDataBundle } from '../../services/weatherService';
 import type { RadarApiResponse } from '../../services/radarService';
@@ -63,7 +71,7 @@ import type {
   InspectedSpatialFeature,
   SpatialLayerId,
 } from '../../context/ExperienceContext';
-import { AlertTriangle, Globe2, Loader2, Map as MapIcon, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Compass, Globe2, Loader2, Map as MapIcon, RefreshCw } from 'lucide-react';
 
 export interface GlobalWorldMapProps {
   selectedLocation: LocationRecord;
@@ -219,6 +227,9 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const lastRadarTileUrlRef = useRef<string | null>(null);
   const lastAppliedGridFieldRef = useRef<GlobalAtmosphericField | null>(null);
   const lastAppliedGridStyleRevRef = useRef<number>(-1);
+  const geocodeControllerRef = useRef<AbortController | null>(null);
+  const geocodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastGeocodedCenterRef = useRef<{ lat: number; lng: number } | null>(null);
 
   activeLayerRef.current = activeLayer;
   projectionRef.current = projection;
@@ -235,6 +246,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const [styleProviderLabel, setStyleProviderLabel] = useState<string>('OpenFreeMap Dark Vector');
   const [globalField, setGlobalField] = useState<GlobalAtmosphericField | null>(null);
   const [styleRevision, setStyleRevision] = useState(0);
+  const [resolvedMapPlace, setResolvedMapPlace] = useState<ResolvedMapPlace | null>(null);
+  const [cameraZoom, setCameraZoom] = useState<number>(GLOBAL_MAP_CONFIG.zoom ?? 2.1);
 
   // Resolve active RainViewer global radar frame synced to ForecastTimeline
   const activeRadarFrame = useMemo(() => {
@@ -403,17 +416,21 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       }
     };
 
-    // Progressive city beacon labels (hidden on full-globe overview, revealed on zoom >= 3.4)
-    // Explicitly specifies OpenFreeMap's verified Noto Sans Regular glyph font stack
+    // Curated observatory beacon labels:
+    // - Unselected hub labels only appear at regional overview zooms (3.4–6.5)
+    //   so native OpenFreeMap vector city/town labels never render duplicates.
+    // - Selected beacon stays clearly visible across all zoom levels.
     addMausamMapLayer({
       id: 'mausam-anchor-labels',
       type: 'symbol',
       source: 'mausam-global-anchors',
       minzoom: 3.4,
+      maxzoom: 6.5,
+      filter: ['!', ['boolean', ['get', 'isSelected'], false]],
       layout: {
         'text-field': ['get', 'city'],
         'text-font': [...MAUSAM_MAP_FONT],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 3.4, 10, 6, 12],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 3.4, 10, 6, 11.5],
         'text-offset': [0, 1.15],
         'text-anchor': 'top',
         'text-padding': 8,
@@ -422,19 +439,81 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         'text-optional': true,
       },
       paint: {
-        'text-color': [
-          'case',
-          ['boolean', ['get', 'isSelected'], false],
-          '#F5D89E',
-          '#D4CFC0',
-        ],
+        'text-color': '#D4CFC0',
         'text-halo-color': 'rgba(15, 18, 18, 0.92)',
         'text-halo-width': 1.3,
       },
     });
 
+    addMausamMapLayer({
+      id: 'mausam-selected-anchor-label',
+      type: 'symbol',
+      source: 'mausam-global-anchors',
+      minzoom: 1.5,
+      filter: ['boolean', ['get', 'isSelected'], false],
+      layout: {
+        'text-field': ['get', 'city'],
+        'text-font': [...MAUSAM_MAP_FONT],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 1.5, 10.5, 6, 12.5, 14, 13.5],
+        'text-offset': [0, 1.2],
+        'text-anchor': 'top',
+        'text-padding': 6,
+        'text-allow-overlap': false,
+        'text-ignore-placement': false,
+        'text-optional': true,
+      },
+      paint: {
+        'text-color': '#F5D89E',
+        'text-halo-color': 'rgba(15, 18, 18, 0.95)',
+        'text-halo-width': 1.5,
+      },
+    });
+
     // Guarantee every text-bearing layer uses Noto Sans Regular (eliminates 404 glyph requests)
     fixMapGlyphFonts(map);
+  }, []);
+
+  // Debounced current-map-centre reverse geocoding (runs strictly on moveend after camera settles)
+  const resolveCurrentMapLocation = useCallback((map: MapLibreMap) => {
+    setCameraZoom(Math.round(map.getZoom() * 10) / 10);
+
+    if (geocodeTimerRef.current) {
+      clearTimeout(geocodeTimerRef.current);
+    }
+
+    geocodeTimerRef.current = setTimeout(async () => {
+      const center = map.getCenter();
+      const lat = Math.max(-85, Math.min(85, center.lat));
+      const lng = normalizeLongitude(center.lng);
+
+      // Skip redundant lookup when camera moved less than ~100m
+      const prev = lastGeocodedCenterRef.current;
+      if (prev && Math.abs(prev.lat - lat) < 0.001 && Math.abs(prev.lng - lng) < 0.001) {
+        return;
+      }
+
+      // At planetary overview zoom (<3.2), show clean global context without unnecessary reverse calls
+      if (map.getZoom() < 3.2) {
+        setResolvedMapPlace(null);
+        lastGeocodedCenterRef.current = null;
+        return;
+      }
+
+      geocodeControllerRef.current?.abort();
+      const controller = new AbortController();
+      geocodeControllerRef.current = controller;
+
+      try {
+        const place = await reverseGeocodeMapLocation(lat, lng, controller.signal);
+        if (!place || controller.signal.aborted) return;
+        lastGeocodedCenterRef.current = { lat, lng };
+        setResolvedMapPlace(place);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          return;
+        }
+      }
+    }, 650);
   }, []);
 
   // Initialize MapLibre GL JS once (strict single-mount, full cleanup)
@@ -506,6 +585,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         // Fallback smoothly if projection switch is unsupported
       }
       attachMausamOverlayLayers(map);
+      installGlobalGeographicLabels(map);
       ensureNormalizedGlyphFonts();
       setIsStyleLoading(false);
       setMapError(null);
@@ -631,17 +711,23 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         }
       }
 
-      // Inspect vector features under cursor to identify country / place label
+      // Inspect rendered vector features under cursor to identify specific POI, landmark, road, waterbody, or place
+      let clickedVectorFeature = null;
       let hintName = '';
       try {
         const features = map.queryRenderedFeatures(e.point);
-        for (const f of features) {
-          const p = f.properties || {};
-          const candidate =
-            p.name_en || p['name:en'] || p.name || p.country || p.admin || '';
-          if (typeof candidate === 'string' && candidate.trim().length > 1) {
-            hintName = candidate.trim();
-            break;
+        clickedVectorFeature = extractClickedFeatureInfo(features);
+        if (clickedVectorFeature) {
+          hintName = clickedVectorFeature.name;
+        } else {
+          for (const f of features) {
+            const p = f.properties || {};
+            const candidate =
+              p['name:en'] || p.name_en || p.name || p.country || p.admin || '';
+            if (typeof candidate === 'string' && candidate.trim().length > 1) {
+              hintName = candidate.trim();
+              break;
+            }
           }
         }
       } catch {
@@ -650,32 +736,96 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
       const lat = Math.max(-85, Math.min(85, e.lngLat.lat));
       const lng = normalizeLongitude(e.lngLat.lng);
-      const resolved = await reverseGeocodeGlobalPoint(lat, lng, hintName);
-      onSelectLocRef.current(resolved);
+      const coordLabel = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(2)}°${lng >= 0 ? 'E' : 'W'}`;
+
+      const [geoPlace, fallbackLocation] = await Promise.all([
+        reverseGeocodeMapLocation(lat, lng).catch(() => null),
+        reverseGeocodeGlobalPoint(lat, lng, hintName),
+      ]);
+
+      const primaryTitle = clickedVectorFeature?.name || geoPlace?.name || fallbackLocation.city;
+      const locality = geoPlace?.locality || (fallbackLocation.city !== primaryTitle ? fallbackLocation.city : undefined);
+      const district = geoPlace?.district || (fallbackLocation.district !== primaryTitle ? fallbackLocation.district : undefined);
+      const stateRegion = geoPlace?.state || fallbackLocation.state;
+      const countryName = geoPlace?.country || fallbackLocation.country || stateRegion;
+      const featureCategory =
+        clickedVectorFeature?.category ||
+        geoPlace?.category ||
+        (geoPlace?.dataAvailability === 'NEAREST_FEATURE'
+          ? 'Ocean / Remote Terrain'
+          : 'Geographic Location');
+      const dataAvailabilityLabel =
+        clickedVectorFeature
+          ? 'Verified Vector Feature'
+          : geoPlace?.dataAvailability === 'NEAREST_FEATURE'
+          ? 'Nearest Named Feature'
+          : geoPlace?.dataAvailability === 'COORDINATES_ONLY'
+          ? 'Coordinates Only'
+          : 'Reverse Geocoded';
+
+      const selectedRecord: LocationRecord = {
+        ...fallbackLocation,
+        city: primaryTitle,
+        district: district || fallbackLocation.district,
+        state: stateRegion || fallbackLocation.state,
+        country: countryName || fallbackLocation.country,
+        name: geoPlace?.displayName || fallbackLocation.name,
+        displayName:
+          clickedVectorFeature && geoPlace?.displayName && !geoPlace.displayName.toLowerCase().includes(clickedVectorFeature.name.toLowerCase())
+            ? `${clickedVectorFeature.name}, ${geoPlace.displayName}`
+            : geoPlace?.displayName || fallbackLocation.displayName,
+        category: featureCategory,
+      };
+
+      onSelectLocRef.current(selectedRecord);
+      if (geoPlace) {
+        setResolvedMapPlace(geoPlace);
+      }
 
       const windSample = sampleGlobalWindField(windFieldRef.current, lng, lat);
+      const hierarchySubtitle = [
+        locality && locality.toLowerCase() !== primaryTitle.toLowerCase() ? locality : '',
+        district && district.toLowerCase() !== primaryTitle.toLowerCase() && district.toLowerCase() !== (locality || '').toLowerCase()
+          ? district
+          : '',
+        stateRegion && stateRegion.toLowerCase() !== primaryTitle.toLowerCase() ? stateRegion : '',
+        countryName && countryName.toLowerCase() !== primaryTitle.toLowerCase() && countryName.toLowerCase() !== (stateRegion || '').toLowerCase()
+          ? countryName
+          : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
+
+      const detailMetrics: Array<{ label: string; value: string }> = [
+        { label: 'Category', value: clickedVectorFeature?.iata ? `${featureCategory} (${clickedVectorFeature.iata})` : featureCategory },
+        {
+          label: 'District / Region',
+          value: [district, stateRegion].filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i).join(', ') || countryName || 'International',
+        },
+        { label: 'Country', value: countryName || 'International Waters' },
+        { label: 'Coordinates', value: coordLabel },
+        {
+          label: 'Wind (10m)',
+          value: windSample ? `${Math.round(windSample.speedKmh)} km/h` : 'Syncing…',
+        },
+        { label: 'Data Status', value: dataAvailabilityLabel },
+      ];
+
       onSelectFeatureRef.current({
         kind: 'location',
-        id: resolved.id,
-        title: resolved.city,
-        subtitle: `${resolved.country || resolved.state}`,
-        lat: resolved.lat,
-        lng: resolved.lng,
-        stateName: resolved.country || resolved.state,
-        source: 'Open-Meteo Global Model Grid',
-        metrics: [
-          { label: 'Country / Region', value: resolved.country || resolved.state },
-          {
-            label: 'Coordinates',
-            value: `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(2)}°${lng >= 0 ? 'E' : 'W'}`,
-          },
-          {
-            label: 'Wind (10m)',
-            value: windSample ? `${Math.round(windSample.speedKmh)} km/h` : 'Syncing…',
-          },
-          { label: 'Coverage', value: 'Global Grid' },
-        ],
+        id: selectedRecord.id,
+        title: primaryTitle,
+        subtitle: hierarchySubtitle || countryName || coordLabel,
+        lat: selectedRecord.lat,
+        lng: selectedRecord.lng,
+        stateName: stateRegion || countryName,
+        source: geoPlace?.attribution || '© OpenStreetMap · OpenFreeMap · Open-Meteo',
+        metrics: detailMetrics,
       });
+    };
+
+    const handleMoveEndCenter = () => {
+      resolveCurrentMapLocation(map);
     };
 
     const handleMouseEnterAnchor = () => {
@@ -689,6 +839,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     map.on('styledata', handleStyleData);
     map.on('error', handleError as unknown as () => void);
     map.on('click', handleClick);
+    map.on('moveend', handleMoveEndCenter);
     map.on('mouseenter', 'mausam-anchor-dots', handleMouseEnterAnchor);
     map.on('mouseleave', 'mausam-anchor-dots', handleMouseLeaveAnchor);
 
@@ -698,6 +849,12 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     });
 
     return () => {
+      if (geocodeTimerRef.current) {
+        clearTimeout(geocodeTimerRef.current);
+        geocodeTimerRef.current = null;
+      }
+      geocodeControllerRef.current?.abort();
+      geocodeControllerRef.current = null;
       detachViewportSync();
       unregisterMissingImageResolver();
       stopObservingResize();
@@ -705,12 +862,13 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       map.off('styledata', handleStyleData);
       map.off('error', handleError as unknown as () => void);
       map.off('click', handleClick);
+      map.off('moveend', handleMoveEndCenter);
       map.off('mouseenter', 'mausam-anchor-dots', handleMouseEnterAnchor);
       map.off('mouseleave', 'mausam-anchor-dots', handleMouseLeaveAnchor);
       map.remove();
       mapRef.current = null;
     };
-  }, [attachMausamOverlayLayers, onWebGLUnavailable]);
+  }, [attachMausamOverlayLayers, onWebGLUnavailable, resolveCurrentMapLocation]);
 
   // Switch seamlessly between 3D Globe & Flat Mercator ONLY when projection changes
   useEffect(() => {
@@ -1132,46 +1290,115 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       {/* Real Global Wind Streamlines Overlay Canvas */}
       <canvas ref={windCanvasRef} className="global-wind-canvas" aria-hidden="true" />
 
-      {/* Top-Center Compact Projection Switcher (Globe / Flat Map) & Coverage Strip */}
-      <div className="pointer-events-none absolute top-[72px] left-1/2 -translate-x-1/2 z-20 hidden md:flex items-center gap-2 max-w-[calc(100vw-580px)]">
-        {onProjectionChange && (
+      {/* Top-Center Compact Projection Switcher (Globe / Flat Map), Live Map Centre Location & Attribution */}
+      <div className="pointer-events-none absolute top-[72px] left-1/2 -translate-x-1/2 z-20 hidden md:flex flex-col items-center gap-1.5 max-w-[calc(100vw-580px)]">
+        <div className="flex items-center gap-2 max-w-full">
+          {onProjectionChange && (
+            <div
+              role="group"
+              aria-label="Map projection mode"
+              className="pointer-events-auto spatial-hud-surface rounded-[10px] p-1 flex items-center gap-0.5 shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => onProjectionChange('globe')}
+                aria-pressed={projection === 'globe'}
+                className={`min-h-[30px] px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap ${
+                  projection === 'globe'
+                    ? 'bg-[var(--m-accent)] text-[#111314]'
+                    : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
+                }`}
+              >
+                <Globe2 className="w-3.5 h-3.5" />
+                <span>Globe</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onProjectionChange('mercator')}
+                aria-pressed={projection === 'mercator'}
+                className={`min-h-[30px] px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap ${
+                  projection === 'mercator'
+                    ? 'bg-[var(--m-accent)] text-[#111314]'
+                    : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
+                }`}
+              >
+                <MapIcon className="w-3.5 h-3.5" />
+                <span>Flat Map</span>
+              </button>
+            </div>
+          )}
+
+          <div className="spatial-hud-surface rounded-[10px] px-2.5 min-h-[32px] hidden xl:flex items-center gap-2 text-[10px] font-mono text-[var(--m-text-secondary)] truncate">
+            <span className="truncate">{layerCoverageNotice}</span>
+            <span className="opacity-40 shrink-0">·</span>
+            <span className="text-[var(--m-text-muted)] tabular-nums shrink-0">
+              Z{cameraZoom.toFixed(1)}
+            </span>
+          </div>
+        </div>
+
+        {/* Settled Map Centre Geographic Readout (resolved on moveend) */}
+        {resolvedMapPlace && (
           <div
-            role="group"
-            aria-label="Map projection mode"
-            className="pointer-events-auto spatial-hud-surface rounded-[10px] p-1 flex items-center gap-0.5 shrink-0"
+            aria-live="polite"
+            className="pointer-events-auto spatial-hud-surface rounded-lg px-2.5 py-1 flex items-center gap-2 text-[10px] font-mono text-[var(--m-text-secondary)] max-w-full"
+            title={
+              [
+                resolvedMapPlace.displayName,
+                resolvedMapPlace.district ? `District: ${resolvedMapPlace.district}` : '',
+                resolvedMapPlace.country ? `Country: ${resolvedMapPlace.country}` : '',
+                resolvedMapPlace.attribution ? `Source: ${resolvedMapPlace.attribution}` : '',
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            }
           >
-            <button
-              type="button"
-              onClick={() => onProjectionChange('globe')}
-              aria-pressed={projection === 'globe'}
-              className={`min-h-[30px] px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap ${
-                projection === 'globe'
-                  ? 'bg-[var(--m-accent)] text-[#111314]'
-                  : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
-              }`}
-            >
-              <Globe2 className="w-3.5 h-3.5" />
-              <span>Globe</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onProjectionChange('mercator')}
-              aria-pressed={projection === 'mercator'}
-              className={`min-h-[30px] px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap ${
-                projection === 'mercator'
-                  ? 'bg-[var(--m-accent)] text-[#111314]'
-                  : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
-              }`}
-            >
-              <MapIcon className="w-3.5 h-3.5" />
-              <span>Flat Map</span>
-            </button>
+            <Compass className="w-3 h-3 text-[var(--m-accent)] shrink-0" />
+            <span className="text-[var(--m-text-primary)] font-semibold truncate">
+              {resolvedMapPlace.displayName}
+            </span>
+            <span className="opacity-40 shrink-0">·</span>
+            <span className="text-[var(--m-text-muted)] tabular-nums shrink-0 whitespace-nowrap">
+              {Math.abs(resolvedMapPlace.latitude).toFixed(2)}°
+              {resolvedMapPlace.latitude >= 0 ? 'N' : 'S'},{' '}
+              {Math.abs(resolvedMapPlace.longitude).toFixed(2)}°
+              {resolvedMapPlace.longitude >= 0 ? 'E' : 'W'}
+            </span>
           </div>
         )}
+      </div>
 
-        <div className="spatial-hud-surface rounded-[10px] px-2.5 min-h-[32px] hidden xl:flex items-center text-[10px] font-mono text-[var(--m-text-secondary)] truncate">
-          <span className="truncate">{layerCoverageNotice}</span>
-        </div>
+      {/* Required OpenStreetMap / OpenFreeMap / OpenMapTiles Cartographic Attribution */}
+      <div
+        aria-label="Map data attribution"
+        className="pointer-events-auto absolute bottom-2 right-2 lg:bottom-[104px] lg:right-[calc(clamp(268px,24vw,308px)+70px)] z-20 inline-flex items-center gap-1.5 rounded-md bg-[#111414]/82 backdrop-blur-xs border border-[rgba(197,164,109,0.2)] px-2 py-0.5 text-[9.5px] font-mono text-[#a9a496]"
+      >
+        <a
+          href="https://openfreemap.org"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-[#e6b96b] transition-colors"
+        >
+          © OpenFreeMap
+        </a>
+        <span className="opacity-40">·</span>
+        <a
+          href="https://www.openmaptiles.org/"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-[#e6b96b] transition-colors"
+        >
+          © OpenMapTiles
+        </a>
+        <span className="opacity-40">·</span>
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:text-[#e6b96b] transition-colors"
+        >
+          © OpenStreetMap
+        </a>
       </div>
 
       {/* Style Loading Indicator */}

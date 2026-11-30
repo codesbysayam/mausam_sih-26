@@ -175,7 +175,7 @@ export function flyToCoordinates(
 
   map.flyTo({
     center: [longitude, latitude],
-    zoom: Math.min(14.5, Math.max(1.2, zoom)),
+    zoom: Math.min(17.5, Math.max(1.2, zoom)),
     pitch: projection === 'mercator' ? 0 : 24,
     bearing: projection === 'mercator' ? 0 : undefined,
     duration: 1150,
@@ -318,15 +318,86 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
           ]);
         }
       } else if (
+        layer.type === 'fill' &&
+        (id.includes('building'))
+      ) {
+        map.setPaintProperty(layer.id, 'fill-color', '#303635');
+        map.setPaintProperty(layer.id, 'fill-outline-color', 'rgba(197, 164, 109, 0.22)');
+        map.setPaintProperty(layer.id, 'fill-opacity', [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          12,
+          0.35,
+          14,
+          0.72,
+          16,
+          0.86,
+        ]);
+      } else if (
         layer.type === 'line' &&
         (id.includes('waterway') || id.includes('coast'))
       ) {
-        map.setPaintProperty(layer.id, 'line-color', 'rgba(197, 164, 109, 0.24)');
+        map.setPaintProperty(layer.id, 'line-color', 'rgba(128, 160, 170, 0.44)');
       } else if (
         layer.type === 'line' &&
-        (id.includes('road') || id.includes('highway') || id.includes('rail'))
+        (id.includes('road') || id.includes('highway') || id.includes('rail') || id.includes('aeroway'))
       ) {
-        map.setPaintProperty(layer.id, 'line-opacity', 0.2);
+        if (id.includes('motorway')) {
+          map.setPaintProperty(layer.id, 'line-color', id.includes('casing') ? '#1A1E1E' : '#6A5D44');
+          map.setPaintProperty(layer.id, 'line-opacity', [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            5,
+            0.35,
+            9,
+            0.72,
+            14,
+            0.88,
+          ]);
+        } else if (id.includes('major')) {
+          map.setPaintProperty(layer.id, 'line-color', id.includes('casing') ? '#1A1E1E' : '#535147');
+          map.setPaintProperty(layer.id, 'line-opacity', [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            6,
+            0.3,
+            10,
+            0.66,
+            14,
+            0.85,
+          ]);
+        } else if (id.includes('rail')) {
+          map.setPaintProperty(layer.id, 'line-color', 'rgba(182, 168, 138, 0.48)');
+          map.setPaintProperty(layer.id, 'line-opacity', [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            9,
+            0.3,
+            13,
+            0.68,
+          ]);
+        } else if (id.includes('aeroway')) {
+          map.setPaintProperty(layer.id, 'line-color', 'rgba(197, 164, 109, 0.55)');
+          map.setPaintProperty(layer.id, 'line-opacity', 0.78);
+        } else {
+          // Local & minor streets become crisp as user zooms into neighbourhoods
+          map.setPaintProperty(layer.id, 'line-color', '#434846');
+          map.setPaintProperty(layer.id, 'line-opacity', [
+            'interpolate',
+            ['linear'],
+            ['zoom'],
+            8,
+            0.22,
+            12,
+            0.55,
+            15,
+            0.82,
+          ]);
+        }
       } else if (layer.type === 'symbol') {
         const layout = (layer as { layout?: Record<string, unknown> }).layout;
         const hasTextField = Boolean(layout && 'text-field' in layout && layout['text-field'] != null);
@@ -336,19 +407,28 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
         const isCountry = id.includes('country');
         const isState = id.includes('state') || id.includes('province');
         const isOcean = id.includes('ocean') || id.includes('sea') || id.includes('water');
-        const isCity =
-          id.includes('city') ||
-          id.includes('town') ||
-          id.includes('village') ||
-          id.includes('place') ||
-          id.includes('capital') ||
-          id.includes('settlement');
+        const isHighwayName = id.includes('highway_name') || id.includes('highway_ref') || id.includes('road');
+        const isLargeCity = id.includes('city_large') || id.includes('capital') || id.includes('major');
+        const isCity = id.includes('city') && !isLargeCity;
+        const isTown = id.includes('town');
+        const isVillage = id.includes('village');
+        const isSuburb = id.includes('suburb') || id.includes('other') || id.includes('neighbourhood');
 
         // Always enforce OpenFreeMap's verified Noto Sans Regular font stack
         map.setLayoutProperty(layer.id, 'text-font', [...MAUSAM_MAP_FONT]);
 
-        // Use clean single-language labels to eliminate dual-script clutter on Africa/Asia
-        if (isContinent || isCountry || isState || isCity) {
+        // Use clean single-language labels with multilingual fallback
+        if (
+          isContinent ||
+          isCountry ||
+          isState ||
+          isLargeCity ||
+          isCity ||
+          isTown ||
+          isVillage ||
+          isSuburb ||
+          isOcean
+        ) {
           map.setLayoutProperty(layer.id, 'text-field', [
             'coalesce',
             ['get', 'name:en'],
@@ -358,21 +438,20 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
           ]);
         }
 
-        // Progressive label hierarchy & generous anti-overlap padding
+        // Progressive label hierarchy across World -> Regional -> Local -> Street zooms
         if (isContinent) {
           map.setLayoutProperty(layer.id, 'text-padding', 16);
-          map.setLayoutProperty(layer.id, 'text-letter-spacing', 0.14);
-          map.setPaintProperty(layer.id, 'text-color', 'rgba(229, 219, 196, 0.72)');
+          map.setLayoutProperty(layer.id, 'text-letter-spacing', 0.16);
+          map.setPaintProperty(layer.id, 'text-color', 'rgba(229, 219, 196, 0.62)');
         } else if (isCountry) {
-          // Generous padding at globe zoom prevents Europe/Africa label collision
           map.setLayoutProperty(layer.id, 'text-padding', [
             'interpolate',
             ['linear'],
             ['zoom'],
             1.5,
-            24,
+            22,
             3.0,
-            14,
+            12,
             5.0,
             6,
           ]);
@@ -383,29 +462,49 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
             1.5,
             9.5,
             3.5,
-            11.5,
+            11.8,
             6,
-            13,
+            13.2,
           ]);
           map.setLayoutProperty(layer.id, 'text-allow-overlap', false);
           map.setLayoutProperty(layer.id, 'text-ignore-placement', false);
-          map.setLayerZoomRange(layer.id, 1.85, 24);
+          map.setLayerZoomRange(layer.id, 1.65, 9);
           map.setPaintProperty(layer.id, 'text-color', '#E5DEC9');
         } else if (isState) {
-          map.setLayerZoomRange(layer.id, 4.2, 24);
-          map.setLayoutProperty(layer.id, 'text-padding', 10);
-          map.setPaintProperty(layer.id, 'text-color', 'rgba(206, 200, 184, 0.76)');
+          map.setLayerZoomRange(layer.id, 3.4, 12);
+          map.setLayoutProperty(layer.id, 'text-padding', 8);
+          map.setLayoutProperty(layer.id, 'text-letter-spacing', 0.08);
+          map.setPaintProperty(layer.id, 'text-color', 'rgba(214, 206, 186, 0.82)');
         } else if (isOcean) {
-          map.setLayoutProperty(layer.id, 'text-padding', 18);
-          map.setPaintProperty(layer.id, 'text-color', 'rgba(182, 192, 188, 0.42)');
+          map.setLayoutProperty(layer.id, 'text-padding', 14);
+          map.setPaintProperty(layer.id, 'text-color', 'rgba(148, 178, 186, 0.64)');
+        } else if (isLargeCity) {
+          map.setLayerZoomRange(layer.id, 3.2, 14);
+          map.setLayoutProperty(layer.id, 'text-padding', 8);
+          map.setPaintProperty(layer.id, 'text-color', '#E2DBC8');
         } else if (isCity) {
-          const minCityZoom = id.includes('capital') || id.includes('major') ? 3.8 : 5.2;
-          map.setLayerZoomRange(layer.id, minCityZoom, 24);
-          map.setLayoutProperty(layer.id, 'text-padding', 10);
-          map.setPaintProperty(layer.id, 'text-color', '#CBC6B8');
+          map.setLayerZoomRange(layer.id, 4.5, 16);
+          map.setLayoutProperty(layer.id, 'text-padding', 6);
+          map.setPaintProperty(layer.id, 'text-color', '#D2CCBC');
+        } else if (isTown) {
+          map.setLayerZoomRange(layer.id, 6.5, 17);
+          map.setLayoutProperty(layer.id, 'text-padding', 5);
+          map.setPaintProperty(layer.id, 'text-color', '#C5BFB0');
+        } else if (isVillage) {
+          map.setLayerZoomRange(layer.id, 8.5, 18);
+          map.setLayoutProperty(layer.id, 'text-padding', 4);
+          map.setPaintProperty(layer.id, 'text-color', '#B7B1A3');
+        } else if (isSuburb) {
+          map.setLayerZoomRange(layer.id, 10.5, 18);
+          map.setLayoutProperty(layer.id, 'text-padding', 4);
+          map.setPaintProperty(layer.id, 'text-color', '#ABA598');
+        } else if (isHighwayName) {
+          const isMotorway = id.includes('motorway') || id.includes('ref');
+          map.setLayerZoomRange(layer.id, isMotorway ? 7.5 : 11.5, 18);
+          map.setLayoutProperty(layer.id, 'text-padding', 4);
+          map.setPaintProperty(layer.id, 'text-color', isMotorway ? '#D8C39A' : '#BCB7AA');
         } else {
-          // Secondary POIs / road shields stay hidden until zoomed in
-          map.setLayerZoomRange(layer.id, 7.5, 24);
+          map.setLayerZoomRange(layer.id, 10, 18);
           map.setPaintProperty(layer.id, 'text-color', '#B8B4A7');
         }
 

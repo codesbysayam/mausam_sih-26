@@ -74,6 +74,8 @@ export interface LocationRecord {
   imdStation?: string | null;
   radarCoverage?: 'Gopalpur DWR' | 'Paradip DWR' | 'Sambalpur DWR' | 'Kolkata DWR' | 'Visakhapatnam DWR' | string | null;
   coastalStatus?: 'coastal' | 'inland';
+  category?: string;
+  recommendedZoom?: number;
 }
 
 export type RadarLayer = 'radar' | 'satellite' | 'wind' | 'temp' | 'aqi';
