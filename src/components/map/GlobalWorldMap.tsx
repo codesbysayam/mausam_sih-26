@@ -1368,39 +1368,6 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         )}
       </div>
 
-      {/* Required OpenStreetMap / OpenFreeMap / OpenMapTiles Cartographic Attribution */}
-      <div
-        aria-label="Map data attribution"
-        className="pointer-events-auto absolute bottom-2 right-2 lg:bottom-[104px] lg:right-[calc(clamp(268px,24vw,308px)+70px)] z-20 inline-flex items-center gap-1.5 rounded-md bg-[#111414]/82 backdrop-blur-xs border border-[rgba(197,164,109,0.2)] px-2 py-0.5 text-[9.5px] font-mono text-[#a9a496]"
-      >
-        <a
-          href="https://openfreemap.org"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:text-[#e6b96b] transition-colors"
-        >
-          © OpenFreeMap
-        </a>
-        <span className="opacity-40">·</span>
-        <a
-          href="https://www.openmaptiles.org/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:text-[#e6b96b] transition-colors"
-        >
-          © OpenMapTiles
-        </a>
-        <span className="opacity-40">·</span>
-        <a
-          href="https://www.openstreetmap.org/copyright"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hover:text-[#e6b96b] transition-colors"
-        >
-          © OpenStreetMap
-        </a>
-      </div>
-
       {/* Style Loading Indicator */}
       {isStyleLoading && (
         <div
