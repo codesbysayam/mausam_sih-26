@@ -25,7 +25,7 @@ import { formatCoordinatePair } from '../../../shared/weatherContract';
 import { calculateSolarAstronomicalData } from '../../utils/astronomyCalculator';
 import { formatLocationShort, formatLocationTitle } from '../../utils/locationFormatter';
 import { AnimatePresence, motion } from 'motion/react';
-import { AnimatedCounter, MOTION_DURATION, MOTION_EASE } from '../../motion';
+import { AnimatedCounter, MOTION_DURATION, MOTION_EASE, WeatherTransition, useMausamMotion } from '../../motion';
 
 interface WeatherHUDProps {
   selectedLocation: LocationRecord;
@@ -53,6 +53,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
+  const { reducedMotion } = useMausamMotion();
 
   const current = weatherBundle.current;
   const activeHour = weatherBundle.hourly?.[timelineIndex];
@@ -204,9 +205,15 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
         aria-label="Current Location Atmospheric HUD"
         className="explore-weather-hud hidden lg:flex fixed right-3 top-[68px] z-30 flex-col items-end gap-2 pointer-events-none"
       >
+        <AnimatePresence mode="wait" initial={false}>
         {isCollapsed ? (
-          <button
+          <motion.button
+            key="hud-collapsed"
             type="button"
+            initial={reducedMotion ? { opacity: 1 } : { opacity: 0, x: 10 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 8 }}
+            transition={{ duration: reducedMotion ? 0 : MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
             onClick={() => setIsCollapsed(false)}
             className="pointer-events-auto spatial-hud-surface rounded-[11px] px-3 min-h-[40px] flex items-center gap-2 text-xs text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] cursor-pointer m-focus-ring"
           >
@@ -217,9 +224,16 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             <span className="text-[var(--m-text-muted)] truncate max-w-[130px]">
               {locationShortTitle}
             </span>
-          </button>
+          </motion.button>
         ) : (
-          <div className="explore-weather-hud-card pointer-events-auto spatial-hud-surface rounded-[11px] p-3.5 flex flex-col gap-3">
+          <motion.div
+            key="hud-expanded"
+            initial={reducedMotion ? { opacity: 1 } : { opacity: 0, x: 12 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 10 }}
+            transition={{ duration: reducedMotion ? 0 : MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
+            className="explore-weather-hud-card pointer-events-auto spatial-hud-surface rounded-[11px] p-3.5 flex flex-col gap-3"
+          >
             {/* Header Row */}
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
@@ -233,12 +247,14 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                       : selectedLocation.country || selectedLocation.state || 'Global Observatory'}
                   </span>
                 </div>
-                <h2
-                  className="explore-weather-hud-title text-[15px] font-bold text-[var(--m-text-primary)] leading-snug mt-0.5"
-                  title={locationFullTitle}
-                >
-                  {locationFullTitle}
-                </h2>
+                <WeatherTransition transitionKey={selectedLocation.id}>
+                  <h2
+                    className="explore-weather-hud-title text-[15px] font-bold text-[var(--m-text-primary)] leading-snug mt-0.5"
+                    title={locationFullTitle}
+                  >
+                    {locationFullTitle}
+                  </h2>
+                </WeatherTransition>
                 <div className="text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums mt-0.5">
                   {formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 2)}
                   {elevationMeters !== null ? ` · ${elevationMeters}m ASL` : ''}
@@ -414,8 +430,9 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 </button>
               </div>
             </div>
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </aside>
 
       {/* Non-Overlapping Contextual Location Bar (centered above bottom playback dock, never collides with right HUD or zoom controls) */}

@@ -29,6 +29,21 @@ import { DataExportActions } from '../components/common/DataExportActions';
 import { ErrorBoundary } from '../components/common/ErrorBoundary';
 import { useProviderStore } from '../store/providerStore';
 import { getProviderStatusVisual } from '../services/providers/providerStatus';
+import { MausamReveal } from '../motion';
+import {
+  FocusFrame,
+  ScrollStoryThread,
+  StackingNarrativeSection,
+  type StoryChapter,
+} from '../components/motion';
+
+const HOME_STORY_CHAPTERS: StoryChapter[] = [
+  { id: 'home-chapter-atmosphere', label: 'Atmosphere', index: '01' },
+  { id: 'home-chapter-radar', label: 'Radar', index: '02' },
+  { id: 'home-chapter-forecast', label: 'Forecast', index: '03' },
+  { id: 'home-chapter-ephemeris', label: 'Solar & AQI', index: '04' },
+  { id: 'home-chapter-national', label: 'National', index: '05' },
+];
 
 import {
   Table,
@@ -153,131 +168,151 @@ export const HomePage: React.FC<HomePageProps> = ({
     : null;
 
   return (
-    <div id="mausam-home-view" className="flex flex-col gap-6 w-full pb-14">
+    <div id="mausam-home-view" className="relative flex flex-col gap-6 w-full pb-14">
+      <ScrollStoryThread chapters={HOME_STORY_CHAPTERS} />
+
       {/* 1. EDITORIAL ATMOSPHERIC INTELLIGENCE HEADER */}
-      <PageHeader
-        eyebrow={`MAUSAM ATMOSPHERIC INTELLIGENCE · ${locationSource === 'DEVICE_GPS' ? 'DEVICE GPS' : 'SELECTED STATION'}`}
-        title={formatLocationShort(selectedLocation)}
-        description="Read the atmosphere. Surface analysis, Doppler radar sweeps, astronomical ephemeris, and regional warning bulletins."
-        coordinates={coordDisplay}
-        status={headerProvenance}
-        source={current.source || 'Open-Meteo Surface Analysis (Forecast Grid)'}
-        updatedAt={current.lastUpdated || null}
-        retrievedAt={retrievedAtFormatted}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {onDetectLocation && (
-              <button
-                type="button"
-                onClick={() => onDetectLocation(true)}
-                disabled={isLocating}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer disabled:opacity-50 m-focus-ring"
-              >
-                <Crosshair className={`w-3.5 h-3.5 text-[var(--m-accent)] ${isLocating ? 'animate-spin' : ''}`} />
-                <span>{isLocating ? 'Locating…' : 'Use GPS'}</span>
-              </button>
-            )}
-            {onOpenLocationCenter && (
-              <button
-                type="button"
-                onClick={onOpenLocationCenter}
-                className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-lg bg-[var(--m-accent)] hover:opacity-95 text-xs font-semibold text-[var(--m-on-accent)] transition-opacity cursor-pointer m-focus-ring"
-              >
-                <MapPin className="w-3.5 h-3.5" />
-                <span>Change City</span>
-              </button>
-            )}
-          </div>
-        }
-      />
-
-      {/* 2. OFFICIAL WARNINGS / SACHET ALERT CENTER */}
-      <HomeSevereWeatherStrip
-        alerts={alerts}
-        selectedLocation={selectedLocation}
-        lastUpdated={current.lastUpdated}
-        onNavigateToWarnings={() => onNavigateToTab('warnings')}
-      />
-
-      {/* 3. PRIMARY LOCAL ATMOSPHERIC HERO */}
-      <HomeAtmosphericHero
-        weather={current}
-        location={selectedLocation}
-        lastUpdated={current.lastUpdated}
-        onExploreMap={() => onNavigateToTab('radar')}
-        onExploreWeather={() => onNavigateToTab('weather')}
-        onExploreForecast={() => onNavigateToTab('forecast')}
-        onDetectLocation={onDetectLocation}
-        isLocating={isLocating}
-        locatePhase={locatePhase}
-      />
-
-      {/* 4. MAP-FIRST RADAR PREVIEW WORKSPACE */}
-      <ErrorBoundary fallbackTitle="Doppler Radar Preview">
-        <HomeRadarPreview
-          location={selectedLocation}
-          onNavigateToRadar={() => onNavigateToTab('radar')}
+      <div id="home-chapter-atmosphere" className="scroll-mt-24 flex flex-col gap-6">
+        <PageHeader
+          eyebrow={`MAUSAM ATMOSPHERIC INTELLIGENCE · ${locationSource === 'DEVICE_GPS' ? 'DEVICE GPS' : 'SELECTED STATION'}`}
+          title={formatLocationShort(selectedLocation)}
+          description="Read the atmosphere. Surface analysis, Doppler radar sweeps, astronomical ephemeris, and regional warning bulletins."
+          coordinates={coordDisplay}
+          status={headerProvenance}
+          source={current.source || 'Open-Meteo Surface Analysis (Forecast Grid)'}
+          updatedAt={current.lastUpdated || null}
+          retrievedAt={retrievedAtFormatted}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              {onDetectLocation && (
+                <button
+                  type="button"
+                  onClick={() => onDetectLocation(true)}
+                  disabled={isLocating}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer disabled:opacity-50 m-focus-ring"
+                >
+                  <Crosshair className={`w-3.5 h-3.5 text-[var(--m-accent)] ${isLocating ? 'animate-spin' : ''}`} />
+                  <span>{isLocating ? 'Locating…' : 'Use GPS'}</span>
+                </button>
+              )}
+              {onOpenLocationCenter && (
+                <button
+                  type="button"
+                  onClick={onOpenLocationCenter}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-lg bg-[var(--m-accent)] hover:opacity-95 text-xs font-semibold text-[var(--m-on-accent)] transition-opacity cursor-pointer m-focus-ring"
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Change City</span>
+                </button>
+              )}
+            </div>
+          }
         />
-      </ErrorBoundary>
+
+        {/* 2. OFFICIAL WARNINGS / SACHET ALERT CENTER */}
+        <HomeSevereWeatherStrip
+          alerts={alerts}
+          selectedLocation={selectedLocation}
+          lastUpdated={current.lastUpdated}
+          onNavigateToWarnings={() => onNavigateToTab('warnings')}
+        />
+
+        {/* 3. PRIMARY LOCAL ATMOSPHERIC HERO */}
+        <HomeAtmosphericHero
+          weather={current}
+          location={selectedLocation}
+          lastUpdated={current.lastUpdated}
+          onExploreMap={() => onNavigateToTab('radar')}
+          onExploreWeather={() => onNavigateToTab('weather')}
+          onExploreForecast={() => onNavigateToTab('forecast')}
+          onDetectLocation={onDetectLocation}
+          isLocating={isLocating}
+          locatePhase={locatePhase}
+        />
+      </div>
+
+      {/* 4. MAP-FIRST RADAR PREVIEW WORKSPACE (kept outside CSS transform ancestors for Leaflet precision) */}
+      <div id="home-chapter-radar" className="scroll-mt-24">
+        <ErrorBoundary fallbackTitle="Doppler Radar Preview">
+          <HomeRadarPreview
+            location={selectedLocation}
+            onNavigateToRadar={() => onNavigateToTab('radar')}
+          />
+        </ErrorBoundary>
+      </div>
 
       {/* 5. HOURLY & 7-DAY FORECAST PROGRESSION */}
-      <HomeHourlyTimeline
-        hourly={hourly}
-        onNavigateToHourly={() => onNavigateToTab('weather')}
-      />
+      <StackingNarrativeSection id="home-chapter-forecast" className="scroll-mt-24 flex flex-col gap-6">
+        <div data-narrative-card>
+          <HomeHourlyTimeline
+            hourly={hourly}
+            onNavigateToHourly={() => onNavigateToTab('weather')}
+          />
+        </div>
 
-      <HomeSevenDayForecast
-        daily={daily}
-        onNavigateToForecast={() => onNavigateToTab('forecast')}
-      />
+        <div data-narrative-card>
+          <HomeSevenDayForecast
+            daily={daily}
+            onNavigateToForecast={() => onNavigateToTab('forecast')}
+          />
+        </div>
 
-      {/* 6. NOWCAST SUMMARY & ATMOSPHERIC CHANGE DETECTOR */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
-        <HomeWhatsHappeningNow
-          weatherBundle={weatherBundle}
-          selectedLocation={selectedLocation}
-          lastUpdated={current.lastUpdated}
-          onNavigateToTab={onNavigateToTab}
-        />
-        <HomeAtmosphericChangeDetector
-          current={current}
-          selectedLocation={selectedLocation}
-          lastUpdated={current.lastUpdated}
-        />
-      </div>
+        {/* 6. NOWCAST SUMMARY & ATMOSPHERIC CHANGE DETECTOR */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+          <div data-narrative-card>
+            <HomeWhatsHappeningNow
+              weatherBundle={weatherBundle}
+              selectedLocation={selectedLocation}
+              lastUpdated={current.lastUpdated}
+              onNavigateToTab={onNavigateToTab}
+            />
+          </div>
+          <div data-narrative-card>
+            <HomeAtmosphericChangeDetector
+              current={current}
+              selectedLocation={selectedLocation}
+              lastUpdated={current.lastUpdated}
+            />
+          </div>
+        </div>
+      </StackingNarrativeSection>
 
       {/* 7. ASTRONOMICAL EPHEMERIS (SUNRISE, SOLAR ZENITH, SUNSET) & LOCAL AIR QUALITY */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-6">
-          <AstronomicalEphemeris
-            location={selectedLocation}
-            weather={current}
-          />
+      <MausamReveal id="home-chapter-ephemeris" className="scroll-mt-24 flex flex-col gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div className="lg:col-span-6">
+            <AstronomicalEphemeris
+              location={selectedLocation}
+              weather={current}
+            />
+          </div>
+          <div className="lg:col-span-6">
+            <HomeAirEnvironment
+              weather={current}
+              location={selectedLocation}
+              lastUpdated={current.lastUpdated}
+              onNavigateToAqi={() => onNavigateToTab('aqi')}
+            />
+          </div>
         </div>
-        <div className="lg:col-span-6">
-          <HomeAirEnvironment
-            weather={current}
-            location={selectedLocation}
-            lastUpdated={current.lastUpdated}
-            onNavigateToAqi={() => onNavigateToTab('aqi')}
-          />
-        </div>
-      </div>
 
-      {/* 8. PRACTICAL GUIDANCE & ACTIVITY INTELLIGENCE */}
-      <div className="grid grid-cols-1 gap-5">
-        <HomeWeatherInsight weather={current} todayForecast={daily[0]} />
-        <HomePersonalizedHub
-          weather={current}
-          hourly={hourly}
-          daily={daily}
-          alerts={alerts}
-          onNavigateToWeather={() => onNavigateToTab('weather')}
-        />
-      </div>
+        {/* 8. PRACTICAL GUIDANCE & ACTIVITY INTELLIGENCE */}
+        <div className="grid grid-cols-1 gap-5">
+          <HomeWeatherInsight weather={current} todayForecast={daily[0]} />
+          <HomePersonalizedHub
+            weather={current}
+            hourly={hourly}
+            daily={daily}
+            alerts={alerts}
+            onNavigateToWeather={() => onNavigateToTab('weather')}
+          />
+        </div>
+      </MausamReveal>
 
       {/* 9. REGIONAL REFERENCE SNAPSHOT & COLLAPSIBLE 36-STATE DIRECTORY */}
-      <HomeIndiaWeatherStatus onNavigate={handleQuickAction} lastUpdated={current.lastUpdated} />
+      <div id="home-chapter-national" className="scroll-mt-24">
+        <HomeIndiaWeatherStatus onNavigate={handleQuickAction} lastUpdated={current.lastUpdated} />
+      </div>
 
       <section className="mausam-surface overflow-hidden">
         <button
@@ -490,25 +525,26 @@ export const HomePage: React.FC<HomePageProps> = ({
         ].map((tool) => {
           const ToolIcon = tool.icon;
           return (
-            <button
-              key={tool.tab}
-              type="button"
-              onClick={() => onNavigateToTab(tool.tab)}
-              className="p-4 mausam-surface hover:border-[var(--m-accent)] transition-colors text-left flex items-start gap-3 group cursor-pointer m-focus-ring"
-            >
-              <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-[var(--m-surface-2)] border border-[var(--m-border)] ${tool.color}`}>
-                <ToolIcon className="w-4 h-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[var(--m-text-primary)] group-hover:text-[var(--m-accent)] transition-colors">
-                    {tool.title}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 text-[var(--m-text-muted)] group-hover:text-[var(--m-accent)] transition-colors" />
+            <FocusFrame key={tool.tab} className="mausam-surface hover:border-[var(--m-accent)] transition-colors">
+              <button
+                type="button"
+                onClick={() => onNavigateToTab(tool.tab)}
+                className="w-full h-full p-4 text-left flex items-start gap-3 group cursor-pointer m-focus-ring"
+              >
+                <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 bg-[var(--m-surface-2)] border border-[var(--m-border)] ${tool.color}`}>
+                  <ToolIcon className="w-4 h-4" />
                 </div>
-                <p className="text-xs text-[var(--m-text-secondary)] mt-1 leading-snug">{tool.desc}</p>
-              </div>
-            </button>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[var(--m-text-primary)] group-hover:text-[var(--m-accent)] transition-colors">
+                      {tool.title}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[var(--m-text-muted)] group-hover:text-[var(--m-accent)] transition-colors" />
+                  </div>
+                  <p className="text-xs text-[var(--m-text-secondary)] mt-1 leading-snug">{tool.desc}</p>
+                </div>
+              </button>
+            </FocusFrame>
           );
         })}
       </section>

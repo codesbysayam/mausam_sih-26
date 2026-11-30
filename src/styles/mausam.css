@@ -1132,53 +1132,10 @@ img, svg, canvas, video {
   filter: brightness(0.62) invert(1) contrast(1.8) grayscale(0.85);
 }
 
-/* Tactical Leaflet attribution styling - compact, readable & unobtrusive */
+/* Explicitly hide Leaflet attribution watermark bars across all observatory map surfaces */
 .leaflet-container .leaflet-control-attribution,
 .leaflet-control-attribution {
-  background: rgba(11, 12, 13, 0.80) !important;
-  color: #898B83 !important;
-  font-size: 9.5px !important;
-  line-height: 1.25 !important;
-  letter-spacing: 0.01em !important;
-  padding: 2px 7px !important;
-  margin: 0 6px 6px 0 !important;
-  border-radius: 4px !important;
-  border: 1px solid rgba(226, 219, 200, 0.14) !important;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35) !important;
-  opacity: 0.85 !important;
-  white-space: nowrap !important;
-  user-select: none !important;
-  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.2s ease, border-color 0.2s ease !important;
-}
-
-.leaflet-container .leaflet-control-attribution:hover,
-.leaflet-control-attribution:hover {
-  opacity: 1 !important;
-  background: rgba(17, 19, 20, 0.94) !important;
-  border-color: rgba(197, 164, 109, 0.38) !important;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5) !important;
-}
-
-.leaflet-container .leaflet-control-attribution a,
-.leaflet-control-attribution a {
-  color: #C5A46D !important;
-  font-weight: 500 !important;
-  text-decoration: none !important;
-  transition: color 0.15s ease !important;
-}
-
-.leaflet-container .leaflet-control-attribution a:hover,
-.leaflet-container .leaflet-control-attribution a:focus,
-.leaflet-control-attribution a:hover,
-.leaflet-control-attribution a:focus {
-  color: #E0C18A !important;
-  text-decoration: underline !important;
-}
-
-.leaflet-container .leaflet-control-attribution span[aria-hidden="true"],
-.leaflet-control-attribution span[aria-hidden="true"] {
-  opacity: 0.45 !important;
-  margin: 0 2px !important;
+  display: none !important;
 }
 
 /* Smooth Leaflet Zoom & Hardware Acceleration */
@@ -2537,15 +2494,4 @@ img, svg, canvas, video {
 .leaflet-container {
   background: #0d1012 !important;
   font-family: var(--font-body);
-}
-
-.leaflet-control-attribution {
-  background: rgba(11, 12, 13, 0.84) !important;
-  color: rgba(240, 238, 231, 0.72) !important;
-  font-size: 10px !important;
-  border-top-left-radius: 6px;
-}
-
-.leaflet-control-attribution a {
-  color: #c5a46d !important;
 }

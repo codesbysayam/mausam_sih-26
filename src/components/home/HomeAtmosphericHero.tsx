@@ -25,8 +25,15 @@ import {
   MagneticButton,
   StaggerContainer,
   StaggerItem,
+  WeatherTransition,
   WindCompassNeedle,
+  useMausamMotion,
 } from '../../motion';
+import { ContourBackground, FocusFrame } from '../motion';
+
+const LazyAtmosphericOrbitalCanvas = React.lazy(
+  () => import('../motion/AtmosphericOrbitalCanvas')
+);
 
 interface HomeAtmosphericHeroProps {
   weather: CurrentWeather;
@@ -52,6 +59,7 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
   locatePhase = 'idle',
 }) => {
   const [locationError, setLocationError] = useState<string | null>(null);
+  const { allowThreeJsAmbient, reducedMotion } = useMausamMotion();
 
   const handleDetectLocation = async () => {
     setLocationError(null);
@@ -215,6 +223,18 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
   return (
     <DataPanel id="current-conditions-hero" className="relative overflow-hidden p-4 sm:p-6">
       <AmbientBackground condition={weather.condition} isDay={weather.isDay !== false} />
+      <ContourBackground variant="hero" />
+
+      {allowThreeJsAmbient && !reducedMotion && (
+        <React.Suspense fallback={null}>
+          <div
+            aria-hidden="true"
+            className="hidden xl:block pointer-events-none absolute -right-6 -top-8 w-44 h-44 opacity-55 z-0"
+          >
+            <LazyAtmosphericOrbitalCanvas className="w-full h-full" />
+          </div>
+        </React.Suspense>
+      )}
 
       <div className="relative z-10">
       {/* Header bar with authentic provenance */}
@@ -235,9 +255,12 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
         {/* Left 5 Cols: Primary Condition, Temp, Location & Actions */}
         <div className="lg:col-span-5 flex flex-col justify-center border-b lg:border-b-0 lg:border-r border-[var(--m-border)] pb-5 lg:pb-0 lg:pr-6">
           <div className="flex items-center gap-4 sm:gap-5">
-            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[var(--m-surface-inset)] border border-[var(--m-border)] flex items-center justify-center shrink-0">
+            <WeatherTransition
+              transitionKey={`${location.id}-${visualConfig.iconColor}-${verifiedConditionLabel}`}
+              className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[var(--m-surface-inset)] border border-[var(--m-border)] flex items-center justify-center shrink-0"
+            >
               <ConditionIcon className={`w-12 h-12 sm:w-14 sm:h-14 ${visualConfig.iconColor}`} />
-            </div>
+            </WeatherTransition>
 
             <div className="flex flex-col">
               <div
@@ -259,9 +282,12 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
                   </span>
                 )}
               </div>
-              <div className="text-base sm:text-lg font-semibold text-[var(--m-text-primary)] mt-1.5">
+              <WeatherTransition
+                transitionKey={`${location.id}-${verifiedConditionLabel}`}
+                className="text-base sm:text-lg font-semibold text-[var(--m-text-primary)] mt-1.5"
+              >
                 {verifiedConditionLabel}
-              </div>
+              </WeatherTransition>
             </div>
           </div>
 
@@ -367,43 +393,41 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
             const Icon = m.icon;
             const state = getMetricStatus(m.raw, { isLoading, isStale });
             return (
-              <StaggerItem
-                key={m.label}
-                interactive
-                className="m-panel-inset mausam-interactive-card p-3.5 flex flex-col justify-between"
-              >
-                <div className="flex items-center justify-between text-[var(--m-text-muted)] mb-1">
-                  <span className="text-[10px] font-semibold tracking-wider uppercase">
-                    {m.label}
-                  </span>
-                  <Icon className="w-3.5 h-3.5" style={{ color: m.colorVar }} />
-                </div>
-
-                <div className="my-1 flex items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <MetricValue
-                      label={m.label}
-                      value={m.raw}
-                      unit={m.unit}
-                      state={state}
-                      source={shortSourceLabel}
-                      observedAt={obsTime}
-                      className="[&_.metric-value__label]:sr-only [&_.metric-value__reading]:text-xl sm:[&_.metric-value__reading]:text-2xl [&_.metric-value__meta]:hidden"
-                    />
-                    <div className="text-[11px] text-[var(--m-text-muted)] truncate mt-0.5">
-                      {m.sub}
-                    </div>
+              <StaggerItem key={m.label}>
+                <FocusFrame className="h-full m-panel-inset p-3.5 flex flex-col justify-between">
+                  <div className="flex items-center justify-between text-[var(--m-text-muted)] mb-1">
+                    <span className="text-[10px] font-semibold tracking-wider uppercase">
+                      {m.label}
+                    </span>
+                    <Icon className="w-3.5 h-3.5" style={{ color: m.colorVar }} />
                   </div>
-                  {m.label === 'HUMIDITY' && <HumidityRingGauge humidity={humidity} size={38} />}
-                  {m.label === 'WIND' && (
-                    <WindCompassNeedle direction={windDir} degrees={weather.windDirectionDeg} size={38} />
-                  )}
-                </div>
 
-                <div className="mt-2 pt-1.5 border-t border-[var(--m-border)] flex items-center justify-between text-[10px] text-[var(--m-text-muted)] font-mono">
-                  <span className="truncate">{shortSourceLabel}</span>
-                  <span className="text-[var(--m-accent)] font-medium">{isOfficialImd ? 'OBS' : 'FEED'}</span>
-                </div>
+                  <div className="my-1 flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <MetricValue
+                        label={m.label}
+                        value={m.raw}
+                        unit={m.unit}
+                        state={state}
+                        source={shortSourceLabel}
+                        observedAt={obsTime}
+                        className="[&_.metric-value__label]:sr-only [&_.metric-value__reading]:text-xl sm:[&_.metric-value__reading]:text-2xl [&_.metric-value__meta]:hidden"
+                      />
+                      <div className="text-[11px] text-[var(--m-text-muted)] truncate mt-0.5">
+                        {m.sub}
+                      </div>
+                    </div>
+                    {m.label === 'HUMIDITY' && <HumidityRingGauge humidity={humidity} size={38} />}
+                    {m.label === 'WIND' && (
+                      <WindCompassNeedle direction={windDir} degrees={weather.windDirectionDeg} size={38} />
+                    )}
+                  </div>
+
+                  <div className="mt-2 pt-1.5 border-t border-[var(--m-border)] flex items-center justify-between text-[10px] text-[var(--m-text-muted)] font-mono">
+                    <span className="truncate">{shortSourceLabel}</span>
+                    <span className="text-[var(--m-accent)] font-medium">{isOfficialImd ? 'OBS' : 'FEED'}</span>
+                  </div>
+                </FocusFrame>
               </StaggerItem>
             );
           })}

@@ -20,6 +20,8 @@ import {
   type TimelineFrame,
   type TimelineSeriesKind,
 } from '../../utils/playbackController';
+import { AnimatePresence, motion } from 'motion/react';
+import { MAUSAM_MOTION, MOTION_SPRING, useMausamMotion } from '../../motion';
 
 interface ForecastTimelineProps {
   hourly: HourlyForecastItem[];
@@ -45,6 +47,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
     playbackSpeed,
     setPlaybackSpeed,
   } = useExperience();
+  const { reducedMotion } = useMausamMotion();
 
   const series = useMemo(
     () => buildTimelineSeries(activeLayer, hourly, radarData),
@@ -199,8 +202,10 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               <SkipBack className="w-3.5 h-3.5" />
             </button>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={reducedMotion || !canPlay ? undefined : { scale: 0.94 }}
+              transition={MOTION_SPRING.TACTILE}
               onClick={() => {
                 if (!canPlay) return;
                 if (!isTimelinePlaying && safeIdx >= totalSlots - 1 && !isTimelineLooping) {
@@ -224,7 +229,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               ) : (
                 <Play className="w-3.5 h-3.5 ml-0.5" />
               )}
-            </button>
+            </motion.button>
 
             <button
               type="button"
@@ -263,21 +268,32 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               aria-label="Playback speed"
               className="flex items-center bg-[var(--m-surface-inset)] border border-[var(--m-border)] rounded-md p-0.5 gap-0.5"
             >
-              {SPEED_OPTIONS.map((spd) => (
-                <button
-                  key={spd}
-                  type="button"
-                  onClick={() => setPlaybackSpeed(spd)}
-                  aria-pressed={playbackSpeed === spd}
-                  className={`px-1.5 min-h-[24px] sm:min-h-[22px] rounded-[4px] text-[10px] font-mono font-semibold tabular-nums cursor-pointer transition-colors whitespace-nowrap ${
-                    playbackSpeed === spd
-                      ? 'bg-[var(--m-accent)] text-[var(--m-on-accent)]'
-                      : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
-                  }`}
-                >
-                  {spd}×
-                </button>
-              ))}
+              {SPEED_OPTIONS.map((spd) => {
+                const isSelected = playbackSpeed === spd;
+                return (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => setPlaybackSpeed(spd)}
+                    aria-pressed={isSelected}
+                    className={`relative px-1.5 min-h-[24px] sm:min-h-[22px] rounded-[4px] text-[10px] font-mono font-semibold tabular-nums cursor-pointer transition-colors whitespace-nowrap z-0 ${
+                      isSelected
+                        ? 'text-[var(--m-on-accent)]'
+                        : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
+                    }`}
+                  >
+                    {isSelected && (
+                      <motion.span
+                        layoutId={reducedMotion ? undefined : 'mausam-timeline-speed-pill'}
+                        transition={MOTION_SPRING.INDICATOR}
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-[4px] bg-[var(--m-accent)] -z-10"
+                      />
+                    )}
+                    {spd}×
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -296,9 +312,18 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
             >
               {activeLabel.kind}
             </span>
-            <span className="font-mono font-semibold text-[var(--m-text-primary)] tabular-nums shrink-0 whitespace-nowrap">
-              {activeLabel.time}
-            </span>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={`ts-${safeIdx}-${activeLabel.time}`}
+                initial={reducedMotion ? { opacity: 1 } : { opacity: 0.35, y: 2 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reducedMotion ? { opacity: 1 } : { opacity: 0.35, y: -2 }}
+                transition={{ duration: reducedMotion ? 0 : MAUSAM_MOTION.duration.instant, ease: MAUSAM_MOTION.ease.out }}
+                className="font-mono font-semibold text-[var(--m-text-primary)] tabular-nums shrink-0 whitespace-nowrap"
+              >
+                {activeLabel.time}
+              </motion.span>
+            </AnimatePresence>
             <span className="text-[var(--m-text-secondary)] truncate hidden md:inline tabular-nums">
               · {activeLabel.detail}
             </span>

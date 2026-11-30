@@ -18,6 +18,8 @@ import { getAlertFeedAvailability } from '../../services/providers/providerStatu
 import { formatCoordinates } from '../../context/LocationContext';
 import { formatLocationTitle } from '../../utils/locationFormatter';
 import { ArrowUpRight, Globe, MapPin, Navigation } from 'lucide-react';
+import { AnimatedCounter, MausamMaskHeadline, MausamReveal } from '../../motion';
+import { FocusFrame } from '../motion';
 
 interface ClassicWorkspaceProps {
   weatherBundle: WeatherDataBundle;
@@ -188,7 +190,7 @@ export const ClassicWorkspace: React.FC<ClassicWorkspaceProps> = ({
             <p className="mausam-eyebrow">
               Classic Accessible Edition · Low-GPU Linear Briefing
             </p>
-            <h1 className="classic-page__title">{locationTitle}</h1>
+            <MausamMaskHeadline as="h1" text={locationTitle} className="classic-page__title" />
             <p className="classic-page__description">
               Reduced-motion, text-first atmospheric briefing for{' '}
               {selectedLocation.district || selectedLocation.city} ({coordString}).
@@ -297,7 +299,7 @@ export const ClassicWorkspace: React.FC<ClassicWorkspaceProps> = ({
                       </span>
                     ) : (
                       <div className="classic-current__temp-reading">
-                        {cur.temp.toFixed(1)}
+                        <AnimatedCounter value={cur.temp} decimals={1} />
                         <span className="text-[0.52em] font-medium text-[var(--m-text-muted)] ml-0.5">
                           °C
                         </span>
@@ -496,6 +498,7 @@ export const ClassicWorkspace: React.FC<ClassicWorkspaceProps> = ({
         </div>
 
         {/* 3. Full-Width Linear 7-Day Forecast Table */}
+        <MausamReveal distance={14}>
         <section
           aria-labelledby="classic-daily-heading"
           className="mt-10 pt-8 border-t border-[var(--m-border)]"
@@ -573,8 +576,10 @@ export const ClassicWorkspace: React.FC<ClassicWorkspaceProps> = ({
             </div>
           )}
         </section>
+        </MausamReveal>
 
         {/* 4. Grouped Editorial Meteorological Directory (3 Columns on Desktop) */}
+        <MausamReveal distance={14}>
         <section
           aria-labelledby="classic-directory-heading"
           className="classic-page__sections"
@@ -597,27 +602,29 @@ export const ClassicWorkspace: React.FC<ClassicWorkspaceProps> = ({
                   {group.heading}
                 </h3>
                 {group.items.map((item) => (
-                  <button
-                    key={item.tab}
-                    type="button"
-                    onClick={() => onNavigateToAnalyze(item.tab)}
-                    className="classic-page__section-link"
-                  >
-                    <div className="flex items-start justify-between gap-3 w-full">
-                      <span className="text-sm font-bold text-[var(--m-text-primary)]">
-                        {item.title}
-                      </span>
-                      <ArrowUpRight className="w-4 h-4 text-[var(--m-accent)] shrink-0 mt-0.5" />
-                    </div>
-                    <p className="text-xs text-[var(--m-text-secondary)] leading-relaxed m-0">
-                      {item.summary}
-                    </p>
-                  </button>
+                  <FocusFrame key={item.tab} className="rounded-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => onNavigateToAnalyze(item.tab)}
+                      className="classic-page__section-link w-full"
+                    >
+                      <div className="flex items-start justify-between gap-3 w-full">
+                        <span className="text-sm font-bold text-[var(--m-text-primary)]">
+                          {item.title}
+                        </span>
+                        <ArrowUpRight className="w-4 h-4 text-[var(--m-accent)] shrink-0 mt-0.5" />
+                      </div>
+                      <p className="text-xs text-[var(--m-text-secondary)] leading-relaxed m-0">
+                        {item.summary}
+                      </p>
+                    </button>
+                  </FocusFrame>
                 ))}
               </div>
             ))}
           </div>
         </section>
+        </MausamReveal>
       </div>
     </div>
   );

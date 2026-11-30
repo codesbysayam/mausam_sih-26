@@ -57,7 +57,7 @@ const CoastalMarineMiniMap: React.FC<{
       minZoom: 4,
       maxZoom: 13,
       zoomControl: false,
-      attributionControl: true,
+      attributionControl: false,
     });
 
     basemapGroupRef.current = L.layerGroup().addTo(map);

@@ -200,7 +200,7 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
       maxZoom: 13,
       worldCopyJump: true,
       zoomControl: false,
-      attributionControl: true,
+      attributionControl: false,
     });
 
     basemapGroupRef.current = L.layerGroup().addTo(map);

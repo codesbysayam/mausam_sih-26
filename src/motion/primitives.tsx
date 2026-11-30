@@ -29,12 +29,15 @@ interface PageTransitionProps {
   children: React.ReactNode;
   className?: string;
   id?: string;
+  /** When true (e.g. MapLibre Explore workspace), animates opacity only — ZERO CSS transform parent! */
+  disableTransform?: boolean;
 }
 
 export const PageTransition: React.FC<PageTransitionProps> = ({
   children,
   className = '',
   id,
+  disableTransform = false,
 }) => {
   const { reducedMotion, durationScale } = useMausamMotion();
 
@@ -49,11 +52,11 @@ export const PageTransition: React.FC<PageTransitionProps> = ({
   return (
     <motion.div
       id={id}
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
+      initial={disableTransform ? { opacity: 0 } : { opacity: 0, y: 10 }}
+      animate={disableTransform ? { opacity: 1 } : { opacity: 1, y: 0 }}
+      exit={disableTransform ? { opacity: 0 } : { opacity: 0, y: -6 }}
       transition={{
-        duration: MOTION_DURATION.STANDARD * durationScale,
+        duration: MOTION_DURATION.STANDARD * Math.max(0.5, durationScale || 1),
         ease: MOTION_EASE.ENTRANCE,
       }}
       className={className}

@@ -16,6 +16,8 @@ import { routeIntent, getIntentLoadingMessage } from '../../services/askMausam/i
 import { INDIA_STATES_UTS } from '../../data/indiaRegions';
 import { QuickActions } from './QuickActions';
 import { MessageBubble } from './MessageBubble';
+import { motion } from 'motion/react';
+import { MAUSAM_MOTION, MOTION_SPRING, useMausamMotion } from '../../motion';
 
 interface AskMausamPanelProps {
   currentLocation?: {
@@ -44,6 +46,7 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
   const [loadingMessage, setLoadingMessage] = useState('Checking atmospheric observations…');
   const [preferredLanguage, setPreferredLanguage] = useState<LanguageCode>('English');
   const [activeTab, setActiveTab] = useState<'CHAT' | 'REGIONS' | 'ABOUT'>('CHAT');
+  const { reducedMotion } = useMausamMotion();
 
   // Authoritative Canonical Context (drives Header, Context Strip, and Answer Cards)
   const [canonicalContext, setCanonicalContext] = useState<AskMausamContext | null>(null);
@@ -381,20 +384,31 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
             { id: 'REGIONS', label: 'All 36 States & UTs' },
             { id: 'ABOUT', label: 'Grounding Truth' },
           ] as const
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`min-h-[44px] sm:min-h-[40px] py-2 px-3 border-b-2 transition-colors cursor-pointer shrink-0 ${
-              activeTab === tab.id
-                ? 'border-[var(--m-accent)] text-[var(--m-accent)] font-bold'
-                : 'border-transparent text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+        ).map((tab) => {
+          const isSelected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative min-h-[44px] sm:min-h-[40px] py-2 px-3 transition-colors cursor-pointer shrink-0 ${
+                isSelected
+                  ? 'text-[var(--m-accent)] font-bold'
+                  : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
+              }`}
+            >
+              {tab.label}
+              {isSelected && (
+                <motion.span
+                  layoutId={reducedMotion ? undefined : 'ask-mausam-tab-underline'}
+                  transition={MOTION_SPRING.INDICATOR}
+                  aria-hidden="true"
+                  className="absolute left-2 right-2 bottom-0 h-[2px] rounded-full bg-[var(--m-accent)]"
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* 4. BODY CONTENT */}
@@ -407,12 +421,21 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
             />
 
             {messages.map((msg) => (
-              <MessageBubble
+              <motion.div
                 key={msg.id}
-                message={msg}
-                onSelectPrompt={(p) => handleSendMessage(p)}
-                onSelectLocation={onSelectLocation}
-              />
+                initial={reducedMotion ? false : { opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: reducedMotion ? 0 : MAUSAM_MOTION.duration.fast,
+                  ease: MAUSAM_MOTION.ease.out,
+                }}
+              >
+                <MessageBubble
+                  message={msg}
+                  onSelectPrompt={(p) => handleSendMessage(p)}
+                  onSelectLocation={onSelectLocation}
+                />
+              </motion.div>
             ))}
 
             {isLoading && (
@@ -420,6 +443,20 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Loader2 className="w-4 h-4 text-[var(--m-accent)] animate-spin shrink-0" />
                   <span className="text-[var(--m-accent)] font-medium truncate">{loadingMessage}</span>
+                  <span className="inline-flex items-center gap-1 shrink-0" aria-hidden="true">
+                    {[0, 1, 2].map((dot) => (
+                      <motion.span
+                        key={dot}
+                        className="w-1 h-1 rounded-full bg-[var(--m-accent)]"
+                        animate={reducedMotion ? { opacity: 0.7 } : { opacity: [0.25, 1, 0.25] }}
+                        transition={
+                          reducedMotion
+                            ? undefined
+                            : { duration: 1.1, repeat: Infinity, delay: dot * 0.2, ease: 'easeInOut' }
+                        }
+                      />
+                    ))}
+                  </span>
                 </div>
                 <span className="text-[10px] text-[var(--m-text-muted)] font-mono uppercase shrink-0 ml-2">
                   Querying Providers

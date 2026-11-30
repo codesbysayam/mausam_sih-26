@@ -391,6 +391,7 @@ export const NationalWarningMap: React.FC<NationalWarningMapProps> = ({
           worldCopyJump={true}
           zoomSnap={0.5}
           zoomControl={false}
+          attributionControl={false}
           scrollWheelZoom={true}
           style={{ width: '100%', height: '100%', background: '#0D1012' }}
           className="z-10"

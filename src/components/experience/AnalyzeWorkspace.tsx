@@ -22,7 +22,8 @@ import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { Globe, Menu } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { PageTransition, MOTION_SPRING } from '../../motion';
+import { MOTION_SPRING } from '../../motion';
+import { RouteTransition } from '../motion';
 
 const ForecastPage = lazyWithRetry(() => import('../../pages/Forecast'), 'ForecastPage');
 const RadarPage = lazyWithRetry(() => import('../../pages/Radar'), 'RadarPage');
@@ -187,10 +188,20 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Active Route View (Route-Isolated ErrorBoundary + Seamless PageTransition) */}
+      {/* Active Route View (Route-Isolated ErrorBoundary + Seamless RouteTransition) */}
       <PageContainer id="mausam-main-page-container" fluid={effectiveTab === 'radar'}>
         <AnimatePresence mode="wait" initial={false}>
-          <PageTransition key={`analyze-page-${effectiveTab}`} className="w-full">
+          <RouteTransition
+            key={`analyze-page-${effectiveTab}`}
+            routeKey={`analyze-${effectiveTab}`}
+            preserveSpatialCanvas={
+              effectiveTab === 'radar' ||
+              effectiveTab === 'cyclone-tracker' ||
+              effectiveTab === 'warnings'
+            }
+            showAccentSweep={true}
+            className="w-full"
+          >
         <ErrorBoundary
           key={`analyze-route-${effectiveTab}`}
           scope="workspace"
@@ -328,7 +339,7 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
           )}
         </React.Suspense>
         </ErrorBoundary>
-          </PageTransition>
+          </RouteTransition>
         </AnimatePresence>
       </PageContainer>
     </div>

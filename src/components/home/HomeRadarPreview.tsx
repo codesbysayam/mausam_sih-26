@@ -810,6 +810,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
               maxZoom={11}
               worldCopyJump={true}
               zoomControl={false}
+              attributionControl={false}
               scrollWheelZoom={false}
               style={{ width: '100%', height: '100%', background: activeBasemap.isLightSurface ? '#E5E7EB' : '#0B1219' }}
               className="z-0"

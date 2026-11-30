@@ -107,7 +107,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
       maxZoom: 12,
       worldCopyJump: true,
       zoomControl: false,
-      attributionControl: true,
+      attributionControl: false,
     });
 
     const basemapGroup = L.layerGroup().addTo(map);

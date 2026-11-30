@@ -1192,6 +1192,7 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
           zoomDelta={1}
           zoomSnap={1}
           zoomControl={false}
+          attributionControl={false}
           zoomAnimation={true}
           zoomAnimationThreshold={4}
           fadeAnimation={true}

@@ -112,12 +112,28 @@
   will-change: transform;
 }
 
+/* Slow barometric isobar contour drift (compositor-only, paused offscreen & disabled on reduced-motion) */
+@keyframes mausamContourDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-14px, 6px, 0);
+  }
+}
+
+.mausam-contour-drift {
+  animation: mausamContourDrift 18s ease-in-out infinite;
+  will-change: transform;
+}
+
 /* Reduced-motion hard guarantee (OS preference OR in-app ExperienceContext toggle) */
 @media (prefers-reduced-motion: reduce) {
   .mausam-ambient-aura,
   .mausam-ambient-drift,
   .mausam-rain-streak,
-  .mausam-radar-sweep {
+  .mausam-radar-sweep,
+  .mausam-contour-drift {
     animation: none !important;
   }
 
@@ -134,7 +150,8 @@
 [data-reduced-motion="true"] .mausam-ambient-aura,
 [data-reduced-motion="true"] .mausam-ambient-drift,
 [data-reduced-motion="true"] .mausam-rain-streak,
-[data-reduced-motion="true"] .mausam-radar-sweep {
+[data-reduced-motion="true"] .mausam-radar-sweep,
+[data-reduced-motion="true"] .mausam-contour-drift {
   animation: none !important;
 }
 

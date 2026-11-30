@@ -30,7 +30,19 @@ import { useAlertAudio } from './hooks/useAlertAudio';
 import { useTvSpatialNavigation } from './hooks/useTvSpatialNavigation';
 import { registerOfflineServiceWorker, refreshCachedMeteorologyCount } from './services/offlineCacheService';
 import { AnimatePresence, motion } from 'motion/react';
-import { PageTransition, ScrollProgress, MOTION_DURATION, MOTION_EASE } from './motion';
+import {
+  ScrollProgress,
+  MOTION_DURATION,
+  MOTION_EASE,
+  MausamReveal,
+  MausamAccentRule,
+} from './motion';
+import {
+  RouteTransition,
+  SessionEntranceCurtain,
+  ContourBackground,
+  AtmosphericPointerLayer,
+} from './components/motion';
 import { Volume2, AlertTriangle, X } from 'lucide-react';
 import './styles/mausam.css';
 
@@ -366,6 +378,10 @@ export default function App() {
       data-theme={activeTheme}
       className="mausam-app min-h-[100dvh] bg-[var(--m-canvas)] text-[var(--m-text-primary)] flex flex-col font-sans w-full overflow-x-clip transition-colors duration-200"
     >
+      {/* Non-blocking once-per-session branded entrance veil & desktop-only pointer atmosphere */}
+      <SessionEntranceCurtain />
+      <AtmosphericPointerLayer />
+
       {/* Network Offline / Degraded Banner */}
       <NetworkStatusBanner
         isOnline={isOnline}
@@ -412,7 +428,13 @@ export default function App() {
 
         <AnimatePresence mode="wait" initial={false}>
           {mode === 'explore' && (
-            <PageTransition key="mode-explore" className="w-full h-full">
+            <RouteTransition
+              key="mode-explore"
+              routeKey="mode-explore"
+              preserveSpatialCanvas={true}
+              showAccentSweep={true}
+              className="w-full h-full"
+            >
               <ErrorBoundary
                 key="workspace-explore"
                 scope="workspace"
@@ -428,11 +450,17 @@ export default function App() {
                   onOpenAskMausam={() => setIsAskMausamOpen(true)}
                 />
               </ErrorBoundary>
-            </PageTransition>
+            </RouteTransition>
           )}
 
           {mode === 'analyze' && (
-            <PageTransition key="mode-analyze" className="w-full">
+            <RouteTransition
+              key="mode-analyze"
+              routeKey="mode-analyze"
+              preserveSpatialCanvas={false}
+              showAccentSweep={true}
+              className="w-full"
+            >
               <ErrorBoundary
                 key="workspace-analyze"
                 scope="workspace"
@@ -460,11 +488,17 @@ export default function App() {
                   onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
                 />
               </ErrorBoundary>
-            </PageTransition>
+            </RouteTransition>
           )}
 
           {mode === 'classic' && (
-            <PageTransition key="mode-classic" className="w-full">
+            <RouteTransition
+              key="mode-classic"
+              routeKey="mode-classic"
+              preserveSpatialCanvas={false}
+              showAccentSweep={true}
+              className="w-full"
+            >
               <ErrorBoundary
                 key="workspace-classic"
                 scope="workspace"
@@ -484,16 +518,18 @@ export default function App() {
                   onOpenLocationCenter={() => setIsLocationCenterOpen(true)}
                 />
               </ErrorBoundary>
-            </PageTransition>
+            </RouteTransition>
           )}
         </AnimatePresence>
       </main>
 
       {/* Official Institutional Footer (Rendered in Analyze & Classic modes so 3D Explore stage remains uncropped) */}
       {mode !== 'explore' && (
-        <footer className="site-footer secondary-footer-links w-full text-xs text-[var(--m-text-muted)]">
-          <div className="site-footer__inner">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-8 border-b border-[var(--m-border)]">
+        <footer className="site-footer secondary-footer-links relative overflow-hidden w-full text-xs text-[var(--m-text-muted)]">
+          <ContourBackground variant="footer" />
+          <div className="site-footer__inner relative z-10">
+            <MausamAccentRule className="mb-6" />
+            <MausamReveal distance={14} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-8 border-b border-[var(--m-border)]">
               <div>
                 <div className="flex items-center gap-2 mb-2.5">
                   <span className="text-[var(--m-text-primary)] font-bold text-sm tracking-tight">
@@ -616,7 +652,7 @@ export default function App() {
                   </button>
                 </p>
               </div>
-            </div>
+            </MausamReveal>
 
             <div className="pt-5 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-center md:text-left">
               <div className="text-[var(--m-text-muted)]">

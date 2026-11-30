@@ -885,6 +885,7 @@ export const MausamMap: React.FC<MausamMapProps> = ({
         maxZoom={18}
         worldCopyJump={true}
         zoomControl={false}
+        attributionControl={false}
         scrollWheelZoom={!isLocked}
         className="w-full h-full"
         style={{ background: activeBasemap.isLightSurface ? '#E5E7EB' : '#0B1219' }}

@@ -41,6 +41,8 @@ import {
   Thermometer,
   Wind,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { MAUSAM_MOTION, MOTION_SPRING, useMausamMotion } from '../../motion';
 
 const CATEGORY_ORDER: LayerCategory[] = [
   'Atmosphere',
@@ -126,6 +128,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
   const [stationScope, setStationScope] = useState<'global' | 'india'>('global');
   const [stationFilter, setStationFilter] = useState('');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const { reducedMotion } = useMausamMotion();
 
   const stationPoints = useMemo(() => getMergedStatePoints(), []);
 
@@ -230,12 +233,20 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
                 type="button"
                 onClick={() => setActiveRailTab('layers')}
                 aria-pressed={activeRailTab === 'layers'}
-                className={`flex-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer m-focus-ring ${
+                className={`relative flex-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer m-focus-ring ${
                   activeRailTab === 'layers'
-                    ? 'bg-[var(--m-accent-soft)] text-[var(--m-text-primary)] border border-[var(--m-accent)]/40'
+                    ? 'text-[var(--m-text-primary)]'
                     : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)]'
                 }`}
               >
+                {activeRailTab === 'layers' && (
+                  <motion.span
+                    layoutId={reducedMotion ? undefined : 'mausam-layer-rail-tab'}
+                    transition={MOTION_SPRING.INDICATOR}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-lg bg-[var(--m-accent-soft)] border border-[var(--m-accent)]/40 -z-10"
+                  />
+                )}
                 <Layers className="w-3.5 h-3.5" />
                 <span>Layers</span>
               </button>
@@ -243,12 +254,20 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
                 type="button"
                 onClick={() => setActiveRailTab('stations')}
                 aria-pressed={activeRailTab === 'stations'}
-                className={`flex-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer m-focus-ring ${
+                className={`relative flex-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer m-focus-ring ${
                   activeRailTab === 'stations'
-                    ? 'bg-[var(--m-accent-soft)] text-[var(--m-text-primary)] border border-[var(--m-accent)]/40'
+                    ? 'text-[var(--m-text-primary)]'
                     : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)]'
                 }`}
               >
+                {activeRailTab === 'stations' && (
+                  <motion.span
+                    layoutId={reducedMotion ? undefined : 'mausam-layer-rail-tab'}
+                    transition={MOTION_SPRING.INDICATOR}
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-lg bg-[var(--m-accent-soft)] border border-[var(--m-accent)]/40 -z-10"
+                  />
+                )}
                 <Globe2 className="w-3.5 h-3.5" />
                 <span>World ({GLOBAL_MAJOR_ANCHORS.length})</span>
               </button>
@@ -282,12 +301,20 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
                               type="button"
                               onClick={() => setActiveLayer(layer.id as SpatialLayerId)}
                               aria-pressed={isActive}
-                              className={`w-full text-left px-2.5 min-h-[36px] rounded-lg flex items-center gap-2 text-xs transition-colors cursor-pointer m-focus-ring ${
+                              className={`relative w-full text-left px-2.5 min-h-[36px] rounded-lg flex items-center gap-2 text-xs transition-colors cursor-pointer m-focus-ring ${
                                 isActive
-                                  ? 'bg-[var(--m-accent-soft)] text-[var(--m-text-primary)] border border-[var(--m-accent)]/45 font-semibold'
+                                  ? 'text-[var(--m-text-primary)] font-semibold'
                                   : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] border border-transparent'
                               }`}
                             >
+                              {isActive && (
+                                <motion.span
+                                  layoutId={reducedMotion ? undefined : 'mausam-layer-active-item'}
+                                  transition={MOTION_SPRING.INDICATOR}
+                                  aria-hidden="true"
+                                  className="absolute inset-0 rounded-lg bg-[var(--m-accent-soft)] border border-[var(--m-accent)]/45 -z-10"
+                                />
+                              )}
                               <LayerIcon
                                 layerId={layer.id}
                                 color={isActive ? layer.accentHex : 'var(--m-text-muted)'}
@@ -318,7 +345,15 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
                 </div>
 
                 {/* Active Layer Scientific Scale Legend */}
-                <div className="spatial-hud-surface rounded-[11px] px-3 py-2.5 flex flex-col gap-1.5">
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div
+                    key={activeLayerDef.id}
+                    initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -3 }}
+                    transition={{ duration: reducedMotion ? 0 : MAUSAM_MOTION.duration.fast, ease: MAUSAM_MOTION.ease.out }}
+                    className="spatial-hud-surface rounded-[11px] px-3 py-2.5 flex flex-col gap-1.5"
+                  >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-[var(--m-text-primary)] truncate">
                       {activeLayerDef.label}
@@ -362,7 +397,8 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
                       )}
                     </button>
                   )}
-                </div>
+                  </motion.div>
+                </AnimatePresence>
               </>
             ) : (
               /* Accessible Global Observatory Hubs & Region Directory */
@@ -523,8 +559,15 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
           )}
         </button>
 
+        <AnimatePresence>
         {isDrawerOpen && (
-          <div className="explore-layer-mobile-drawer pointer-events-auto w-full spatial-hud-surface-elevated rounded-[11px] p-2.5 flex flex-col gap-2 scrollbar-thin">
+          <motion.div
+            initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -8, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.985 }}
+            transition={{ duration: reducedMotion ? 0 : MAUSAM_MOTION.duration.fast, ease: MAUSAM_MOTION.ease.out }}
+            className="explore-layer-mobile-drawer pointer-events-auto w-full spatial-hud-surface-elevated rounded-[11px] p-2.5 flex flex-col gap-2 scrollbar-thin"
+          >
             <div className="flex items-center gap-1 border-b border-[var(--m-border)] pb-2">
               <button
                 type="button"
@@ -611,8 +654,9 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
                 ))}
               </div>
             )}
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </div>
     </>
   );

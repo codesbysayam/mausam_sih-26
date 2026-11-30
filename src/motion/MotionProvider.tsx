@@ -1,29 +1,40 @@
 // ====================================================================
 // MAUSAM - Global Motion Provider
 // Bridges OS prefers-reduced-motion, ExperienceContext.reducedMotion,
-// viewport tier, coarse pointer detection, and document visibility.
+// hardware capability tier, coarse pointer detection, document
+// visibility, and session-scoped intro choreography state.
 // ====================================================================
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { MotionConfig } from 'motion/react';
 import { useExperience } from '../context/ExperienceContext';
-import { getResponsiveMotionProfile, ResponsiveMotionProfile } from './tokens';
+import {
+  detectHardwareLowCapability,
+  getResponsiveMotionProfile,
+  ResponsiveMotionProfile,
+} from './tokens';
+
+const SESSION_INTRO_KEY = 'mausam_session_intro_played_v1';
 
 export interface MausamMotionContextValue extends ResponsiveMotionProfile {
   isDocumentVisible: boolean;
   shouldAnimateAmbient: boolean;
+  hasPlayedSessionIntro: boolean;
+  markSessionIntroPlayed: () => void;
 }
 
 const DEFAULT_PROFILE: MausamMotionContextValue = {
   ...getResponsiveMotionProfile(1280, false, false),
   isDocumentVisible: true,
   shouldAnimateAmbient: true,
+  hasPlayedSessionIntro: false,
+  markSessionIntroPlayed: () => {},
 };
 
 const MausamMotionContext = createContext<MausamMotionContextValue>(DEFAULT_PROFILE);
 
 export const MotionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { reducedMotion: appReducedMotion, displayProfile } = useExperience();
+  const { reducedMotion: appReducedMotion, displayProfile, qualityTier } = useExperience();
 
   const [osReducedMotion, setOsReducedMotion] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
@@ -42,6 +53,28 @@ export const MotionProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [isDocumentVisible, setIsDocumentVisible] = useState<boolean>(() =>
     typeof document !== 'undefined' ? !document.hidden : true
   );
+
+  const [hardwareLowCap] = useState<boolean>(() => detectHardwareLowCapability());
+
+  const [hasPlayedSessionIntro, setHasPlayedSessionIntro] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      return window.sessionStorage.getItem(SESSION_INTRO_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const markSessionIntroPlayed = useCallback(() => {
+    setHasPlayedSessionIntro(true);
+    try {
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem(SESSION_INTRO_KEY, '1');
+      }
+    } catch {
+      // Ignore restricted iframe storage errors
+    }
+  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -78,6 +111,7 @@ export const MotionProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, []);
 
   const effectiveReduced = appReducedMotion || osReducedMotion;
+  const effectiveLowCap = hardwareLowCap || qualityTier === 'low';
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -92,15 +126,27 @@ export const MotionProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       viewportWidth,
       effectiveReduced,
       coarsePointer,
-      displayProfile
+      displayProfile,
+      effectiveLowCap
     );
     return {
       ...profile,
       isDocumentVisible,
       shouldAnimateAmbient:
         !profile.reducedMotion && isDocumentVisible && profile.ambientIntensity !== 'static',
+      hasPlayedSessionIntro,
+      markSessionIntroPlayed,
     };
-  }, [viewportWidth, effectiveReduced, coarsePointer, displayProfile, isDocumentVisible]);
+  }, [
+    viewportWidth,
+    effectiveReduced,
+    coarsePointer,
+    displayProfile,
+    effectiveLowCap,
+    isDocumentVisible,
+    hasPlayedSessionIntro,
+    markSessionIntroPlayed,
+  ]);
 
   return (
     <MausamMotionContext.Provider value={value}>
