@@ -148,6 +148,9 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
         source: series.source,
       };
 
+  const progressPercent =
+    totalSlots > 1 ? Math.round((safeIdx / (totalSlots - 1)) * 1000) / 10 : 100;
+
   if (totalSlots === 0) {
     return (
       <div
@@ -162,11 +165,12 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
   return (
     <section
       aria-label="Atmospheric Time Progression"
-      className="explore-forecast-timeline fixed bottom-2.5 left-2.5 right-2.5 md:left-1/2 md:right-auto md:-translate-x-1/2 md:w-[min(800px,calc(100vw-40px))] z-30 pointer-events-auto safe-area-bottom"
+      className="explore-forecast-timeline fixed bottom-3 left-2.5 right-2.5 md:left-1/2 md:right-auto md:-translate-x-1/2 md:w-[min(680px,calc(100vw-32px))] z-30 pointer-events-auto safe-area-bottom"
     >
-      <div className="spatial-hud-surface rounded-[11px] px-3 py-2 flex flex-col gap-1.5">
-        <div className="flex items-center justify-between gap-2 flex-wrap sm:flex-nowrap">
-          {/* Playback, Loop, Reset & Speed Controls */}
+      <div className="spatial-hud-surface rounded-xl px-3.5 py-2.5 flex flex-col gap-2">
+        {/* Row 1: Transport + Speed (left) & Provenance + Active Telemetry (right) */}
+        <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+          {/* Playback Transport & Speed Switcher */}
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
@@ -177,7 +181,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               disabled={safeIdx === 0 && !isTimelinePlaying}
               title="Reset to first frame"
               aria-label="Reset to first frame"
-              className="min-w-[36px] min-h-[36px] sm:min-w-[30px] sm:min-h-[30px] flex items-center justify-center rounded-lg text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 cursor-pointer m-focus-ring"
+              className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-md text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 transition-colors cursor-pointer m-focus-ring"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -190,7 +194,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               }}
               disabled={!canPlay}
               aria-label="Previous time step"
-              className="min-w-[36px] min-h-[36px] sm:min-w-[30px] sm:min-h-[30px] flex items-center justify-center rounded-lg text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 cursor-pointer m-focus-ring"
+              className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-md text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 transition-colors cursor-pointer m-focus-ring"
             >
               <SkipBack className="w-3.5 h-3.5" />
             </button>
@@ -209,7 +213,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               aria-label={
                 isTimelinePlaying ? 'Pause atmospheric playback' : 'Play atmospheric playback'
               }
-              className={`w-10 h-9 sm:w-8 sm:h-8 rounded-[7px] flex items-center justify-center hover:opacity-95 disabled:opacity-40 cursor-pointer m-focus-ring ${
+              className={`w-9 h-8 sm:w-8 sm:h-7 rounded-md flex items-center justify-center hover:opacity-95 disabled:opacity-40 transition-opacity cursor-pointer m-focus-ring ${
                 isTimelinePlaying
                   ? 'bg-[#F59E0B] text-[#0B0D10]'
                   : 'bg-[var(--m-accent)] text-[var(--m-on-accent)]'
@@ -230,7 +234,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               }}
               disabled={!canPlay}
               aria-label="Next time step"
-              className="min-w-[36px] min-h-[36px] sm:min-w-[30px] sm:min-h-[30px] flex items-center justify-center rounded-lg text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 cursor-pointer m-focus-ring"
+              className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-md text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 transition-colors cursor-pointer m-focus-ring"
             >
               <SkipForward className="w-3.5 h-3.5" />
             </button>
@@ -242,7 +246,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               aria-pressed={isTimelineLooping}
               title={isTimelineLooping ? 'Loop playback: ON' : 'Loop playback: OFF'}
               aria-label={isTimelineLooping ? 'Disable loop playback' : 'Enable loop playback'}
-              className={`min-w-[36px] min-h-[36px] sm:min-w-[30px] sm:min-h-[30px] flex items-center justify-center rounded-lg border transition-colors cursor-pointer m-focus-ring ${
+              className={`w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-md border transition-colors cursor-pointer m-focus-ring ${
                 isTimelineLooping
                   ? 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border-[var(--m-accent)]/35'
                   : 'bg-transparent text-[var(--m-text-muted)] border-transparent hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)]'
@@ -251,11 +255,13 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               <Repeat className="w-3.5 h-3.5" />
             </button>
 
-            {/* Playback Speed Switcher (0.5x / 1x / 1.5x / 2x) — visible on mobile & desktop */}
+            <span aria-hidden="true" className="h-4 w-px bg-[var(--m-border)] mx-1 shrink-0" />
+
+            {/* Playback Speed Switcher (0.5x / 1x / 1.5x / 2x) */}
             <div
               role="group"
               aria-label="Playback speed"
-              className="flex items-center bg-[var(--m-surface-inset)] border border-[var(--m-border)] rounded-lg p-0.5 ml-0.5"
+              className="flex items-center bg-[var(--m-surface-inset)] border border-[var(--m-border)] rounded-md p-0.5 gap-0.5"
             >
               {SPEED_OPTIONS.map((spd) => (
                 <button
@@ -263,7 +269,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
                   type="button"
                   onClick={() => setPlaybackSpeed(spd)}
                   aria-pressed={playbackSpeed === spd}
-                  className={`px-1.5 min-h-[26px] sm:min-h-[24px] rounded text-[10px] font-mono font-semibold tabular-nums cursor-pointer transition-colors whitespace-nowrap ${
+                  className={`px-1.5 min-h-[24px] sm:min-h-[22px] rounded-[4px] text-[10px] font-mono font-semibold tabular-nums cursor-pointer transition-colors whitespace-nowrap ${
                     playbackSpeed === spd
                       ? 'bg-[var(--m-accent)] text-[var(--m-on-accent)]'
                       : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
@@ -278,7 +284,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
           {/* Active Timestamp & Meteorological Provenance */}
           <div className="flex items-center gap-2 min-w-0 text-xs">
             <span
-              className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold shrink-0 border whitespace-nowrap ${
+              className={`px-1.5 py-0.5 rounded-[5px] text-[9.5px] font-mono font-semibold tracking-[0.04em] shrink-0 border whitespace-nowrap ${
                 activeLabel.kind === 'OBSERVED'
                   ? 'bg-[var(--m-ok-soft)] text-[var(--m-ok)] border-[var(--m-ok)]/35'
                   : activeLabel.kind === 'NOWCAST'
@@ -290,7 +296,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
             >
               {activeLabel.kind}
             </span>
-            <span className="font-mono font-semibold text-[var(--m-text-primary)] tabular-nums shrink-0">
+            <span className="font-mono font-semibold text-[var(--m-text-primary)] tabular-nums shrink-0 whitespace-nowrap">
               {activeLabel.time}
             </span>
             <span className="text-[var(--m-text-secondary)] truncate hidden md:inline tabular-nums">
@@ -299,35 +305,47 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
           </div>
         </div>
 
-        {/* Continuous Scrubber Slider & Source Provenance */}
-        <div className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-2.5">
-            <input
-              type="range"
-              min={0}
-              max={Math.max(0, totalSlots - 1)}
-              value={safeIdx}
-              disabled={!canPlay}
-              onChange={(e) => {
-                setIsTimelinePlaying(false);
-                setTimelineIndex(Number(e.target.value));
-              }}
-              aria-label="Scrub atmospheric timeline"
-              className="w-full h-1.5 accent-[var(--m-accent)] cursor-pointer disabled:opacity-50"
-            />
-            <span className="text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums shrink-0">
+        {/* Row 2: Aligned Start/End Anchors, Custom Scrubber Track & Source Provenance */}
+        <div className="flex items-center gap-2.5 min-w-0">
+          {totalSlots > 1 && firstFrame && (
+            <span className="text-[10px] font-mono tabular-nums text-[var(--m-text-muted)] shrink-0 whitespace-nowrap">
+              {firstFrame.timeLabel}
+            </span>
+          )}
+
+          <input
+            type="range"
+            min={0}
+            max={Math.max(0, totalSlots - 1)}
+            value={safeIdx}
+            disabled={!canPlay}
+            onChange={(e) => {
+              setIsTimelinePlaying(false);
+              setTimelineIndex(Number(e.target.value));
+            }}
+            aria-label="Scrub atmospheric timeline"
+            style={{ '--slider-progress': `${progressPercent}%` } as React.CSSProperties}
+            className="explore-timeline-slider flex-1 min-w-0 cursor-pointer disabled:opacity-50 m-focus-ring"
+          />
+
+          {totalSlots > 1 && lastFrame && (
+            <span className="text-[10px] font-mono tabular-nums text-[var(--m-text-muted)] shrink-0 whitespace-nowrap">
+              {lastFrame.timeLabel}
+            </span>
+          )}
+
+          <span
+            aria-hidden="true"
+            className="h-3 w-px bg-[var(--m-border)] shrink-0"
+          />
+
+          <div className="flex items-center gap-1.5 text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums shrink-0 whitespace-nowrap">
+            <span>
               {safeIdx + 1}/{totalSlots}
             </span>
-            <span className="text-[10px] font-mono text-[var(--m-text-muted)] hidden sm:inline shrink-0 border-l border-[var(--m-border)] pl-2 whitespace-nowrap">
-              {activeLabel.source}
-            </span>
+            <span className="hidden sm:inline opacity-50">·</span>
+            <span className="hidden sm:inline">{activeLabel.source}</span>
           </div>
-          {totalSlots > 1 && firstFrame && lastFrame && (
-            <div className="hidden sm:flex items-center justify-between text-[9px] font-mono tabular-nums text-[var(--m-text-muted)] px-0.5">
-              <span>{firstFrame.timeLabel}</span>
-              <span>{lastFrame.timeLabel}</span>
-            </div>
-          )}
         </div>
       </div>
     </section>

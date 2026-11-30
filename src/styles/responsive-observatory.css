@@ -178,7 +178,7 @@ body,
 }
 
 .explore-forecast-timeline {
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
   padding-bottom: 0;
 }
 
@@ -188,6 +188,19 @@ body,
 @media (max-width: 1365px) and (min-width: 1024px) {
   .explore-weather-hud-card {
     width: clamp(260px, 24.5vw, 294px);
+  }
+}
+
+@media (max-width: 1279px) and (min-width: 1024px) {
+  .explore-layer-rail,
+  .explore-weather-hud {
+    max-height: calc(100dvh - var(--explore-hud-top) - var(--explore-timeline-clearance) - 8px);
+  }
+}
+
+@media (min-width: 1280px) {
+  .explore-weather-hud {
+    max-height: calc(100dvh - var(--explore-hud-top) - 54px);
   }
 }
 

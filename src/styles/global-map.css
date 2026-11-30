@@ -70,11 +70,25 @@
 }
 
 .global-map-canvas .maplibregl-ctrl-scale {
-  background: rgba(17, 20, 20, 0.84);
-  border-color: rgba(197, 164, 109, 0.42);
+  background: rgba(17, 20, 20, 0.86);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-color: rgba(197, 164, 109, 0.45);
+  border-radius: 0 0 4px 4px;
   color: #d8d3c5;
   font-family: var(--font-mono);
   font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+  padding: 2px 7px;
+  margin: 0 !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+}
+
+.global-map-canvas .maplibregl-ctrl-bottom-right .maplibregl-ctrl,
+.global-map-canvas .maplibregl-ctrl-bottom-left .maplibregl-ctrl {
+  margin: 0 !important;
 }
 
 /* Explicitly remove default MapLibre attribution box from the observatory canvas */
@@ -82,17 +96,43 @@
   display: none !important;
 }
 
-/* Position MapLibre zoom/compass & scale controls inside open central canvas space */
+/* Position MapLibre zoom/compass & scale controls cleanly clear of ForecastTimeline & side rails.
+ * On 1024px–1519px viewports (laptops & preview iframes), lift controls directly above the
+ * centered ForecastTimeline dock so zero overlap can occur on either left or right edges. */
 .global-map-shell:not(.global-map-shell--embedded) .maplibregl-ctrl-bottom-right {
-  bottom: 18px;
+  bottom: 102px;
   right: calc(clamp(268px, 24vw, 308px) + 24px);
   z-index: 25;
 }
 
 .global-map-shell:not(.global-map-shell--embedded) .maplibregl-ctrl-bottom-left {
-  bottom: 18px;
-  left: 266px;
+  bottom: 102px;
+  left: calc(clamp(228px, 18.5vw, 252px) + 24px);
   z-index: 25;
+}
+
+/* Wide desktop (>=1520px): centered 680px timeline leaves ample horizontal clearance on both sides */
+@media (min-width: 1520px) {
+  .global-map-shell:not(.global-map-shell--embedded) .maplibregl-ctrl-bottom-right {
+    bottom: 14px;
+    right: calc(clamp(268px, 24vw, 308px) + 24px);
+  }
+
+  .global-map-shell:not(.global-map-shell--embedded) .maplibregl-ctrl-bottom-left {
+    bottom: 14px;
+    left: calc(clamp(228px, 18.5vw, 252px) + 24px);
+  }
+}
+
+/* Ultrawide (>=1920px): mirror the capped floating rail inset */
+@media (min-width: 1920px) {
+  .global-map-shell:not(.global-map-shell--embedded) .maplibregl-ctrl-bottom-right {
+    right: calc(max(16px, (100vw - 1880px) / 2) + 332px);
+  }
+
+  .global-map-shell:not(.global-map-shell--embedded) .maplibregl-ctrl-bottom-left {
+    left: calc(max(16px, (100vw - 1880px) / 2) + 268px);
+  }
 }
 
 @media (max-width: 1023px) {
@@ -104,6 +144,61 @@
   .global-map-shell:not(.global-map-shell--embedded) .maplibregl-ctrl-bottom-left {
     display: none;
   }
+}
+
+/* Custom Sleek Observatory Range Scrubber for ForecastTimeline */
+.explore-timeline-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--m-accent, #d9b372) 0%,
+    var(--m-accent, #d9b372) var(--slider-progress, 0%),
+    rgba(255, 255, 255, 0.14) var(--slider-progress, 0%),
+    rgba(255, 255, 255, 0.14) 100%
+  );
+  outline: none;
+}
+
+.explore-timeline-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--m-accent, #d9b372);
+  border: 2px solid #131718;
+  box-shadow: 0 0 0 1px rgba(217, 179, 114, 0.45), 0 2px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.explore-timeline-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 3px rgba(217, 179, 114, 0.25), 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+
+.explore-timeline-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.explore-timeline-slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--m-accent, #d9b372);
+}
+
+.explore-timeline-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--m-accent, #d9b372);
+  border: 2px solid #131718;
+  box-shadow: 0 0 0 1px rgba(217, 179, 114, 0.45), 0 2px 6px rgba(0, 0, 0, 0.5);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 /* Gold Observatory Marker Styling */

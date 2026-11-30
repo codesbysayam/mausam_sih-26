@@ -226,7 +226,8 @@
     left: max(16px, calc((100vw - 1880px) / 2));
   }
 
-  .explore-weather-hud {
+  .explore-weather-hud,
+  .explore-controls-hint {
     right: max(16px, calc((100vw - 1880px) / 2));
   }
 

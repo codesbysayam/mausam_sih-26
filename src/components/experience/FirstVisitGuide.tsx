@@ -85,16 +85,17 @@ export const FirstVisitGuide: React.FC = () => {
         </div>
       )}
 
-      {/* Subtle Non-Blocking Desktop Control Hint (bottom-right) */}
+      {/* Subtle Non-Blocking Desktop Control Hint (bottom-right, strictly within right-rail column) */}
       {!showControlsGuide && !activeTour && (
         <button
           type="button"
           onClick={openControlsGuide}
-          className="hidden xl:inline-flex fixed right-3 bottom-3 z-20 spatial-hud-surface rounded-lg px-2.5 py-1.5 items-center gap-2 text-[10px] font-mono text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer pointer-events-auto m-focus-ring"
+          className="explore-controls-hint hidden xl:inline-flex fixed right-3 bottom-3 z-20 spatial-hud-surface rounded-lg px-2.5 py-1.5 items-center gap-1.5 text-[10px] font-mono text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer pointer-events-auto whitespace-nowrap m-focus-ring"
           title="Open Observatory Controls & Guided Tours (?)"
         >
           <HelpCircle className="w-3 h-3 text-[var(--m-accent)] shrink-0" />
-          <span>Drag: Orbit · Scroll: Zoom · Click: Inspect · R: Reset · ?: Help</span>
+          <span className="2xl:hidden">Controls · R Reset · ? Help</span>
+          <span className="hidden 2xl:inline">Orbit · Zoom · Click · R Reset · ? Help</span>
         </button>
       )}
 
