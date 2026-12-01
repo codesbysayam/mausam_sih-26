@@ -359,7 +359,7 @@ interface ExperienceContextValue {
   setIsAlertDrawerOpen: (open: boolean) => void;
 }
 
-const GUIDE_DISMISSED_KEY = 'mausam_bruno_guide_dismissed_v2';
+const GUIDE_DISMISSED_KEY = 'mausam_observatory_guide_dismissed_v2';
 const SURFACE_THEME_KEY = 'mausam_surface_theme_v3';
 const DISPLAY_PROFILE_KEY = 'mausam_display_profile_v1';
 

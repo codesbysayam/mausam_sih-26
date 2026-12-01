@@ -34,6 +34,7 @@ interface ExploreWorkspaceProps {
 export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
   selectedLocation,
   weatherBundle,
+  cyclonePayload,
   onSelectLocation,
   onOpenAnalyzeTab,
   onOpenAskMausam,
@@ -61,7 +62,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
 
   const { state: radarProvider } = useProvider<RadarApiResponse>('RADAR');
 
-  // Global Explore keyboard shortcuts (? = toggle controls guide, R = reset global view, Escape = dismiss overlays)
+  // Global Observatory keyboard shortcuts (R resets world view, ? toggles guide, Escape clears inspector)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -88,11 +89,17 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showControlsGuide, openControlsGuide, dismissControlsGuide, setInspectedFeature, recenterWorld]);
+  }, [
+    showControlsGuide,
+    openControlsGuide,
+    dismissControlsGuide,
+    setInspectedFeature,
+    recenterWorld,
+  ]);
 
   return (
     <div id="mausam-explore-workspace" data-theme="dark-workspace" className="mausam-explore-stage">
-      {/* Primary Planet-Wide Atmospheric Stage: Global MapLibre Globe / Flat Map or 2D Leaflet Fallback */}
+      {/* Primary Atmospheric Observatory Stage: Interactive 3D Earth Globe / Flat Map or 2D Leaflet Fallback */}
       {rendererMode === '3d' ? (
         <GlobalWorldMap
           selectedLocation={selectedLocation}
@@ -123,26 +130,24 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         />
       )}
 
-      {/* Floating Atmospheric Layer Selector & Global Stations Dock */}
+      {/* Scientific Atmospheric Observatory HUD Overlays */}
       <LayerDock onSelectLocation={onSelectLocation} />
 
-      {/* Floating Collapsible Current Conditions & Spatial Inspector HUD */}
       <WeatherHUD
         selectedLocation={selectedLocation}
         weatherBundle={weatherBundle}
+        cyclonePayload={cyclonePayload}
         onSelectLocation={onSelectLocation}
         onInspectInAnalyze={onOpenAnalyzeTab}
         onOpenAskMausam={onOpenAskMausam}
       />
 
-      {/* Persistent Bottom Forecast / Radar Timeline */}
       <ForecastTimeline
         hourly={weatherBundle.hourly || []}
         radarData={radarProvider.data}
         locationKey={selectedLocation.id}
       />
 
-      {/* Dismissible First-Visit Spatial Controls Guide & Guided Tours */}
       <FirstVisitGuide />
     </div>
   );

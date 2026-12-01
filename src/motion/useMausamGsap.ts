@@ -51,9 +51,9 @@ export function useMausamGsap<T extends HTMLElement = HTMLDivElement>(
     ensureGsapRegistered();
 
     const mm = gsap.matchMedia();
-    const context = gsap.context(() => {
+    const context = gsap.context((self) => {
       mm.add(mediaQuery, () => {
-        const teardown = setup(root, context);
+        const teardown = setup(root, self);
         return () => {
           if (typeof teardown === 'function') {
             teardown();

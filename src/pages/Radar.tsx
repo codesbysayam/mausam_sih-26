@@ -407,6 +407,9 @@ export const RadarPage: React.FC<RadarPageProps> = ({
                       ? { lat: selectedLocation.lat, lng: selectedLocation.lng }
                       : null
                   }
+                  selectedLocationLabel={
+                    selectedLocation ? formatLocationShort(selectedLocation) : undefined
+                  }
                   inspectedCoords={inspectedCoords}
                   onMapClick={handleMapClick}
                   onControlsReady={setMapControls}

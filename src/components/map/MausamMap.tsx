@@ -36,6 +36,13 @@ import type { PlaybackSpeed } from '../../hooks/useFramePlayback';
 import { formatCoordinatePair } from '../../../shared/weatherContract';
 import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 import { LeafletRadarCrossfadeLayer } from './LeafletRadarCrossfadeLayer';
+import { ProximityAlertControls } from './ProximityAlertControls';
+import {
+  createSimulatedSevereCellResult,
+  haversineDistanceKm,
+  scanRadarTileForProximityAlert,
+  type ProximityScanResult,
+} from '../../utils/radarProximityAlert';
 
 export interface MausamMapControls {
   zoomIn: () => void;
@@ -88,6 +95,7 @@ export interface MausamMapProps {
   dataStatus?: RadarDataStatus;
   inspectedCoords?: { lat: number; lng: number } | null;
   onMapClick?: (lat: number, lng: number) => void;
+  selectedLocationLabel?: string;
 }
 
 /**
@@ -428,6 +436,7 @@ export const MausamMap: React.FC<MausamMapProps> = ({
   dataStatus,
   inspectedCoords = null,
   onMapClick,
+  selectedLocationLabel,
 }) => {
   const INDIA_CENTER: [number, number] = [22.8, 80.5];
   const DEFAULT_ZOOM = 4.8;
@@ -442,6 +451,123 @@ export const MausamMap: React.FC<MausamMapProps> = ({
   const [isRadarTileLoading, setIsRadarTileLoading] = useState<boolean>(false);
   const [radarTileError, setRadarTileError] = useState<string | null>(null);
   const basemapErrorsRef = useRef<number>(0);
+
+  // Radar Proximity Alert Geofence State
+  const [proximityEnabled, setProximityEnabled] = useState(false);
+  const [proximityRadiusKm, setProximityRadiusKm] = useState<number>(50);
+  const [proximityThresholdDbz, setProximityThresholdDbz] = useState<number>(48);
+  const [isDrawRadiusMode, setIsDrawRadiusMode] = useState(false);
+  const [proximityCenterOverride, setProximityCenterOverride] = useState<{ lat: number; lng: number } | null>(null);
+  const [proximityScanResult, setProximityScanResult] = useState<ProximityScanResult | null>(null);
+  const [activeProximityToast, setActiveProximityToast] = useState<ProximityScanResult | null>(null);
+  const lastAlertedFrameKeyRef = useRef<string | null>(null);
+
+  const proximityCenter = useMemo<{ lat: number; lng: number }>(() => {
+    if (proximityCenterOverride) return proximityCenterOverride;
+    if (userCoords) return userCoords;
+    if (selectedStation) return { lat: selectedStation.latitude, lng: selectedStation.longitude };
+    return { lat: 28.6139, lng: 77.209 };
+  }, [proximityCenterOverride, userCoords, selectedStation]);
+
+  const proximityLocationLabel = useMemo(() => {
+    if (selectedLocationLabel) return selectedLocationLabel;
+    if (selectedStation) return `${selectedStation.name} (${selectedStation.id})`;
+    return formatCoordinatePair(proximityCenter.lat, proximityCenter.lng, 2);
+  }, [selectedLocationLabel, selectedStation, proximityCenter.lat, proximityCenter.lng]);
+
+  const activeFrameTimestampLabel = useMemo(() => {
+    if (!timeLapseFrames || typeof activeFrameIndex !== 'number') return null;
+    const frame = timeLapseFrames[activeFrameIndex];
+    return frame?.formattedTime ?? null;
+  }, [timeLapseFrames, activeFrameIndex]);
+
+  useEffect(() => {
+    if (!proximityEnabled || viewMode !== 'radar' || !radarTileUrl) {
+      if (!proximityEnabled) {
+        setProximityScanResult(null);
+        setActiveProximityToast(null);
+      }
+      return;
+    }
+
+    const controller = new AbortController();
+    let cancelled = false;
+
+    scanRadarTileForProximityAlert(
+      radarTileUrl,
+      proximityCenter.lat,
+      proximityCenter.lng,
+      proximityRadiusKm,
+      proximityThresholdDbz,
+      controller.signal
+    ).then((result) => {
+      if (cancelled) return;
+      setProximityScanResult(result);
+      if (result.status === 'ALERT') {
+        const frameKey = `${radarTileUrl}:${proximityRadiusKm}:${proximityThresholdDbz}`;
+        if (lastAlertedFrameKeyRef.current !== frameKey) {
+          lastAlertedFrameKeyRef.current = frameKey;
+          setActiveProximityToast(result);
+        }
+      }
+    }).catch(() => {});
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [
+    proximityEnabled,
+    viewMode,
+    radarTileUrl,
+    proximityCenter,
+    proximityRadiusKm,
+    proximityThresholdDbz,
+  ]);
+
+  const handleToggleProximityEnabled = useCallback((next: boolean) => {
+    setProximityEnabled(next);
+    if (!next) {
+      setIsDrawRadiusMode(false);
+      setActiveProximityToast(null);
+      lastAlertedFrameKeyRef.current = null;
+    }
+  }, []);
+
+  const handleRecenterProximity = useCallback(() => {
+    setProximityCenterOverride(null);
+    lastAlertedFrameKeyRef.current = null;
+  }, []);
+
+  const handleRunProximityTestDrill = useCallback(() => {
+    setProximityEnabled(true);
+    const drillResult = createSimulatedSevereCellResult(
+      proximityCenter.lat,
+      proximityCenter.lng,
+      proximityRadiusKm,
+      proximityThresholdDbz
+    );
+    setProximityScanResult(drillResult);
+    setActiveProximityToast(drillResult);
+  }, [proximityCenter, proximityRadiusKm, proximityThresholdDbz]);
+
+  const handleEffectiveMapClick = useCallback(
+    (lat: number, lng: number) => {
+      if (isDrawRadiusMode) {
+        const distKm = Math.round(
+          haversineDistanceKm(proximityCenter.lat, proximityCenter.lng, lat, lng)
+        );
+        const clampedKm = Math.max(10, Math.min(300, distKm));
+        setProximityRadiusKm(clampedKm);
+        setProximityEnabled(true);
+        setIsDrawRadiusMode(false);
+        lastAlertedFrameKeyRef.current = null;
+        return;
+      }
+      onMapClick?.(lat, lng);
+    },
+    [isDrawRadiusMode, proximityCenter, onMapClick]
+  );
 
   const basemapStyle = controlledBasemapStyle ?? internalBasemapStyle;
   const handleBasemapChange = useCallback(
@@ -715,6 +841,38 @@ export const MausamMap: React.FC<MausamMapProps> = ({
           />
         )}
 
+        <div
+          onClick={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          <ProximityAlertControls
+            enabled={proximityEnabled}
+            onToggleEnabled={handleToggleProximityEnabled}
+            radiusKm={proximityRadiusKm}
+            onChangeRadiusKm={(km) => {
+              setProximityRadiusKm(km);
+              lastAlertedFrameKeyRef.current = null;
+            }}
+            thresholdDbz={proximityThresholdDbz}
+            onChangeThresholdDbz={(dbz) => {
+              setProximityThresholdDbz(dbz);
+              lastAlertedFrameKeyRef.current = null;
+            }}
+            isDrawMode={isDrawRadiusMode}
+            onToggleDrawMode={(next) => {
+              setIsDrawRadiusMode(next);
+              if (next) setProximityEnabled(true);
+            }}
+            onRecenterToSelectedLocation={handleRecenterProximity}
+            onRunTestDrill={handleRunProximityTestDrill}
+            locationLabel={proximityLocationLabel}
+            scanResult={proximityScanResult}
+            frameTimestampLabel={activeFrameTimestampLabel}
+            activeToast={activeProximityToast}
+            onDismissToast={() => setActiveProximityToast(null)}
+          />
+        </div>
+
         <button
           type="button"
           id="btn-map-floating-lock"
@@ -786,6 +944,25 @@ export const MausamMap: React.FC<MausamMapProps> = ({
           <span className="text-[11px] font-medium text-[var(--m-text-primary)]">
             Sector View is Locked — Click &quot;Unlock&quot; to pan or zoom.
           </span>
+        </div>
+      )}
+
+      {isDrawRadiusMode && (
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-[435] bg-[#101820]/96 border border-[var(--m-accent)] text-[#F5F3ED] text-xs px-3.5 py-2 rounded-lg shadow-xl flex items-center gap-2.5 pointer-events-auto">
+          <span className="text-[11px] font-medium">
+            Click anywhere on the map to set the Proximity Alert radius around{' '}
+            <strong className="text-[var(--m-accent)]">{proximityLocationLabel}</strong>.
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsDrawRadiusMode(false);
+            }}
+            className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded border border-white/20 hover:bg-white/10 cursor-pointer"
+          >
+            Cancel
+          </button>
         </div>
       )}
 
@@ -893,8 +1070,8 @@ export const MausamMap: React.FC<MausamMapProps> = ({
       >
         <MapResizeFix />
         <MapClickHandler
-          isLocked={isLocked}
-          onMapClick={onMapClick}
+          isLocked={isLocked && !isDrawRadiusMode}
+          onMapClick={handleEffectiveMapClick}
           onHoverCoords={setHoverCoords}
         />
         <MapController
@@ -1044,6 +1221,39 @@ export const MausamMap: React.FC<MausamMapProps> = ({
               );
             })}
           </>
+        )}
+
+        {/* Active Radar Proximity Alert Geofence Ring */}
+        {proximityEnabled && (
+          <Circle
+            center={[proximityCenter.lat, proximityCenter.lng]}
+            radius={proximityRadiusKm * 1000}
+            pathOptions={{
+              color: proximityScanResult?.status === 'ALERT' ? '#EF4444' : '#C5A46D',
+              fillColor: proximityScanResult?.status === 'ALERT' ? '#EF4444' : '#C5A46D',
+              fillOpacity: proximityScanResult?.status === 'ALERT' ? 0.14 : 0.08,
+              weight: proximityScanResult?.status === 'ALERT' ? 2.4 : 1.8,
+              dashArray: proximityScanResult?.status === 'ALERT' ? undefined : '6, 5',
+            }}
+          >
+            <Tooltip direction="top" offset={[0, -12]} opacity={0.95} permanent={false}>
+              <div className="text-xs font-sans text-white p-1">
+                <div className="font-bold">
+                  Proximity Geofence · {proximityLocationLabel}
+                </div>
+                <div className="text-[11px] font-mono text-[#D6D3CB]">
+                  Radius: {proximityRadiusKm} km · Trigger ≥ {proximityThresholdDbz} dBZ
+                </div>
+                {proximityScanResult && (
+                  <div className="text-[10px] font-mono mt-0.5 text-[var(--m-accent)]">
+                    {proximityScanResult.status === 'ALERT'
+                      ? `SEVERE ECHO: ${proximityScanResult.peakDbz} dBZ at ${proximityScanResult.cellDistanceKm} km ${proximityScanResult.cellCompass || ''}`
+                      : `Status: ${proximityScanResult.status}`}
+                  </div>
+                )}
+              </div>
+            </Tooltip>
+          </Circle>
         )}
 
         {/* User GPS location marker */}

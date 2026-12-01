@@ -28,6 +28,7 @@ import {
   Sparkles,
   Sun,
   Moon,
+  LineChart,
 } from 'lucide-react';
 import type { MainNavTab } from './MainNavigation';
 import { useExperience, type DisplayProfile, type ExperienceMode } from '../../context/ExperienceContext';
@@ -53,6 +54,7 @@ const DRAWER_NAV_ITEMS: Array<{
   { id: 'home', label: 'Overview', subtitle: 'Live atmospheric summary', icon: Home },
   { id: 'radar', label: 'Weather Map & Radar', subtitle: 'Layers, wind & radar loop', icon: Radio },
   { id: 'forecast', label: 'Forecast & NWP', subtitle: 'Hourly, 7-day & models', icon: TrendingUp },
+  { id: 'climate', label: 'Climate Anomalies', subtitle: 'Multi-decadal temp & rainfall trends', icon: LineChart },
   { id: 'warnings', label: 'Official Alerts', subtitle: 'IMD & NDMA SACHET CAP', icon: AlertTriangle },
   { id: 'aqi', label: 'Air Quality', subtitle: 'CPCB stations & pollutants', icon: Activity },
   { id: 'agromet', label: 'Agromet Intelligence', subtitle: 'Soil moisture & crop advisories', icon: Wheat },

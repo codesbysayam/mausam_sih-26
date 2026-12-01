@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { LocationRecord } from '../../types';
 import type { WeatherDataBundle } from '../../services/weatherService';
+import type { CyclonePayload } from '../../types/cyclone';
 import { MainNavTab } from '../layout/MainNavigation';
 import { useExperience } from '../../context/ExperienceContext';
 import { locationService } from '../../services/locationService';
@@ -30,6 +31,7 @@ import { AnimatedCounter, MOTION_DURATION, MOTION_EASE, WeatherTransition, useMa
 interface WeatherHUDProps {
   selectedLocation: LocationRecord;
   weatherBundle: WeatherDataBundle;
+  cyclonePayload?: CyclonePayload | null;
   onSelectLocation: (loc: LocationRecord) => void;
   onInspectInAnalyze: (tab: MainNavTab) => void;
   onOpenAskMausam: () => void;
@@ -38,6 +40,7 @@ interface WeatherHUDProps {
 export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   selectedLocation,
   weatherBundle,
+  cyclonePayload,
   onSelectLocation,
   onInspectInAnalyze,
   onOpenAskMausam,
@@ -138,6 +141,16 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       : 'Awaiting verified feed';
 
   const activeAlertsCount = Array.isArray(weatherBundle.alerts) ? weatherBundle.alerts.length : 0;
+  const activeCycloneCount =
+    typeof cyclonePayload?.activeCount === 'number'
+      ? cyclonePayload.activeCount
+      : Array.isArray(cyclonePayload?.systems)
+      ? cyclonePayload.systems.filter((s) => s.status === 'ACTIVE').length
+      : 0;
+  const leadCyclone =
+    Array.isArray(cyclonePayload?.systems) && cyclonePayload.systems.length > 0
+      ? cyclonePayload.systems.find((s) => s.status === 'ACTIVE') || cyclonePayload.systems[0]
+      : null;
 
   const elevationMeters =
     typeof (selectedLocation as any)?.elevation === 'number' &&
@@ -287,6 +300,24 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
               </button>
             )}
 
+            {/* North Indian Ocean Cyclone Basin Posture when Cyclone layer active or storm present */}
+            {(activeLayer === 'cyclones' || activeCycloneCount > 0) && (
+              <button
+                type="button"
+                onClick={() => onInspectInAnalyze('cyclone-tracker')}
+                className="w-full text-left px-2.5 py-1.5 rounded-lg bg-[var(--m-surface-inset)] border border-[var(--m-border-strong)] text-[11px] text-[var(--m-text-primary)] flex items-center justify-between gap-2 hover:border-[var(--m-accent)]/60 cursor-pointer m-focus-ring"
+              >
+                <span className="truncate">
+                  {activeCycloneCount > 0 && leadCyclone
+                    ? `NIO Basin: ${leadCyclone.name || leadCyclone.classification}`
+                    : 'NIO Basin: No Active Cyclones'}
+                </span>
+                <span className="font-mono text-[10px] text-[var(--m-accent)] shrink-0 whitespace-nowrap">
+                  Tracker →
+                </span>
+              </button>
+            )}
+
             {/* Primary Temperature & Condition */}
             <div className="flex items-baseline justify-between gap-2 pb-2.5 border-b border-[var(--m-border)]">
               <div
@@ -413,21 +444,26 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   Brief
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onInspectInAnalyze('forecast')}
-                  className="min-h-[32px] px-2 rounded-lg bg-[var(--m-surface-inset)]/70 border border-[var(--m-border)] text-[11px] font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
-                >
-                  Forecast &amp; NWP
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onInspectInAnalyze('warnings')}
-                  className="min-h-[32px] px-2 rounded-lg bg-[var(--m-surface-inset)]/70 border border-[var(--m-border)] text-[11px] font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
-                >
-                  Warnings
-                </button>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { tab: 'radar', label: 'Radar' },
+                    { tab: 'forecast', label: 'Forecast' },
+                    { tab: 'warnings', label: 'Warnings' },
+                    { tab: 'aqi', label: 'AQI' },
+                    { tab: 'agromet', label: 'Agromet' },
+                    { tab: 'climate', label: 'Climate' },
+                  ] as Array<{ tab: MainNavTab; label: string }>
+                ).map((item) => (
+                  <button
+                    key={item.tab}
+                    type="button"
+                    onClick={() => onInspectInAnalyze(item.tab)}
+                    className="min-h-[30px] px-1.5 rounded-lg bg-[var(--m-surface-inset)]/70 border border-[var(--m-border)] text-[10.5px] font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer whitespace-nowrap truncate m-focus-ring"
+                  >
+                    {item.label}
+                  </button>
+                ))}
               </div>
             </div>
           </motion.div>

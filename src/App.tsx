@@ -57,6 +57,7 @@ function getTabFromPathname(path: string): AppView {
   if (cleanPath === '/terms' || cleanPath === '/terms-of-observation' || cleanPath === '/terms-and-conditions') return 'terms';
   if (cleanPath === '/debug' || cleanPath === '/api-debug' || cleanPath === '/sources' || cleanPath === '/data-sources') return 'debug';
   if (cleanPath === '/forecast') return 'forecast';
+  if (cleanPath === '/climate' || cleanPath === '/climate-anomalies') return 'climate';
   if (cleanPath === '/warnings' || cleanPath === '/alerts') return 'warnings';
   if (cleanPath === '/radar' || cleanPath === '/maps') return 'radar';
   if (cleanPath === '/cyclone-tracker' || cleanPath === '/cyclone' || cleanPath === '/cyclones') return 'cyclone-tracker';
@@ -82,6 +83,8 @@ function getPathForView(view: AppView): string {
       return '/api-debug';
     case 'forecast':
       return '/forecast';
+    case 'climate':
+      return '/climate-anomalies';
     case 'warnings':
       return '/warnings';
     case 'radar':

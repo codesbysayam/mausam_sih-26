@@ -37,12 +37,14 @@ const TermsOfObservation = lazyWithRetry(() => import('../../pages/TermsOfObserv
 const ApiDebugPage = lazyWithRetry(() => import('../../pages/ApiDebug'), 'ApiDebugPage');
 const DocsPage = lazyWithRetry(() => import('../../pages/DocsPage'), 'DocsPage');
 const CycloneTrackerPage = lazyWithRetry(() => import('../../pages/CycloneTracker'), 'CycloneTrackerPage');
+const ClimateAnomaliesPage = lazyWithRetry(() => import('../../pages/ClimateAnomalies'), 'ClimateAnomaliesPage');
 
 const ANALYZE_TABS: Array<{ id: MainNavTab; label: string }> = [
   { id: 'home', label: 'Overview' },
   { id: 'weather', label: 'Weather' },
   { id: 'forecast', label: 'Forecast' },
   { id: 'radar', label: 'Radar' },
+  { id: 'climate', label: 'Climate Anomalies' },
   { id: 'warnings', label: 'Warnings' },
   { id: 'cyclone-tracker', label: 'Cyclones' },
   { id: 'aqi', label: 'AQI' },
@@ -281,6 +283,10 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
           )}
 
           {effectiveTab === 'cyclone-tracker' && <CycloneTrackerPage />}
+
+          {effectiveTab === 'climate' && (
+            <ClimateAnomaliesPage selectedLocation={selectedLocation} />
+          )}
 
           {effectiveTab === 'aqi' && (
             <AirQualityPage

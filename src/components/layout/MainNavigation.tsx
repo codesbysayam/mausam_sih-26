@@ -11,6 +11,7 @@ import {
   Database,
   LucideIcon,
   Disc,
+  LineChart,
 } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { TranslationDictionary } from '../../i18n/translations';
@@ -20,6 +21,7 @@ export type MainNavTab =
   | 'home'
   | 'radar'
   | 'forecast'
+  | 'climate'
   | 'warnings'
   | 'aqi'
   | 'agromet'
@@ -63,6 +65,13 @@ const NAV_CONFIG: NavItemConfig[] = [
     defaultLabel: 'Forecast & NWP',
     icon: TrendingUp,
     accentColor: 'text-[var(--m-info)]',
+  },
+  {
+    id: 'climate',
+    labelKey: 'climateAnomalies' as any,
+    defaultLabel: 'Climate Anomalies',
+    icon: LineChart,
+    accentColor: 'text-[var(--m-accent)]',
   },
   {
     id: 'warnings',
