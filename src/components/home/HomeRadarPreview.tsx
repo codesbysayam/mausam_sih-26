@@ -45,6 +45,7 @@ import {
 } from '../../utils/mapBasemaps';
 import { DataPanel, SectionHeading, SourceStatus } from '../ui/ObservatoryPrimitives';
 import { formatCoordinatePair } from '../../../shared/weatherContract';
+import { LeafletRadarCrossfadeLayer } from '../map/LeafletRadarCrossfadeLayer';
 
 interface RainViewerRawFrame {
   time: number;
@@ -248,6 +249,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isTileLoading, setIsTileLoading] = useState<boolean>(false);
   const [tileError, setTileError] = useState<string | null>(null);
+  const [syncedFrameTimestamp, setSyncedFrameTimestamp] = useState<number | null>(null);
   const basemapErrorsRef = useRef<number>(0);
 
   useEffect(() => {
@@ -845,29 +847,19 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
                 />
               )}
 
-              {activeTileUrl && (
-                <TileLayer
-                  key={`home-radar-${activeFrame?.id || playback.currentIndex}-${activePrecipLevels.join(',')}`}
-                  url={activeTileUrl}
-                  opacity={computedTileOpacity}
-                  className={`radar-tile-layer ${computedTileFilterClass}`}
-                  maxNativeZoom={7}
-                  maxZoom={11}
-                  zIndex={300}
-                  attribution="Weather data &copy; RainViewer"
-                  eventHandlers={{
-                    loading: () => setIsTileLoading(true),
-                    load: () => {
-                      setIsTileLoading(false);
-                      setTileError(null);
-                    },
-                    tileerror: () => {
-                      setIsTileLoading(false);
-                      setTileError('Radar tile frame failed to load from upstream.');
-                    },
-                  }}
-                />
-              )}
+              <LeafletRadarCrossfadeLayer
+                visible={Boolean(activeTileUrl)}
+                tileUrl={activeTileUrl}
+                frameTimestamp={displayedTimestamp}
+                opacity={computedTileOpacity}
+                filterClass={computedTileFilterClass}
+                playbackSpeed={playback.speed}
+                maxNativeZoom={7}
+                maxZoom={11}
+                onLoadingChange={setIsTileLoading}
+                onTileError={setTileError}
+                onFrameSynced={(ts) => setSyncedFrameTimestamp(typeof ts === 'number' ? ts : null)}
+              />
 
               {/* DWR Station Range Ring & Marker */}
               {viewMode === 'station' && (
@@ -929,6 +921,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
             <button
               type="button"
               id="badge-latest-echo-trigger"
+              data-synced-timestamp={syncedFrameTimestamp ?? ''}
               onClick={handleLatestEchoAction}
               title="Inspect composite sweep metadata or jump to latest frame"
               className="absolute top-3 left-3 bg-[#101820]/95 border border-[#354653] hover:border-[var(--m-accent)] px-3 py-1.5 rounded-lg text-xs flex items-center gap-2 z-[520] backdrop-blur-sm cursor-pointer transition-colors group shadow-lg max-w-[calc(100%-96px)]"

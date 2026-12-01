@@ -4,7 +4,7 @@
 // and MausamAccentRule — all compositor-only and reduced-motion-safe.
 // ====================================================================
 
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { MAUSAM_MOTION, usePrefersReducedMotion } from './tokens';
 import { useMausamMotion } from './MotionProvider';
@@ -147,11 +147,13 @@ export function MausamMaskHeadline({
   text,
   as = 'h1',
   className = '',
+  style,
   delay = 0,
 }: {
   text: string;
   as?: 'h1' | 'h2' | 'h3' | 'p' | 'span';
   className?: string;
+  style?: CSSProperties;
   delay?: number;
 }) {
   const osReduced = usePrefersReducedMotion();
@@ -160,13 +162,13 @@ export function MausamMaskHeadline({
   const Tag = as;
 
   if (reduced || !text) {
-    return <Tag className={className}>{text}</Tag>;
+    return <Tag className={className} style={style}>{text}</Tag>;
   }
 
   const words = text.split(/\s+/).filter(Boolean);
 
   return (
-    <Tag className={className} aria-label={text}>
+    <Tag className={className} style={style} aria-label={text}>
       {words.map((word, idx) => (
         <span
           key={`${word}-${idx}`}

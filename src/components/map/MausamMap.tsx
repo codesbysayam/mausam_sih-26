@@ -35,6 +35,7 @@ import {
 import type { PlaybackSpeed } from '../../hooks/useFramePlayback';
 import { formatCoordinatePair } from '../../../shared/weatherContract';
 import { observeElementResize } from '../../utils/map/throttledResizeObserver';
+import { LeafletRadarCrossfadeLayer } from './LeafletRadarCrossfadeLayer';
 
 export interface MausamMapControls {
   zoomIn: () => void;
@@ -931,30 +932,23 @@ export const MausamMap: React.FC<MausamMapProps> = ({
           />
         )}
 
-        {/* Real RainViewer Doppler Radar Tile Overlay in Radar Mode */}
-        {viewMode === 'radar' && radarTileUrl && (
-          <TileLayer
-            key={`radar-tile-${radarTileUrl}`}
-            url={radarTileUrl}
-            opacity={computedTileOpacity}
-            zIndex={300}
-            maxNativeZoom={7}
-            maxZoom={18}
-            className={`radar-tile-layer ${computedTileFilterClass}`}
-            attribution="Weather radar data &copy; RainViewer"
-            eventHandlers={{
-              loading: () => setIsRadarTileLoading(true),
-              load: () => {
-                setIsRadarTileLoading(false);
-                setRadarTileError(null);
-              },
-              tileerror: () => {
-                setIsRadarTileLoading(false);
-                setRadarTileError('Some radar tiles failed to load from upstream RainViewer.');
-              },
-            }}
-          />
-        )}
+        {/* Real RainViewer Doppler Radar Tile Overlay in Radar Mode (GSAP double-buffered crossfade) */}
+        <LeafletRadarCrossfadeLayer
+          visible={viewMode === 'radar' && Boolean(radarTileUrl)}
+          tileUrl={viewMode === 'radar' ? (radarTileUrl ?? null) : null}
+          frameTimestamp={
+            timeLapseFrames && typeof activeFrameIndex === 'number'
+              ? (timeLapseFrames[activeFrameIndex]?.time ?? radarTileUrl ?? null)
+              : (radarTileUrl ?? null)
+          }
+          opacity={computedTileOpacity}
+          filterClass={computedTileFilterClass}
+          playbackSpeed={playbackSpeed ?? 1}
+          maxNativeZoom={7}
+          maxZoom={18}
+          onLoadingChange={setIsRadarTileLoading}
+          onTileError={setRadarTileError}
+        />
 
         {/* Radar Station Range Perimeter & Station Markers */}
         {viewMode === 'radar' && (

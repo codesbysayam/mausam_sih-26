@@ -39,8 +39,11 @@ import {
   flyToRegion,
   resetGlobalView,
   switchMapProjection,
-  syncGlobalRadarLayer,
 } from '../../utils/globalMapCamera';
+import {
+  createMapLibreRadarCrossfadeController,
+  type MapLibreRadarCrossfadeController,
+} from '../../utils/radarCrossfadeController';
 import { fixMapGlyphFonts, MAUSAM_MAP_FONT } from '../../utils/map/fixGlyphFonts';
 import { registerMissingStyleImageResolver } from '../../utils/map/missingStyleImageResolver';
 import { observeElementResize } from '../../utils/map/throttledResizeObserver';
@@ -224,7 +227,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const onSelectFeatureRef = useRef(onSelectFeature);
   const resizeWindCanvasRef = useRef<(() => void) | null>(null);
   const syncWindLoopRef = useRef<(() => void) | null>(null);
-  const lastRadarTileUrlRef = useRef<string | null>(null);
+  const radarCrossfadeRef = useRef<MapLibreRadarCrossfadeController | null>(null);
   const lastAppliedGridFieldRef = useRef<GlobalAtmosphericField | null>(null);
   const lastAppliedGridStyleRevRef = useRef<number>(-1);
   const geocodeControllerRef = useRef<AbortController | null>(null);
@@ -248,6 +251,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const [styleRevision, setStyleRevision] = useState(0);
   const [resolvedMapPlace, setResolvedMapPlace] = useState<ResolvedMapPlace | null>(null);
   const [cameraZoom, setCameraZoom] = useState<number>(GLOBAL_MAP_CONFIG.zoom ?? 2.1);
+  const [syncedRadarTimestamp, setSyncedRadarTimestamp] = useState<number | null>(null);
 
   // Resolve active RainViewer global radar frame synced to ForecastTimeline
   const activeRadarFrame = useMemo(() => {
@@ -547,6 +551,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     }
 
     mapRef.current = map;
+    radarCrossfadeRef.current = createMapLibreRadarCrossfadeController(map);
     styleLoadedOnceRef.current = false;
 
     // Immediately register local gold-halo fallback sprite resolver for missing 'circle-11' icons
@@ -574,7 +579,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
     const handleStyleLoad = () => {
       styleLoadedOnceRef.current = true;
-      lastRadarTileUrlRef.current = null;
+      radarCrossfadeRef.current?.resetStyleBuffers();
       lastAppliedGridStyleRevRef.current = -1;
       ensureNormalizedGlyphFonts();
       try {
@@ -865,6 +870,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       map.off('moveend', handleMoveEndCenter);
       map.off('mouseenter', 'mausam-anchor-dots', handleMouseEnterAnchor);
       map.off('mouseleave', 'mausam-anchor-dots', handleMouseLeaveAnchor);
+      radarCrossfadeRef.current?.dispose();
+      radarCrossfadeRef.current = null;
       map.remove();
       mapRef.current = null;
     };
@@ -914,7 +921,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     }
   }, [globalField, styleRevision]);
 
-  // Sync active weather layer visibility & idempotent RainViewer Global Radar raster tiles
+  // Sync active weather layer visibility & GSAP timestamp-synchronized radar crossfade
+  // (double-buffered A/B raster layers on the existing MapLibre instance — zero map recreation)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded()) return;
@@ -929,14 +937,28 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     setVis('mausam-cloud-veil', activeLayer === 'satellite');
 
     const wantsRadar = activeLayer === 'radar' || activeLayer === 'rain';
-    lastRadarTileUrlRef.current = syncGlobalRadarLayer(map, {
+    const frameTimestamp = activeRadarFrame?.frame?.time ?? null;
+
+    radarCrossfadeRef.current?.syncFrame({
       visible: wantsRadar,
       tileUrl: activeRadarTileUrl,
+      frameTimestamp,
       opacity: activeLayer === 'radar' ? 0.72 : 0.56,
-      lastAppliedTileUrl: lastRadarTileUrlRef.current,
+      playbackSpeed,
+      reducedMotion,
       beforeLayerId: 'mausam-anchor-halo',
+      onFrameSynced: (ts) => {
+        setSyncedRadarTimestamp(typeof ts === 'number' ? ts : null);
+      },
     });
-  }, [activeLayer, activeRadarTileUrl, styleRevision]);
+  }, [
+    activeLayer,
+    activeRadarTileUrl,
+    activeRadarFrame?.frame?.time,
+    playbackSpeed,
+    reducedMotion,
+    styleRevision,
+  ]);
 
   // Respond to external camera flyTo commands (global search, station click, recenter World)
   useEffect(() => {
@@ -1264,8 +1286,11 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       return 'Official SACHET / IMD / GKMS network: India & North Indian Ocean · Global surface grid active everywhere else';
     }
     if (activeLayer === 'radar' || activeLayer === 'rain') {
+      const isTimestampLocked =
+        activeRadarFrame?.frame?.time !== undefined &&
+        syncedRadarTimestamp === activeRadarFrame.frame.time;
       return activeRadarFrame
-        ? `RainViewer Global Radar Composite (${activeRadarFrame.kind}) · ${activeRadarFrame.frame.formattedTime || activeRadarFrame.frame.relativeLabel || 'Live'}`
+        ? `RainViewer Global Radar (${activeRadarFrame.kind}) · ${activeRadarFrame.frame.formattedTime || activeRadarFrame.frame.relativeLabel || 'Live'}${isTimestampLocked ? ' · Synced' : ''}`
         : 'RainViewer Global Radar · Regional precipitation coverage where radar stations operate';
     }
     if (activeLayer === 'wind') {
@@ -1274,7 +1299,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         : 'Syncing Open-Meteo Global 10m Wind Vectors…';
     }
     return `Global Coverage · ${styleProviderLabel}`;
-  }, [activeLayer, activeRadarFrame, globalField, overlayNotice, styleProviderLabel]);
+  }, [activeLayer, activeRadarFrame, globalField, overlayNotice, styleProviderLabel, syncedRadarTimestamp]);
 
   return (
     <div

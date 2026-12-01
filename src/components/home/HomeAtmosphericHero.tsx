@@ -23,8 +23,10 @@ import {
   AnimatedCounter,
   HumidityRingGauge,
   MagneticButton,
-  StaggerContainer,
-  StaggerItem,
+  MAUSAM_MOTION,
+  MausamAccentRule,
+  MausamMaskHeadline,
+  MausamReveal,
   WeatherTransition,
   WindCompassNeedle,
   useMausamMotion,
@@ -238,7 +240,13 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
 
       <div className="relative z-10">
       {/* Header bar with authentic provenance */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-[var(--m-border)] pb-3 mb-5">
+      <MausamReveal
+        immediate
+        direction="down"
+        distance={10}
+        delay={0.02}
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3"
+      >
         <div className="flex items-center gap-2.5 flex-wrap">
           <span className="text-[11px] font-mono font-semibold uppercase tracking-wider text-[var(--m-accent)]">
             Today&apos;s Atmosphere
@@ -248,13 +256,30 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
         </div>
 
         <SourceStatus status={provenanceStatus} source={shortSourceLabel} updatedAt={obsTime} />
-      </div>
+      </MausamReveal>
+
+      <MausamAccentRule delay={0.08} className="mb-5" />
 
       {/* Main hero presentation */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-        {/* Left 5 Cols: Primary Condition, Temp, Location & Actions */}
+        {/* Left 5 Cols: Masked Location Heading, Primary Condition, Temp & Actions */}
         <div className="lg:col-span-5 flex flex-col justify-center border-b lg:border-b-0 lg:border-r border-[var(--m-border)] pb-5 lg:pb-0 lg:pr-6">
-          <div className="flex items-center gap-4 sm:gap-5">
+          <MausamMaskHeadline
+            key={location.id}
+            as="h2"
+            text={formatLocationTitle(location)}
+            delay={0.06}
+            className="text-xl sm:text-2xl font-bold text-[var(--m-text-primary)] tracking-[-0.025em] leading-tight mb-3.5"
+            style={{ fontFamily: 'var(--font-display)' }}
+          />
+
+          <MausamReveal
+            immediate
+            direction="up"
+            distance={16}
+            delay={0.12}
+            className="flex items-center gap-4 sm:gap-5"
+          >
             <WeatherTransition
               transitionKey={`${location.id}-${visualConfig.iconColor}-${verifiedConditionLabel}`}
               className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl bg-[var(--m-surface-inset)] border border-[var(--m-border)] flex items-center justify-center shrink-0"
@@ -289,12 +314,15 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
                 {verifiedConditionLabel}
               </WeatherTransition>
             </div>
-          </div>
+          </MausamReveal>
 
-          <div className="mt-4 pt-4 border-t border-[var(--m-border)] space-y-1">
-            <div className="text-sm font-semibold text-[var(--m-text-primary)]">
-              {formatLocationTitle(location)}
-            </div>
+          <MausamReveal
+            immediate
+            direction="up"
+            distance={12}
+            delay={0.18}
+            className="mt-4 pt-4 border-t border-[var(--m-border)] space-y-1"
+          >
             <div className="text-xs text-[var(--m-text-secondary)] flex items-center gap-1.5">
               <span>Reference station:</span>
               <strong className="text-[var(--m-accent)] font-medium">{nearestObs}</strong>
@@ -306,9 +334,15 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
                 {location.elevation ? `Elev: ${location.elevation}` : ''}
               </div>
             )}
-          </div>
+          </MausamReveal>
 
-          <div className="mt-4 pt-3 border-t border-[var(--m-border)] flex flex-col gap-2.5">
+          <MausamReveal
+            immediate
+            direction="up"
+            distance={12}
+            delay={0.24}
+            className="mt-4 pt-3 border-t border-[var(--m-border)] flex flex-col gap-2.5"
+          >
             {onDetectLocation && (
               <MagneticButton
                 type="button"
@@ -381,19 +415,23 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
                 </button>
               )}
             </div>
-          </div>
+          </MausamReveal>
         </div>
 
-        {/* Right 7 Cols: Standardized Parameter Grid with Animated Gauges */}
-        <StaggerContainer
-          immediate
-          className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-3"
-        >
-          {metrics.map((m) => {
+        {/* Right 7 Cols: Supporting Atmospheric Metrics with Staggered MausamReveal Choreography */}
+        <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {metrics.map((m, idx) => {
             const Icon = m.icon;
             const state = getMetricStatus(m.raw, { isLoading, isStale });
             return (
-              <StaggerItem key={m.label}>
+              <MausamReveal
+                key={m.label}
+                immediate
+                direction="up"
+                distance={18}
+                delay={0.18 + idx * MAUSAM_MOTION.stagger.normal}
+                className="h-full"
+              >
                 <FocusFrame className="h-full m-panel-inset p-3.5 flex flex-col justify-between">
                   <div className="flex items-center justify-between text-[var(--m-text-muted)] mb-1">
                     <span className="text-[10px] font-semibold tracking-wider uppercase">
@@ -428,15 +466,17 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
                     <span className="text-[var(--m-accent)] font-medium">{isOfficialImd ? 'OBS' : 'FEED'}</span>
                   </div>
                 </FocusFrame>
-              </StaggerItem>
+              </MausamReveal>
             );
           })}
-        </StaggerContainer>
+        </div>
       </div>
       </div>
     </DataPanel>
   );
 };
+
+export const HeroSection = HomeAtmosphericHero;
 
 
 

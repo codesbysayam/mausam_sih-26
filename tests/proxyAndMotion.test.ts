@@ -14,6 +14,14 @@ import {
   getResponsiveMotionProfile,
   classifyWeatherAtmosphere,
 } from '../src/motion/tokens';
+import {
+  MAUSAM_RADAR_BUFFER_A_LAYER,
+  MAUSAM_RADAR_BUFFER_A_SOURCE,
+  MAUSAM_RADAR_BUFFER_B_LAYER,
+  MAUSAM_RADAR_BUFFER_B_SOURCE,
+  computeRadarCrossfadeDuration,
+  createMapLibreRadarCrossfadeController,
+} from '../src/utils/radarCrossfadeController';
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -258,4 +266,216 @@ describe('Map Watermark & Attribution Removal Integrity', () => {
     assert.ok(!globalMapTsx.includes('© OpenFreeMap · © OpenMapTiles · © OpenStreetMap'));
   });
 });
+
+function createMockMapLibreForCrossfade() {
+  const sources = new Map<string, { tiles: string[]; setTilesCalls: string[][] }>();
+  const layers = new Map<
+    string,
+    { visibility: string; opacity: number; source: string }
+  >();
+  let addSourceCalls = 0;
+  let addLayerCalls = 0;
+  let removeLayerCalls = 0;
+  let removeSourceCalls = 0;
+
+  const map = {
+    getSource(id: string) {
+      const entry = sources.get(id);
+      if (!entry) return undefined;
+      return {
+        setTiles(nextTiles: string[]) {
+          entry.tiles = nextTiles;
+          entry.setTilesCalls.push(nextTiles);
+        },
+      };
+    },
+    addSource(id: string, spec: { tiles: string[] }) {
+      addSourceCalls += 1;
+      sources.set(id, { tiles: spec.tiles, setTilesCalls: [] });
+    },
+    removeSource(id: string) {
+      removeSourceCalls += 1;
+      sources.delete(id);
+    },
+    getLayer(id: string) {
+      return layers.get(id);
+    },
+    addLayer(spec: {
+      id: string;
+      source: string;
+      layout?: { visibility?: string };
+      paint?: { 'raster-opacity'?: number };
+    }) {
+      addLayerCalls += 1;
+      layers.set(spec.id, {
+        visibility: spec.layout?.visibility ?? 'visible',
+        opacity: spec.paint?.['raster-opacity'] ?? 0,
+        source: spec.source,
+      });
+    },
+    removeLayer(id: string) {
+      removeLayerCalls += 1;
+      layers.delete(id);
+    },
+    setLayoutProperty(id: string, prop: string, val: string) {
+      const layer = layers.get(id);
+      if (layer && prop === 'visibility') {
+        layer.visibility = val;
+      }
+    },
+    setPaintProperty(id: string, prop: string, val: number) {
+      const layer = layers.get(id);
+      if (layer && prop === 'raster-opacity') {
+        layer.opacity = val;
+      }
+    },
+  };
+
+  return {
+    map: map as unknown as Parameters<typeof createMapLibreRadarCrossfadeController>[0],
+    sources,
+    layers,
+    stats: () => ({ addSourceCalls, addLayerCalls, removeLayerCalls, removeSourceCalls }),
+  };
+}
+
+describe('GSAP Timestamp-Synchronized Radar Crossfade Engine & HeroSection Choreography', () => {
+  it('scales crossfade duration inversely with playback speed and returns 0 under reducedMotion', () => {
+    assert.equal(computeRadarCrossfadeDuration(1, true), 0);
+    assert.equal(computeRadarCrossfadeDuration(2, true), 0);
+
+    const slow = computeRadarCrossfadeDuration(0.5, false);
+    const normal = computeRadarCrossfadeDuration(1, false);
+    const fast = computeRadarCrossfadeDuration(2, false);
+
+    assert.ok(slow > normal, `expected 0.5x (${slow}) > 1x (${normal})`);
+    assert.ok(normal > fast, `expected 1x (${normal}) > 2x (${fast})`);
+    assert.ok(fast >= 0.14 && slow <= 0.38);
+  });
+
+  it('alternates double-buffered A/B raster layers in-place via setTiles() and locks each frame to its timestamp without recreating layers', () => {
+    const mock = createMockMapLibreForCrossfade();
+    const controller = createMapLibreRadarCrossfadeController(mock.map);
+    const syncedTimestamps: Array<number | string | null> = [];
+
+    // Frame 1 -> mounts Buffer A instantaneously under reducedMotion
+    const s1 = controller.syncFrame({
+      visible: true,
+      tileUrl: 'https://tilecache.rainviewer.com/v2/radar/1700000000/256/{z}/{x}/{y}/2/1_1.png',
+      frameTimestamp: 1700000000,
+      opacity: 0.72,
+      reducedMotion: true,
+      onFrameSynced: (ts) => syncedTimestamps.push(ts),
+    });
+
+    assert.equal(s1.activeBuffer, 'a');
+    assert.equal(s1.activeTimestamp, 1700000000);
+    assert.equal(mock.layers.get(MAUSAM_RADAR_BUFFER_A_LAYER)?.opacity, 0.72);
+    assert.equal(mock.layers.get(MAUSAM_RADAR_BUFFER_A_LAYER)?.visibility, 'visible');
+
+    // Frame 2 -> mounts Buffer B and fades out Buffer A
+    const s2 = controller.syncFrame({
+      visible: true,
+      tileUrl: 'https://tilecache.rainviewer.com/v2/radar/1700000600/256/{z}/{x}/{y}/2/1_1.png',
+      frameTimestamp: 1700000600,
+      opacity: 0.72,
+      reducedMotion: true,
+      onFrameSynced: (ts) => syncedTimestamps.push(ts),
+    });
+
+    assert.equal(s2.activeBuffer, 'b');
+    assert.equal(s2.activeTimestamp, 1700000600);
+    assert.equal(mock.layers.get(MAUSAM_RADAR_BUFFER_B_LAYER)?.opacity, 0.72);
+    assert.equal(mock.layers.get(MAUSAM_RADAR_BUFFER_A_LAYER)?.visibility, 'none');
+
+    // Frame 3 -> reuses Buffer A via setTiles() with ZERO layer/source removal or recreation
+    const s3 = controller.syncFrame({
+      visible: true,
+      tileUrl: 'https://tilecache.rainviewer.com/v2/radar/1700001200/256/{z}/{x}/{y}/2/1_1.png',
+      frameTimestamp: 1700001200,
+      opacity: 0.72,
+      reducedMotion: true,
+      onFrameSynced: (ts) => syncedTimestamps.push(ts),
+    });
+
+    assert.equal(s3.activeBuffer, 'a');
+    assert.equal(s3.activeTimestamp, 1700001200);
+    assert.equal(mock.sources.get(MAUSAM_RADAR_BUFFER_A_SOURCE)?.setTilesCalls.length, 1);
+    assert.equal(mock.sources.get(MAUSAM_RADAR_BUFFER_B_SOURCE)?.tiles[0].includes('1700000600'), true);
+    assert.deepEqual(syncedTimestamps, [1700000000, 1700000600, 1700001200]);
+
+    const stats = mock.stats();
+    assert.equal(stats.addSourceCalls, 2);
+    assert.equal(stats.addLayerCalls, 2);
+    assert.equal(stats.removeLayerCalls, 0);
+    assert.equal(stats.removeSourceCalls, 0);
+
+    // Hiding radar clears visibility and opacity on both buffers cleanly
+    const hidden = controller.syncFrame({
+      visible: false,
+      tileUrl: 'https://tilecache.rainviewer.com/v2/radar/1700001200/256/{z}/{x}/{y}/2/1_1.png',
+      frameTimestamp: 1700001200,
+      opacity: 0.72,
+      reducedMotion: true,
+    });
+    assert.equal(hidden.visible, false);
+    assert.equal(mock.layers.get(MAUSAM_RADAR_BUFFER_A_LAYER)?.visibility, 'none');
+    assert.equal(mock.layers.get(MAUSAM_RADAR_BUFFER_B_LAYER)?.visibility, 'none');
+
+    controller.dispose();
+  });
+
+  it('starts an animated GSAP crossfade when reducedMotion is false and cancels superseded tweens on rapid scrub', () => {
+    const mock = createMockMapLibreForCrossfade();
+    const controller = createMapLibreRadarCrossfadeController(mock.map);
+
+    const first = controller.syncFrame({
+      visible: true,
+      tileUrl: 'https://tilecache.rainviewer.com/v2/radar/1700000000/256/{z}/{x}/{y}/2/1_1.png',
+      frameTimestamp: 1700000000,
+      opacity: 0.7,
+      playbackSpeed: 1,
+      reducedMotion: false,
+    });
+    assert.equal(first.isTransitioning, true);
+    assert.equal(first.activeTimestamp, 1700000000);
+
+    // Rapid scrub before tween finishes must advance activeTimestamp cleanly without creating extra layers
+    const scrubbed = controller.syncFrame({
+      visible: true,
+      tileUrl: 'https://tilecache.rainviewer.com/v2/radar/1700001800/256/{z}/{x}/{y}/2/1_1.png',
+      frameTimestamp: 1700001800,
+      opacity: 0.7,
+      playbackSpeed: 2,
+      reducedMotion: false,
+    });
+    assert.equal(scrubbed.activeBuffer, 'b');
+    assert.equal(scrubbed.activeTimestamp, 1700001800);
+    assert.equal(scrubbed.isTransitioning, true);
+
+    controller.dispose();
+    assert.equal(controller.getState().isTransitioning, false);
+  });
+
+  it('enforces HeroSection masked heading reveal, staggered MausamReveal metrics, and GSAP crossfade wiring across radar maps', () => {
+    const root = process.cwd();
+    const heroTsx = fs.readFileSync(path.join(root, 'src/components/home/HomeAtmosphericHero.tsx'), 'utf8');
+    const pageHeaderTsx = fs.readFileSync(path.join(root, 'src/components/ui/ObservatoryPrimitives.tsx'), 'utf8');
+    const globalMapTsx = fs.readFileSync(path.join(root, 'src/components/map/GlobalWorldMap.tsx'), 'utf8');
+    const homeRadarTsx = fs.readFileSync(path.join(root, 'src/components/home/HomeRadarPreview.tsx'), 'utf8');
+    const mausamMapTsx = fs.readFileSync(path.join(root, 'src/components/map/MausamMap.tsx'), 'utf8');
+
+    assert.ok(heroTsx.includes('MausamMaskHeadline'), 'HomeAtmosphericHero must reveal heading with MausamMaskHeadline');
+    assert.ok(heroTsx.includes('<MausamReveal'), 'HomeAtmosphericHero must stagger supporting atmospheric metrics with MausamReveal');
+    assert.ok(heroTsx.includes('export const HeroSection = HomeAtmosphericHero'), 'HeroSection alias must be exported');
+    assert.ok(pageHeaderTsx.includes('MausamMaskHeadline'), 'PageHeader must reveal display title with MausamMaskHeadline');
+
+    assert.ok(globalMapTsx.includes('createMapLibreRadarCrossfadeController'), 'GlobalWorldMap must use GSAP MapLibre radar crossfade controller');
+    assert.ok(homeRadarTsx.includes('<LeafletRadarCrossfadeLayer'), 'HomeRadarPreview must use persistent GSAP LeafletRadarCrossfadeLayer');
+    assert.ok(!homeRadarTsx.includes('key={`home-radar-'), 'HomeRadarPreview must not remount TileLayer per radar frame');
+    assert.ok(mausamMapTsx.includes('<LeafletRadarCrossfadeLayer'), 'MausamMap must use persistent GSAP LeafletRadarCrossfadeLayer');
+    assert.ok(!mausamMapTsx.includes('key={`radar-tile-'), 'MausamMap must not remount TileLayer per radar frame');
+  });
+});
+
 
