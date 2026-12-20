@@ -9,9 +9,11 @@
 
 export interface ResolvedMapPlace {
   name: string;
+  streetLine?: string;
   locality?: string;
   district?: string;
   state?: string;
+  postcode?: string;
   country?: string;
   countryCode?: string;
   category?: string;
@@ -174,9 +176,11 @@ export async function reverseGeocodeMapLocation(
         if (data && typeof data.displayName === 'string' && data.displayName.trim()) {
           const resolved: ResolvedMapPlace = {
             name: String(data.name || data.displayName).trim(),
+            streetLine: typeof data.streetLine === 'string' ? data.streetLine : undefined,
             locality: typeof data.locality === 'string' ? data.locality : undefined,
             district: typeof data.district === 'string' ? data.district : undefined,
             state: typeof data.state === 'string' ? data.state : undefined,
+            postcode: typeof data.postcode === 'string' ? data.postcode : undefined,
             country: typeof data.country === 'string' ? data.country : undefined,
             countryCode: typeof data.countryCode === 'string' ? data.countryCode : undefined,
             category: typeof data.category === 'string' ? data.category : undefined,
@@ -204,11 +208,88 @@ export async function reverseGeocodeMapLocation(
     }
   }
 
-  // 2. Direct keyless reverse-geocoder fallback (works in static preview environments)
+  // 2. Direct OpenStreetMap Nominatim zoom=18 fallback (prevents low-zoom borough/city drift)
+  try {
+    const nominatimUrl =
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2` +
+      `&lat=${encodeURIComponent(latitude)}` +
+      `&lon=${encodeURIComponent(normalizedLon)}` +
+      `&zoom=18&addressdetails=1`;
+    const nomRes = await fetch(nominatimUrl, {
+      headers: { Accept: 'application/json', 'Accept-Language': 'en' },
+      signal,
+    });
+    if (nomRes.ok) {
+      const nomJson = (await nomRes.json()) as { address?: Record<string, string | undefined> };
+      const addr = nomJson.address || {};
+      const pick = (keys: string[]) => {
+        for (const k of keys) {
+          const val = addr[k];
+          if (val && val.trim().length > 0) return val.trim();
+        }
+        return '';
+      };
+      const houseNumber = pick(['house_number']);
+      const road = pick(['road', 'pedestrian', 'footway', 'residential', 'path']);
+      const streetLine = [houseNumber, road].filter(Boolean).join(' ') || undefined;
+      const locality = pick([
+        'neighbourhood',
+        'quarter',
+        'suburb',
+        'residential',
+        'hamlet',
+        'isolated_dwelling',
+      ]);
+      const townOrCity = pick(['town', 'city_district', 'municipality', 'village', 'city']);
+      const district = pick(['state_district', 'county'])
+        .replace(/\b(district|division)\b/gi, '')
+        .trim();
+      const state = pick(['state']);
+      const postcode = pick(['postcode']) || undefined;
+      const country = pick(['country']);
+      const countryCode = pick(['country_code']).toUpperCase() || undefined;
+      const primaryName = locality || townOrCity || road || district || state || country;
+
+      if (primaryName) {
+        const displayParts = [
+          primaryName,
+          townOrCity && townOrCity.toLowerCase() !== primaryName.toLowerCase() ? townOrCity : '',
+          district && district.toLowerCase() !== primaryName.toLowerCase() ? district : '',
+          state && state.toLowerCase() !== primaryName.toLowerCase() ? state : '',
+          country && country.toLowerCase() !== primaryName.toLowerCase() ? country : '',
+        ].filter(Boolean);
+        const directNom: ResolvedMapPlace = {
+          name: primaryName,
+          streetLine,
+          locality: locality || townOrCity || undefined,
+          district: district || undefined,
+          state: state || undefined,
+          postcode,
+          country: country || undefined,
+          countryCode,
+          category: streetLine ? 'Street / Locality' : 'Locality',
+          latitude,
+          longitude: normalizedLon,
+          displayName: displayParts.join(', '),
+          source: 'OpenStreetMap Nominatim (z18)',
+          attribution: '© OpenStreetMap contributors · Nominatim',
+          dataAvailability: 'LIVE',
+        };
+        setCachedPlace(cacheKey, directNom);
+        return directNom;
+      }
+    }
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
+  }
+
+  // 3. Direct keyless BigDataCloud fallback (prefers locality over broad city)
   try {
     const fallbackUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude.toFixed(
-      4
-    )}&longitude=${normalizedLon.toFixed(4)}&localityLanguage=en`;
+      5
+    )}&longitude=${normalizedLon.toFixed(5)}&localityLanguage=en`;
     const res = await fetch(fallbackUrl, {
       headers: { Accept: 'application/json' },
       signal,

@@ -119,7 +119,7 @@
   }
 
   .global-map-shell:not(.global-map-shell--embedded) .maplibregl-ctrl-bottom-left {
-    bottom: max(14px, env(safe-area-inset-bottom, 0px));
+    bottom: max(48px, calc(env(safe-area-inset-bottom, 0px) + 48px));
     left: calc(clamp(228px, 18.5vw, 252px) + 24px);
   }
 }

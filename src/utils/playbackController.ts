@@ -4,7 +4,7 @@
 // AtmosphereScene, and AccessibleMapFallback synchronization.
 // ====================================================================
 
-import type { HourlyForecastItem } from '../types';
+import type { CurrentWeather, HourlyForecastItem } from '../types';
 import type { RadarApiResponse, RadarFrame } from '../services/radarService';
 import type { SpatialLayerId } from '../context/ExperienceContext';
 
@@ -134,7 +134,8 @@ function buildRadarTimelineFrame(
 export function buildTimelineSeries(
   activeLayer: SpatialLayerId,
   hourly: readonly HourlyForecastItem[] | null | undefined,
-  radarData?: RadarApiResponse | null
+  radarData?: RadarApiResponse | null,
+  current?: CurrentWeather | null
 ): TimelineSeries {
   const pastFrames = Array.isArray(radarData?.pastFrames) ? radarData!.pastFrames : [];
   const nowcastFrames = Array.isArray(radarData?.nowcastFrames) ? radarData!.nowcastFrames : [];
@@ -154,15 +155,37 @@ export function buildTimelineSeries(
 
   const hourlySlots = Array.isArray(hourly) ? hourly.slice(0, 24) : [];
   const frames: TimelineFrame[] = hourlySlots.map((h, idx) => {
+    const isNowSlot = idx === 0 || Boolean(h.isNow);
+    const resolvedTemp =
+      isNowSlot && current && typeof current.temp === 'number' && Number.isFinite(current.temp)
+        ? current.temp
+        : h.temp;
+    const resolvedRainProb =
+      isNowSlot &&
+      current &&
+      typeof current.precipitationProbability === 'number' &&
+      Number.isFinite(current.precipitationProbability)
+        ? current.precipitationProbability
+        : h.rainProb;
+    const resolvedWind =
+      isNowSlot &&
+      current &&
+      typeof current.windSpeed === 'number' &&
+      Number.isFinite(current.windSpeed)
+        ? current.windSpeed
+        : h.windSpeed;
+
     const tempStr =
-      typeof h.temp === 'number' && Number.isFinite(h.temp) ? `${Math.round(h.temp)}°C` : '—';
+      typeof resolvedTemp === 'number' && Number.isFinite(resolvedTemp)
+        ? `${Math.round(resolvedTemp)}°C`
+        : '—';
     const rainStr =
-      typeof h.rainProb === 'number' && Number.isFinite(h.rainProb)
-        ? `Rain ${Math.round(h.rainProb)}%`
+      typeof resolvedRainProb === 'number' && Number.isFinite(resolvedRainProb)
+        ? `Rain ${Math.round(resolvedRainProb)}%`
         : 'Rain —';
     const windStr =
-      typeof h.windSpeed === 'number' && Number.isFinite(h.windSpeed)
-        ? `${Math.round(h.windSpeed)} km/h`
+      typeof resolvedWind === 'number' && Number.isFinite(resolvedWind)
+        ? `${Math.round(resolvedWind)} km/h`
         : 'Wind —';
     const timeLabel =
       typeof h.time === 'string' && h.time.trim().length > 0 ? h.time : 'Time unavailable';
@@ -173,7 +196,7 @@ export function buildTimelineSeries(
       kind:
         timeLabel === 'Time unavailable'
           ? 'UNAVAILABLE'
-          : idx === 0 || h.isNow
+          : isNowSlot
             ? 'MODEL VALID'
             : 'FORECAST',
       detail: `${tempStr} · ${rainStr} · ${windStr}`,

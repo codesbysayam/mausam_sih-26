@@ -225,8 +225,10 @@ export const LocationCenterModal: React.FC<LocationCenterModalProps> = ({
             return updated;
           });
 
-          setSnapshotSuccess(`Pinned ${label} · ${temp}°C (${condition})`);
-          setTimeout(() => setSnapshotSuccess(null), 4500);
+          const accuracyNote =
+            accuracy > 1500 ? ` · Low accuracy (±${accuracy}m) — drop pin on map to refine` : ` · ±${accuracy}m`;
+          setSnapshotSuccess(`Pinned ${label} · ${temp}°C (${condition})${accuracyNote}`);
+          setTimeout(() => setSnapshotSuccess(null), 5500);
         } catch (err: any) {
           setSnapshotError(err?.message || 'Failed to capture weather snapshot.');
         } finally {
@@ -243,7 +245,7 @@ export const LocationCenterModal: React.FC<LocationCenterModalProps> = ({
           setSnapshotError('Could not acquire GPS position (' + err.message + ').');
         }
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
   };
 

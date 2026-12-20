@@ -253,8 +253,8 @@ class WeatherService {
 
     const fetchPromise: Promise<WeatherDataBundle> = (async (): Promise<WeatherDataBundle> => {
       try {
-        const weatherQuery = `latitude=${location.lat}&longitude=${location.lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,visibility&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,precipitation,rain,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,visibility,cloud_cover,direct_normal_irradiance,soil_moisture_0_to_1cm,soil_temperature_0cm,et0_fao_evapotranspiration&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant&timezone=Asia%2FKolkata&forecast_days=7`;
-        const airQuery = `latitude=${location.lat}&longitude=${location.lng}&current=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,european_aqi,us_aqi,dust,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen,ammonia&timezone=Asia%2FKolkata`;
+        const weatherQuery = `latitude=${location.lat}&longitude=${location.lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,visibility&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,precipitation,rain,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,visibility,cloud_cover,direct_normal_irradiance,soil_moisture_0_to_1cm,soil_temperature_0cm,et0_fao_evapotranspiration&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant&timezone=auto&forecast_days=7`;
+        const airQuery = `latitude=${location.lat}&longitude=${location.lng}&current=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,european_aqi,us_aqi,dust,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen,ammonia&timezone=auto`;
 
         let weatherData: any = null;
         let airData: any = null;
@@ -715,17 +715,45 @@ class WeatherService {
     const now = new Date();
     const lastUpdated = `${this.formatIstTime(now)} IST (Open-Meteo Analysis)`;
 
-    // Find index of current hour first for telemetry referencing
+    // Find index of current hour anchored to provider current.time (immune to browser timezone mismatch)
     let startIdx = 0;
-    const currentHour = now.getHours();
     const hourlyTimes: string[] = Array.isArray(hourlyRaw.time) ? hourlyRaw.time : [];
-    for (let i = 0; i < hourlyTimes.length; i++) {
-      const dt = new Date(hourlyTimes[i]);
-      if (dt.getHours() === currentHour && dt.getDate() === now.getDate()) {
-        startIdx = i;
-        break;
+    const providerTimeStr = typeof currentRaw.time === 'string' ? currentRaw.time : '';
+    const providerHourPrefix = providerTimeStr.length >= 13 ? providerTimeStr.slice(0, 13) : '';
+    let matchedStart = false;
+    if (providerHourPrefix) {
+      for (let i = 0; i < hourlyTimes.length; i++) {
+        if (typeof hourlyTimes[i] === 'string' && hourlyTimes[i].slice(0, 13) === providerHourPrefix) {
+          startIdx = i;
+          matchedStart = true;
+          break;
+        }
       }
     }
+    if (!matchedStart) {
+      const currentHour = now.getHours();
+      for (let i = 0; i < hourlyTimes.length; i++) {
+        const dt = new Date(hourlyTimes[i]);
+        if (dt.getHours() === currentHour && dt.getDate() === now.getDate()) {
+          startIdx = i;
+          break;
+        }
+      }
+    }
+
+    // Current-hour UV index & precipitation probability so nighttime UV is 0.0 and "Now" matches hourly[0]
+    const currentHourUvRaw = numOrNull(hourlyRaw.uv_index?.[startIdx]);
+    const currentUvIndex =
+      currentHourUvRaw !== null
+        ? Math.round(currentHourUvRaw * 10) / 10
+        : isDay === false
+        ? 0
+        : uvIndexMax;
+    const currentHourRainProbRaw = numOrNull(hourlyRaw.precipitation_probability?.[startIdx]);
+    const currentRainProb =
+      currentHourRainProbRaw !== null
+        ? Math.round(currentHourRainProbRaw)
+        : maxRainProbToday;
 
     // Pressure tendency from hourly telemetry (comparing current to 3 hours ago)
     let pressureTendency: CurrentWeather['pressureTendency'] = null;
@@ -843,7 +871,7 @@ class WeatherService {
       rainfallLast3h,
       rainfallLast24h,
       solarRadiation,
-      uvIndex: uvIndexMax,
+      uvIndex: currentUvIndex,
       moonrise: lunar.moonriseStr,
       moonset: lunar.moonsetStr,
       moonPhase: lunar.moonPhaseName,
@@ -867,7 +895,7 @@ class WeatherService {
       dust: liveDust,
       aqiStatus,
       precipitation: precip,
-      precipitationProbability: maxRainProbToday,
+      precipitationProbability: currentRainProb,
       isRainingNow: resolved.isRainingNow,
       rainExpectedSummary: resolved.rainExpectedSummary,
       cloudCover,
@@ -971,6 +999,7 @@ class WeatherService {
 
       hourly.push({
         time: timeLabel,
+        isNow: i === startIdx,
         hourNumber: hour,
         temp: hTemp,
         feelsLike: hFeelsLike,

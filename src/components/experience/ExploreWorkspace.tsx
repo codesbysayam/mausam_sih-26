@@ -22,6 +22,7 @@ import { LayerDock } from './LayerDock';
 import { WeatherHUD } from './WeatherHUD';
 import { ForecastTimeline } from './ForecastTimeline';
 import { FirstVisitGuide } from './FirstVisitGuide';
+import { useLiveAccurateLocation } from '../../hooks/useLiveAccurateLocation';
 
 const GlobalWorldMap = lazyWithRetry(
   () => import('../map/GlobalWorldMap'),
@@ -36,6 +37,7 @@ interface ExploreWorkspaceProps {
   selectedLocation: LocationRecord;
   weatherBundle: WeatherDataBundle;
   cyclonePayload?: CyclonePayload | null;
+  accuracyMeters?: number | null;
   onSelectLocation: (loc: LocationRecord) => void;
   onOpenAnalyzeTab: (tab: MainNavTab) => void;
   onOpenAskMausam: () => void;
@@ -45,6 +47,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
   selectedLocation,
   weatherBundle,
   cyclonePayload,
+  accuracyMeters,
   onSelectLocation,
   onOpenAnalyzeTab,
   onOpenAskMausam,
@@ -73,6 +76,32 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
 
   const { state: radarProvider } = useProvider<RadarApiResponse>('RADAR');
   const [infoExpanded, setInfoExpanded] = useState(false);
+  const [isDropPinMode, setIsDropPinMode] = useState(false);
+
+  const liveGps = useLiveAccurateLocation({
+    autoStart: false,
+    maxAcceptedAccuracyMeters: 500,
+    onLocationUpdate: (loc) => {
+      const nextRecord: LocationRecord = {
+        id: `live-${loc.lat.toFixed(5)}-${loc.lon.toFixed(5)}`,
+        city: loc.locality || loc.placeLabel,
+        locality: loc.locality || loc.placeLabel,
+        streetLine: loc.streetLine,
+        district: loc.district || loc.placeLabel,
+        state: loc.state || loc.country || 'India',
+        country: loc.country || 'India',
+        pincode: loc.postcode,
+        lat: loc.lat,
+        lng: loc.lon,
+        accuracyMeters: Math.round(loc.accuracyMeters),
+        timezone: 'auto',
+        weatherStation: `${loc.placeLabel} Live GPS`,
+        name: loc.subLabel ? `${loc.placeLabel}, ${loc.subLabel}` : loc.placeLabel,
+        displayName: loc.subLabel ? `${loc.placeLabel}, ${loc.subLabel}` : loc.placeLabel,
+      };
+      onSelectLocation(nextRecord);
+    },
+  });
 
   // Global Observatory keyboard shortcuts (R resets world view, ? toggles guide, Escape clears inspector)
   useEffect(() => {
@@ -149,6 +178,11 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
               onSelectLocation={onSelectLocation}
               onSelectFeature={(feature) => setInspectedFeature(feature)}
               onWebGLUnavailable={reportWebGLUnavailable}
+              dropPinMode={isDropPinMode}
+              onPinDropped={(lat, lng) => {
+                setIsDropPinMode(false);
+                liveGps.setManualPinLocation(lat, lng);
+              }}
             />
           ) : (
             <AccessibleMapFallback
@@ -171,6 +205,24 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         selectedLocation={selectedLocation}
         weatherBundle={weatherBundle}
         cyclonePayload={cyclonePayload}
+        accuracyMeters={liveGps.liveLocation?.accuracyMeters ?? accuracyMeters}
+        liveGps={{
+          liveLocation: liveGps.liveLocation,
+          isWatching: liveGps.isWatching,
+          statusMessage: liveGps.statusMessage,
+          isDropPinMode,
+          onRelock: () => {
+            setIsDropPinMode(false);
+            liveGps.startLiveTracking();
+          },
+          onStop: liveGps.stopLiveTracking,
+          onToggleDropPin: () => {
+            if (!isDropPinMode) {
+              liveGps.stopLiveTracking();
+            }
+            setIsDropPinMode((v) => !v);
+          },
+        }}
         onSelectLocation={onSelectLocation}
         onInspectInAnalyze={onOpenAnalyzeTab}
         onOpenAskMausam={onOpenAskMausam}
@@ -178,6 +230,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
 
       <ForecastTimeline
         hourly={weatherBundle.hourly || []}
+        current={weatherBundle.current}
         radarData={radarProvider.data}
         locationKey={selectedLocation.id}
       />

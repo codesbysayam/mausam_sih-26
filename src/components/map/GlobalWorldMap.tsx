@@ -46,6 +46,7 @@ import {
 } from '../../utils/radarCrossfadeController';
 import { fixMapGlyphFonts, MAUSAM_MAP_FONT } from '../../utils/map/fixGlyphFonts';
 import { registerMissingStyleImageResolver } from '../../utils/map/missingStyleImageResolver';
+import { sanitizeWoodPatternLayers } from '../../utils/mapImageGuard';
 import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 import {
   classifyMapError,
@@ -114,6 +115,8 @@ export interface GlobalWorldMapProps {
   onSelectFeature: (feature: InspectedSpatialFeature) => void;
   onWebGLUnavailable?: (reason: string) => void;
   embedded?: boolean;
+  dropPinMode?: boolean;
+  onPinDropped?: (lat: number, lng: number) => void;
 }
 
 interface WindParticle {
@@ -231,6 +234,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   onSelectFeature,
   onWebGLUnavailable,
   embedded = false,
+  dropPinMode = false,
+  onPinDropped,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const windCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -247,6 +252,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const selectedLocRef = useRef<LocationRecord>(selectedLocation);
   const onSelectLocRef = useRef(onSelectLocation);
   const onSelectFeatureRef = useRef(onSelectFeature);
+  const onPinDroppedRef = useRef(onPinDropped);
+  const dropPinModeRef = useRef(dropPinMode);
   const resizeWindCanvasRef = useRef<(() => void) | null>(null);
   const syncWindLoopRef = useRef<(() => void) | null>(null);
   const radarCrossfadeRef = useRef<MapLibreRadarCrossfadeController | null>(null);
@@ -254,9 +261,11 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const lastAppliedGridStyleRevRef = useRef<number>(-1);
   const geocodeControllerRef = useRef<AbortController | null>(null);
   const geocodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clickGeocodeControllerRef = useRef<AbortController | null>(null);
   const poiControllerRef = useRef<AbortController | null>(null);
   const poiTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastGeocodedCenterRef = useRef<{ lat: number; lng: number } | null>(null);
+  const lastGeocodedZoomRef = useRef<number | null>(null);
   const lastMosdacImageUrlRef = useRef<string | null>(null);
   const failedMosdacUrlsRef = useRef<Set<string>>(new Set());
 
@@ -268,6 +277,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   selectedLocRef.current = selectedLocation;
   onSelectLocRef.current = onSelectLocation;
   onSelectFeatureRef.current = onSelectFeature;
+  onPinDroppedRef.current = onPinDropped;
+  dropPinModeRef.current = dropPinMode;
 
   const [isStyleLoading, setIsStyleLoading] = useState(true);
   const [mapError, setMapError] = useState<string | null>(null);
@@ -281,6 +292,16 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const [syncedRadarTimestamp, setSyncedRadarTimestamp] = useState<number | null>(null);
   const [nearbyPois, setNearbyPois] = useState<MapPoiItem[]>([]);
   const [poiListExpanded, setPoiListExpanded] = useState(false);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    try {
+      map.getCanvas().style.cursor = dropPinMode ? 'crosshair' : '';
+    } catch {
+      // Ignore if canvas not ready
+    }
+  }, [dropPinMode]);
 
   // Resolve active RainViewer global radar frame synced to ForecastTimeline
   const activeRadarFrame = useMemo(() => {
@@ -625,17 +646,59 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       const center = map.getCenter();
       const lat = Math.max(-85, Math.min(85, center.lat));
       const lng = normalizeLongitude(center.lng);
+      const currentZoom = map.getZoom();
 
-      // Skip redundant lookup when camera moved less than ~100m
-      const prev = lastGeocodedCenterRef.current;
-      if (prev && Math.abs(prev.lat - lat) < 0.001 && Math.abs(prev.lng - lng) < 0.001) {
+      // At planetary overview zoom (<3.2), show clean global context without unnecessary reverse calls
+      if (currentZoom < 3.2) {
+        setResolvedMapPlace(null);
+        lastGeocodedCenterRef.current = null;
+        lastGeocodedZoomRef.current = currentZoom;
         return;
       }
 
-      // At planetary overview zoom (<3.2), show clean global context without unnecessary reverse calls
-      if (map.getZoom() < 3.2) {
-        setResolvedMapPlace(null);
-        lastGeocodedCenterRef.current = null;
+      // Lock protection: never drift away from the user's pinned station while zooming/inspecting near it
+      const locked = selectedLocRef.current;
+      if (
+        locked &&
+        Number.isFinite(locked.lat) &&
+        Number.isFinite(locked.lng) &&
+        Math.abs(locked.lat - lat) < 0.012 &&
+        Math.abs(locked.lng - lng) < 0.012
+      ) {
+        lastGeocodedCenterRef.current = { lat: locked.lat, lng: locked.lng };
+        lastGeocodedZoomRef.current = currentZoom;
+        setResolvedMapPlace({
+          name: locked.city || locked.locality || locked.name || 'Pinned Location',
+          displayName: locked.displayName || locked.name || locked.city || 'Pinned Location',
+          locality: locked.locality || locked.city || '',
+          streetLine: locked.streetLine,
+          postcode: locked.pincode,
+          district: locked.district || '',
+          state: locked.state || '',
+          country: locked.country || '',
+          latitude: locked.lat,
+          longitude: locked.lng,
+          category: locked.category || 'Pinned Station',
+          dataAvailability: 'LIVE',
+          attribution: 'Locked Station',
+        });
+        return;
+      }
+
+      // Skip reverse geocode on pure zoom ticks or small camera drift (< ~2km)
+      const prev = lastGeocodedCenterRef.current;
+      const prevZoom = lastGeocodedZoomRef.current;
+      const isZoomOnly =
+        prev !== null &&
+        prevZoom !== null &&
+        Math.abs(prevZoom - currentZoom) > 0.05 &&
+        Math.abs(prev.lat - lat) < 0.02 &&
+        Math.abs(prev.lng - lng) < 0.02;
+      if (
+        isZoomOnly ||
+        (prev && Math.abs(prev.lat - lat) < 0.005 && Math.abs(prev.lng - lng) < 0.005)
+      ) {
+        lastGeocodedZoomRef.current = currentZoom;
         return;
       }
 
@@ -647,6 +710,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         const place = await reverseGeocodeMapLocation(lat, lng, controller.signal);
         if (!place || controller.signal.aborted) return;
         lastGeocodedCenterRef.current = { lat, lng };
+        lastGeocodedZoomRef.current = currentZoom;
         setResolvedMapPlace(place);
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') {
@@ -786,6 +850,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       }
       attachMausamOverlayLayers(map);
       installGlobalGeographicLabels(map);
+      sanitizeWoodPatternLayers(map);
       ensureNormalizedGlyphFonts();
       setIsStyleLoading(false);
       setMapError(null);
@@ -951,22 +1016,42 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
       const lat = Math.max(-85, Math.min(85, e.lngLat.lat));
       const lng = normalizeLongitude(e.lngLat.lng);
-      const coordLabel = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(2)}°${lng >= 0 ? 'E' : 'W'}`;
+      const coordLabel = `${Math.abs(lat).toFixed(4)}°${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(4)}°${lng >= 0 ? 'E' : 'W'}`;
 
-      const [geoPlace, fallbackLocation] = await Promise.all([
-        reverseGeocodeMapLocation(lat, lng).catch(() => null),
-        reverseGeocodeGlobalPoint(lat, lng, hintName),
-      ]);
+      // Abort any superseded reverse-geocode request so stale clicks never overwrite the pinned spot
+      clickGeocodeControllerRef.current?.abort();
+      const clickController = new AbortController();
+      clickGeocodeControllerRef.current = clickController;
+
+      let geoPlace: ResolvedMapPlace | null = null;
+      try {
+        geoPlace = await reverseGeocodeMapLocation(lat, lng, clickController.signal);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+        geoPlace = null;
+      }
+      if (clickController.signal.aborted) return;
+
+      const fallbackLocation =
+        geoPlace && geoPlace.dataAvailability !== 'COORDINATES_ONLY'
+          ? null
+          : await reverseGeocodeGlobalPoint(lat, lng, hintName).catch(() => null);
+      if (clickController.signal.aborted) return;
 
       const primaryTitle =
         clickedVectorFeature?.name ||
         geoPlace?.locality ||
         geoPlace?.name ||
-        fallbackLocation.city;
-      const locality = geoPlace?.locality || (fallbackLocation.city !== primaryTitle ? fallbackLocation.city : undefined);
-      const district = geoPlace?.district || (fallbackLocation.district !== primaryTitle ? fallbackLocation.district : undefined);
-      const stateRegion = geoPlace?.state || fallbackLocation.state;
-      const countryName = geoPlace?.country || fallbackLocation.country || stateRegion;
+        fallbackLocation?.city ||
+        coordLabel;
+      const locality = geoPlace?.locality || (fallbackLocation?.city && fallbackLocation.city !== primaryTitle ? fallbackLocation.city : undefined);
+      const streetLine = geoPlace?.streetLine || undefined;
+      const postcode = geoPlace?.postcode || undefined;
+      const district = geoPlace?.district || (fallbackLocation?.district && fallbackLocation.district !== primaryTitle ? fallbackLocation.district : undefined);
+      const stateRegion = geoPlace?.state || fallbackLocation?.state || '';
+      const countryName = geoPlace?.country || fallbackLocation?.country || stateRegion || 'Global';
       const featureCategory =
         clickedVectorFeature?.category ||
         geoPlace?.category ||
@@ -980,34 +1065,49 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
           ? 'Nearest Named Feature'
           : geoPlace?.dataAvailability === 'COORDINATES_ONLY'
           ? 'Coordinates Only'
-          : 'Reverse Geocoded';
+          : 'Reverse Geocoded (z18)';
 
       const selectedRecord: LocationRecord = {
-        ...fallbackLocation,
+        id: `map-${lat.toFixed(5)}-${lng.toFixed(5)}`,
         city: primaryTitle,
-        district: district || fallbackLocation.district,
-        state: stateRegion || fallbackLocation.state,
-        country: countryName || fallbackLocation.country,
-        name: geoPlace?.displayName || fallbackLocation.name,
+        locality: locality || primaryTitle,
+        streetLine,
+        district: district || primaryTitle,
+        state: stateRegion || countryName,
+        country: countryName,
+        pincode: postcode,
+        lat,
+        lng,
+        timezone:
+          (geoPlace?.countryCode || '').toUpperCase() === 'IN'
+            ? 'Asia/Kolkata'
+            : fallbackLocation?.timezone || 'UTC',
+        weatherStation: `${primaryTitle} Grid Point`,
+        name: geoPlace?.displayName || fallbackLocation?.name || coordLabel,
         displayName:
           clickedVectorFeature && geoPlace?.displayName && !geoPlace.displayName.toLowerCase().includes(clickedVectorFeature.name.toLowerCase())
             ? `${clickedVectorFeature.name}, ${geoPlace.displayName}`
-            : geoPlace?.displayName || fallbackLocation.displayName,
+            : geoPlace?.displayName || fallbackLocation?.displayName || coordLabel,
         category: featureCategory,
       };
 
       onSelectLocRef.current(selectedRecord);
+      if (dropPinModeRef.current) {
+        onPinDroppedRef.current?.(lat, lng);
+      }
       if (geoPlace) {
         setResolvedMapPlace(geoPlace);
       }
 
       const windSample = sampleGlobalWindField(windFieldRef.current, lng, lat);
       const hierarchySubtitle = [
+        streetLine && streetLine.toLowerCase() !== primaryTitle.toLowerCase() ? streetLine : '',
         locality && locality.toLowerCase() !== primaryTitle.toLowerCase() ? locality : '',
         district && district.toLowerCase() !== primaryTitle.toLowerCase() && district.toLowerCase() !== (locality || '').toLowerCase()
           ? district
           : '',
         stateRegion && stateRegion.toLowerCase() !== primaryTitle.toLowerCase() ? stateRegion : '',
+        postcode || '',
         countryName && countryName.toLowerCase() !== primaryTitle.toLowerCase() && countryName.toLowerCase() !== (stateRegion || '').toLowerCase()
           ? countryName
           : '',
@@ -1088,6 +1188,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       }
       geocodeControllerRef.current?.abort();
       geocodeControllerRef.current = null;
+      clickGeocodeControllerRef.current?.abort();
+      clickGeocodeControllerRef.current = null;
       poiControllerRef.current?.abort();
       poiControllerRef.current = null;
       detachViewportSync();
@@ -1640,6 +1742,15 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       {/* Real Global Wind Streamlines Overlay Canvas */}
       <canvas ref={windCanvasRef} className="global-wind-canvas" aria-hidden="true" />
 
+      {dropPinMode && (
+        <div
+          role="status"
+          className="pointer-events-none fixed top-[104px] left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-full bg-[#F59E0B] text-[#05080F] text-xs font-semibold shadow-lg whitespace-nowrap"
+        >
+          Click your exact spot on the map to drop a pin
+        </div>
+      )}
+
       {/* Top-Center Projection Switcher (embedded mode only; Explore mode renders inside FloatingBrandBar center column to prevent collisions) */}
       <div
         className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 max-w-[calc(100vw-32px)] ${
@@ -1715,9 +1826,9 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
             </span>
             <span className="opacity-40 shrink-0">·</span>
             <span className="text-[var(--m-text-muted)] tabular-nums shrink-0 whitespace-nowrap">
-              {Math.abs(resolvedMapPlace.latitude).toFixed(2)}°
+              {Math.abs(resolvedMapPlace.latitude).toFixed(4)}°
               {resolvedMapPlace.latitude >= 0 ? 'N' : 'S'},{' '}
-              {Math.abs(resolvedMapPlace.longitude).toFixed(2)}°
+              {Math.abs(resolvedMapPlace.longitude).toFixed(4)}°
               {resolvedMapPlace.longitude >= 0 ? 'E' : 'W'}
             </span>
           </div>

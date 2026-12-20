@@ -58,6 +58,8 @@ export interface LocationRecord {
   state: string;
   district: string;
   city: string;
+  locality?: string;
+  streetLine?: string;
   country?: string;
   name?: string;
   stationId?: string;
@@ -65,6 +67,7 @@ export interface LocationRecord {
   lng: number;
   coordinates?: { lat: number; lng: number };
   pincode?: string;
+  accuracyMeters?: number | null;
   timezone: string;
   displayName: string;
   aliases?: string[];

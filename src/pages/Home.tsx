@@ -155,7 +155,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     Number.isFinite(selectedLocation.lat) &&
     typeof selectedLocation.lng === 'number' &&
     Number.isFinite(selectedLocation.lng)
-      ? formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 2)
+      ? formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 4)
       : undefined;
 
   const retrievedAtFormatted = lastFetchedAt
@@ -168,11 +168,10 @@ export const HomePage: React.FC<HomePageProps> = ({
     : null;
 
   return (
-    <div id="mausam-home-view" className="relative flex flex-col gap-6 w-full pb-14">
-      <ScrollStoryThread chapters={HOME_STORY_CHAPTERS} />
-
+    <div id="mausam-home-view" className="relative flex flex-row items-start gap-5 w-full min-w-0 pb-14">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col gap-5 sm:gap-6">
       {/* 1. EDITORIAL ATMOSPHERIC INTELLIGENCE HEADER */}
-      <div id="home-chapter-atmosphere" className="scroll-mt-24 flex flex-col gap-6">
+      <div id="home-chapter-atmosphere" className="scroll-mt-24 flex flex-col gap-5 sm:gap-6 min-w-0">
         <PageHeader
           eyebrow={`MAUSAM ATMOSPHERIC INTELLIGENCE · ${locationSource === 'DEVICE_GPS' ? 'DEVICE GPS' : 'SELECTED STATION'}`}
           title={formatLocationShort(selectedLocation)}
@@ -183,15 +182,15 @@ export const HomePage: React.FC<HomePageProps> = ({
           updatedAt={current.lastUpdated || null}
           retrievedAt={retrievedAtFormatted}
           actions={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               {onDetectLocation && (
                 <button
                   type="button"
                   onClick={() => onDetectLocation(true)}
                   disabled={isLocating}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer disabled:opacity-50 m-focus-ring"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 m-focus-ring"
                 >
-                  <Crosshair className={`w-3.5 h-3.5 text-[var(--m-accent)] ${isLocating ? 'animate-spin' : ''}`} />
+                  <Crosshair className={`w-3.5 h-3.5 text-[var(--m-accent)] shrink-0 ${isLocating ? 'animate-spin' : ''}`} />
                   <span>{isLocating ? 'Locating…' : 'Use GPS'}</span>
                 </button>
               )}
@@ -199,10 +198,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenLocationCenter}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-lg bg-[var(--m-accent)] hover:opacity-95 text-xs font-semibold text-[var(--m-on-accent)] transition-opacity cursor-pointer m-focus-ring"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[40px] rounded-lg bg-[var(--m-accent)] hover:opacity-95 text-xs font-semibold text-[var(--m-on-accent)] transition-opacity cursor-pointer whitespace-nowrap shrink-0 m-focus-ring"
                 >
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>Change City</span>
+                  <MapPin className="w-3.5 h-3.5 shrink-0" />
+                  <span>Change Location</span>
                 </button>
               )}
             </div>
@@ -626,6 +625,8 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
       )}
+      </div>
+      <ScrollStoryThread chapters={HOME_STORY_CHAPTERS} variant="rail" />
     </div>
   );
 };

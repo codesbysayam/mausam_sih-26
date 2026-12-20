@@ -6,11 +6,16 @@
 // landmarks, and amenities at street zoom levels.
 // ====================================================================
 
+import { buildPrecisePlaceFromAddress } from './preciseLocation';
+
 export interface ResolvedLocation {
   name: string;
+  streetLine?: string;
   suburbOrLocality: string;
+  townOrCity?: string;
   district: string;
   state: string;
+  postcode?: string;
   country: string;
   lat: number;
   lon: number;
@@ -63,43 +68,21 @@ export async function reverseGeocodeExact(
     display_name?: string;
     address?: Record<string, string | undefined>;
   };
-  const addr = data.address || {};
-
-  const locality =
-    addr.neighbourhood ||
-    addr.suburb ||
-    addr.quarter ||
-    addr.village ||
-    addr.town ||
-    addr.city ||
-    addr.county ||
-    formatCoordinatesLabel(lat, lon);
-
-  const district = (addr.state_district || addr.county || '')
-    .replace(/\b(district|division)\b/gi, '')
-    .trim();
-  const state = addr.state || '';
-  const country = addr.country || '';
-
-  const parts = [
-    locality,
-    district && district.toLowerCase() !== locality.toLowerCase() ? district : '',
-    state && state.toLowerCase() !== locality.toLowerCase() && state.toLowerCase() !== district.toLowerCase()
-      ? state
-      : '',
-  ].filter(Boolean);
-
-  const displayLabel = parts.join(', ') || data.display_name || formatCoordinatesLabel(lat, lon);
+  const precise = buildPrecisePlaceFromAddress(data.address || {}, lat, lon);
+  const locality = precise.locality || precise.townOrCity || precise.streetLine || precise.district || formatCoordinatesLabel(lat, lon);
 
   const resolved: ResolvedLocation = {
     name: locality,
+    streetLine: precise.streetLine || undefined,
     suburbOrLocality: locality,
-    district,
-    state,
-    country,
+    townOrCity: precise.townOrCity || undefined,
+    district: precise.district,
+    state: precise.state,
+    postcode: precise.postcode || undefined,
+    country: precise.country,
     lat,
     lon,
-    displayLabel,
+    displayLabel: precise.displayTitle || data.display_name || formatCoordinatesLabel(lat, lon),
   };
 
   if (nominatimCache.size >= 200) {
@@ -177,6 +160,8 @@ export async function fetchZoomDetailsInBbox(
       way["name"]["tourism"](${south},${west},${north},${east});
       node["name"]["historic"](${south},${west},${north},${east});
       node["name"]["amenity"~"restaurant|cafe|pharmacy|hospital|bank|atm|fuel|school|college|marketplace|bus_station"](${south},${west},${north},${east});
+      node["name"]["railway"~"station|halt|subway_entrance"](${south},${west},${north},${east});
+      node["name"]["highway"="bus_stop"](${south},${west},${north},${east});
       `
           : ''
       }
@@ -215,7 +200,10 @@ export async function fetchZoomDetailsInBbox(
       let category: MapPoiItem['category'] = 'landmark';
       let kind = 'landmark';
 
-      if (tags.highway) {
+      if (tags.highway === 'bus_stop' || tags.railway) {
+        category = 'landmark';
+        kind = tags.railway || 'bus_stop';
+      } else if (tags.highway) {
         category = 'road';
         kind = tags.highway;
       } else if (tags.shop) {

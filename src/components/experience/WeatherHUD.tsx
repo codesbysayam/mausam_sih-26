@@ -27,11 +27,25 @@ import { calculateSolarAstronomicalData } from '../../utils/astronomyCalculator'
 import { formatLocationShort, formatLocationTitle } from '../../utils/locationFormatter';
 import { AnimatePresence, motion } from 'motion/react';
 import { AnimatedCounter, MOTION_DURATION, MOTION_EASE, WeatherTransition, useMausamMotion } from '../../motion';
+import { LiveGpsStatusBar } from '../mausam/LiveGpsStatusBar';
+import type { LiveLocationState } from '../../hooks/useLiveAccurateLocation';
+
+export interface WeatherHudLiveGpsProps {
+  liveLocation: LiveLocationState | null;
+  isWatching: boolean;
+  statusMessage: string;
+  isDropPinMode: boolean;
+  onRelock: () => void;
+  onStop: () => void;
+  onToggleDropPin: () => void;
+}
 
 interface WeatherHUDProps {
   selectedLocation: LocationRecord;
   weatherBundle: WeatherDataBundle;
   cyclonePayload?: CyclonePayload | null;
+  accuracyMeters?: number | null;
+  liveGps?: WeatherHudLiveGpsProps;
   onSelectLocation: (loc: LocationRecord) => void;
   onInspectInAnalyze: (tab: MainNavTab) => void;
   onOpenAskMausam: () => void;
@@ -41,6 +55,8 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   selectedLocation,
   weatherBundle,
   cyclonePayload,
+  accuracyMeters,
+  liveGps,
   onSelectLocation,
   onInspectInAnalyze,
   onOpenAskMausam,
@@ -165,6 +181,76 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
 
   const locationFullTitle = formatLocationTitle(selectedLocation);
   const locationShortTitle = formatLocationShort(selectedLocation);
+  const resolvedAccuracyMeters =
+    typeof accuracyMeters === 'number' && Number.isFinite(accuracyMeters)
+      ? Math.round(accuracyMeters)
+      : typeof selectedLocation.accuracyMeters === 'number' &&
+        Number.isFinite(selectedLocation.accuracyMeters)
+      ? Math.round(selectedLocation.accuracyMeters)
+      : null;
+  const isLowAccuracyFix = resolvedAccuracyMeters !== null && resolvedAccuracyMeters > 1500;
+  const streetOrPostcodeLine = [
+    selectedLocation.streetLine &&
+    !locationFullTitle.toLowerCase().includes(selectedLocation.streetLine.toLowerCase())
+      ? selectedLocation.streetLine
+      : '',
+    selectedLocation.pincode ? `PIN ${selectedLocation.pincode}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const displayFeelsLike =
+    timelineIndex > 0 && typeof activeHour?.feelsLike === 'number' && Number.isFinite(activeHour.feelsLike)
+      ? activeHour.feelsLike
+      : typeof current.feelsLike === 'number' && Number.isFinite(current.feelsLike)
+      ? current.feelsLike
+      : null;
+  const displayGusts =
+    timelineIndex > 0 && typeof activeHour?.windGusts === 'number' && Number.isFinite(activeHour.windGusts)
+      ? activeHour.windGusts
+      : typeof current.windGusts === 'number' && Number.isFinite(current.windGusts)
+      ? current.windGusts
+      : null;
+  const displayPressure =
+    timelineIndex > 0 && typeof activeHour?.pressure === 'number' && Number.isFinite(activeHour.pressure)
+      ? activeHour.pressure
+      : typeof current.pressure === 'number' && Number.isFinite(current.pressure)
+      ? current.pressure
+      : null;
+  const displayPrecip =
+    timelineIndex > 0 &&
+    typeof activeHour?.precipitation === 'number' &&
+    Number.isFinite(activeHour.precipitation)
+      ? activeHour.precipitation
+      : typeof current.precipitation === 'number' && Number.isFinite(current.precipitation)
+      ? current.precipitation
+      : typeof current.precipitationMm === 'number' && Number.isFinite(current.precipitationMm)
+      ? current.precipitationMm
+      : null;
+  const displayCloudCover =
+    timelineIndex > 0 &&
+    typeof activeHour?.cloudCover === 'number' &&
+    Number.isFinite(activeHour.cloudCover)
+      ? activeHour.cloudCover
+      : typeof current.cloudCover === 'number' && Number.isFinite(current.cloudCover)
+      ? current.cloudCover
+      : null;
+  const displayUv =
+    timelineIndex > 0 && typeof activeHour?.uv === 'number' && Number.isFinite(activeHour.uv)
+      ? activeHour.uv
+      : typeof current.uvIndex === 'number' && Number.isFinite(current.uvIndex)
+      ? current.uvIndex
+      : null;
+  const displayVisibilityKm =
+    timelineIndex > 0 &&
+    typeof activeHour?.visibilityKm === 'number' &&
+    Number.isFinite(activeHour.visibilityKm)
+      ? activeHour.visibilityKm
+      : typeof current.visibilityKm === 'number' && Number.isFinite(current.visibilityKm)
+      ? current.visibilityKm
+      : typeof current.visibility === 'number' && Number.isFinite(current.visibility)
+      ? Math.round(current.visibility / 100) / 10
+      : null;
 
   const targetAnalyzeTab: MainNavTab =
     activeLayer === 'radar'
@@ -216,7 +302,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       {/* Desktop Right-Edge Collapsible HUD (positioned dynamically below wrapped header) */}
       <aside
         aria-label="Current Location Atmospheric HUD"
-        className="explore-weather-hud hidden lg:flex fixed right-3 top-[68px] z-30 flex-col items-end gap-2 pointer-events-none"
+        className="explore-weather-hud hidden lg:flex fixed right-3 top-[68px] z-20 flex-col items-end gap-2 pointer-events-none"
       >
         <AnimatePresence mode="wait" initial={false}>
         {isCollapsed ? (
@@ -245,7 +331,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             animate={{ opacity: 1, x: 0 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 10 }}
             transition={{ duration: reducedMotion ? 0 : MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
-            className="explore-weather-hud-card pointer-events-auto spatial-hud-surface rounded-[11px] p-3.5 flex flex-col gap-3"
+            className="explore-weather-hud-card pointer-events-auto spatial-hud-surface rounded-[11px] p-3 flex flex-col gap-2"
           >
             {/* Header Row */}
             <div className="flex items-start justify-between gap-2">
@@ -268,9 +354,17 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                     {locationFullTitle}
                   </h2>
                 </WeatherTransition>
-                <div className="text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums mt-0.5">
-                  {formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 2)}
-                  {elevationMeters !== null ? ` · ${elevationMeters}m ASL` : ''}
+                <div className="text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums mt-0.5 leading-snug">
+                  <div>
+                    {formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 4)}
+                    {resolvedAccuracyMeters !== null ? ` · ±${resolvedAccuracyMeters}m` : ''}
+                    {elevationMeters !== null ? ` · ${elevationMeters}m ASL` : ''}
+                  </div>
+                  {streetOrPostcodeLine && (
+                    <div className="text-[var(--m-text-secondary)] truncate mt-0.5" title={streetOrPostcodeLine}>
+                      {streetOrPostcodeLine}
+                    </div>
+                  )}
                 </div>
               </div>
               <button
@@ -282,6 +376,31 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>
+
+            {liveGps ? (
+              <LiveGpsStatusBar
+                liveLocation={liveGps.liveLocation}
+                fallbackLabel={locationShortTitle}
+                fallbackAccuracyMeters={resolvedAccuracyMeters}
+                fallbackLat={selectedLocation.lat}
+                fallbackLng={selectedLocation.lng}
+                isWatching={liveGps.isWatching}
+                isDropPinMode={liveGps.isDropPinMode}
+                statusMessage={liveGps.statusMessage}
+                onRelock={liveGps.onRelock}
+                onStop={liveGps.onStop}
+                onToggleDropPin={liveGps.onToggleDropPin}
+              />
+            ) : (
+              isLowAccuracyFix && (
+                <div
+                  role="status"
+                  className="px-2.5 py-1.5 rounded-lg bg-[#F59E0B]/12 border border-[#F59E0B]/40 text-[10px] font-mono text-[#FCD34D] leading-snug"
+                >
+                  Low GPS accuracy (±{resolvedAccuracyMeters}m). Click your exact spot on the map to drop a pinpoint.
+                </div>
+              )
+            )}
 
             {/* Active Official Warning Banner inside HUD when warnings exist */}
             {activeAlertsCount > 0 && (
@@ -319,7 +438,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             )}
 
             {/* Primary Temperature & Condition */}
-            <div className="flex items-baseline justify-between gap-2 pb-2.5 border-b border-[var(--m-border)]">
+            <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-[var(--m-border)]">
               <div
                 className="text-3xl font-bold text-[var(--m-text-primary)] tabular-nums tracking-tight"
                 style={{ fontFamily: 'var(--font-display)' }}
@@ -397,6 +516,48 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
               </div>
             </div>
 
+            {/* Minute-Level Local Telemetry Details */}
+            <div className="pt-2 border-t border-[var(--m-border)] grid grid-cols-3 gap-x-2 gap-y-1.5 text-[10px] font-mono tabular-nums">
+              <div>
+                <span className="text-[var(--m-text-muted)] block uppercase">Feels</span>
+                <strong className="text-[var(--m-text-primary)]">
+                  {displayFeelsLike !== null ? `${Math.round(displayFeelsLike)}°C` : '—'}
+                </strong>
+              </div>
+              <div>
+                <span className="text-[var(--m-text-muted)] block uppercase">Gusts</span>
+                <strong className="text-[var(--m-text-primary)]">
+                  {displayGusts !== null ? `${Math.round(displayGusts)} km/h` : '—'}
+                </strong>
+              </div>
+              <div>
+                <span className="text-[var(--m-text-muted)] block uppercase">Pressure</span>
+                <strong className="text-[var(--m-text-primary)]">
+                  {displayPressure !== null ? `${Math.round(displayPressure)} hPa` : '—'}
+                </strong>
+              </div>
+              <div>
+                <span className="text-[var(--m-text-muted)] block uppercase">Precip</span>
+                <strong className="text-[var(--m-text-primary)]">
+                  {displayPrecip !== null ? `${displayPrecip.toFixed(1)} mm` : '—'}
+                </strong>
+              </div>
+              <div>
+                <span className="text-[var(--m-text-muted)] block uppercase">Clouds</span>
+                <strong className="text-[var(--m-text-primary)]">
+                  {displayCloudCover !== null ? `${Math.round(displayCloudCover)}%` : '—'}
+                </strong>
+              </div>
+              <div>
+                <span className="text-[var(--m-text-muted)] block uppercase">UV / Vis</span>
+                <strong className="text-[var(--m-text-primary)]">
+                  {displayUv !== null ? displayUv.toFixed(1) : '—'}
+                  {' / '}
+                  {displayVisibilityKm !== null ? `${displayVisibilityKm.toFixed(1)}km` : '—'}
+                </strong>
+              </div>
+            </div>
+
             {/* Compact Astronomical Ephemeris Row: Sunrise · Zenith · Sunset */}
             <div className="pt-2 border-t border-[var(--m-border)] grid grid-cols-3 gap-1 text-[10px] font-mono tabular-nums">
               <div>
@@ -426,12 +587,12 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             </div>
 
             {/* Quick Bridge Actions */}
-            <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-1">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => onInspectInAnalyze(targetAnalyzeTab)}
-                  className="flex-1 min-h-[38px] px-3 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-xs font-semibold text-[#F8FAFC] obs-glow-active flex items-center justify-center gap-1 transition-colors cursor-pointer m-focus-ring"
+                  className="flex-1 min-h-[34px] px-3 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-xs font-semibold text-[#F8FAFC] obs-glow-active flex items-center justify-center gap-1 transition-colors cursor-pointer m-focus-ring"
                 >
                   <span>Analyze</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
@@ -439,7 +600,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAskMausam}
-                  className="min-h-[38px] px-3 rounded-full bg-[#070B14] border border-[var(--m-border)] text-xs font-medium text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
+                  className="min-h-[34px] px-3 rounded-full bg-[#070B14] border border-[var(--m-border)] text-xs font-medium text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
                 >
                   Brief
                 </button>
@@ -459,7 +620,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                     key={item.tab}
                     type="button"
                     onClick={() => onInspectInAnalyze(item.tab)}
-                    className="min-h-[30px] px-1.5 rounded-lg bg-[var(--m-surface-inset)]/70 border border-[var(--m-border)] text-[10.5px] font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer whitespace-nowrap truncate m-focus-ring"
+                    className="min-h-[26px] px-1.5 rounded-lg bg-[var(--m-surface-inset)]/70 border border-[var(--m-border)] text-[10px] font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer whitespace-nowrap truncate m-focus-ring"
                   >
                     {item.label}
                   </button>
@@ -482,7 +643,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             transition={{ duration: MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
             role="region"
             aria-label="Selected map location details"
-            className="explore-inspected-toast fixed left-1/2 -translate-x-1/2 z-30 pointer-events-auto spatial-hud-surface-elevated rounded-[11px] px-3.5 py-2.5 flex flex-col gap-2"
+            className="explore-inspected-toast fixed left-1/2 -translate-x-1/2 z-40 pointer-events-auto spatial-hud-surface-elevated rounded-[11px] px-3.5 py-2.5 flex flex-col gap-2"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
@@ -560,7 +721,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       </AnimatePresence>
 
       {/* Tablet & Mobile Viewport: Compact Floating Summary + Expandable Bottom Sheet */}
-      <div className="explore-weather-mobile lg:hidden fixed left-2.5 right-2.5 bottom-[96px] z-30 pointer-events-none flex flex-col gap-2">
+      <div className="explore-weather-mobile lg:hidden fixed left-2.5 right-2.5 bottom-[96px] z-[25] pointer-events-none flex flex-col gap-2">
         <div className="pointer-events-auto spatial-hud-surface rounded-[11px] px-3 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
@@ -634,6 +795,13 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                       : '—'}
                   </div>
                 </div>
+              </div>
+              <div className="text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 border-t border-[var(--m-border)]">
+                <span>{formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 4)}</span>
+                {resolvedAccuracyMeters !== null && <span>±{resolvedAccuracyMeters}m</span>}
+                {selectedLocation.pincode && <span>PIN {selectedLocation.pincode}</span>}
+                {displayGusts !== null && <span>Gusts {Math.round(displayGusts)} km/h</span>}
+                {displayPressure !== null && <span>{Math.round(displayPressure)} hPa</span>}
               </div>
               <div className="text-[10px] font-mono text-[var(--m-text-muted)] pt-1.5 border-t border-[var(--m-border)] flex items-center justify-between gap-2">
                 <span className="truncate">{timestampLine}</span>

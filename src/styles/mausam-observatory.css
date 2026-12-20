@@ -453,12 +453,14 @@
 .obs-live-corner-pill {
   position: fixed;
   right: 12px;
-  bottom: 12px;
+  bottom: 10px;
   z-index: 25;
+  height: 28px;
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 0 10px;
   border-radius: var(--obs-radius-pill);
   font-family: var(--obs-font-mono);
   font-size: 10.5px;

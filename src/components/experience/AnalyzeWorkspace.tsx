@@ -106,8 +106,8 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
       className="pb-12 min-h-screen w-full bg-[var(--m-canvas)] text-[var(--m-text-primary)]"
     >
       {/* Editorial Domain Navigation Strip */}
-      <div className="w-full bg-[var(--m-surface-1)] border-b border-[var(--m-border)]">
-        <div className="mausam-page py-2 flex items-center justify-between gap-2 sm:gap-3">
+      <div className="relative z-20 w-full bg-[var(--m-surface-1)] border-b border-[var(--m-border)]">
+        <div className="mausam-page min-h-[48px] py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           {onOpenMobileMenu && (
             <button
               type="button"
@@ -121,7 +121,7 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
           )}
           <nav
             aria-label="Primary Meteorological Sections"
-            className="flex items-center gap-1 overflow-x-auto scrollbar-none min-w-0 flex-1"
+            className="flex items-center flex-wrap gap-1 min-w-0 flex-1"
           >
             {ANALYZE_TABS.map((t) => {
               const isActive = effectiveTab === t.id;
@@ -131,7 +131,7 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
                   type="button"
                   onClick={() => onNavigateTab(t.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative px-3 min-h-[44px] md:min-h-[38px] rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 m-focus-ring ${
+                  className={`relative px-3 min-h-[40px] md:min-h-[36px] rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 m-focus-ring ${
                     isActive
                       ? 'bg-[var(--m-surface-2)] text-[var(--m-text-primary)] font-semibold'
                       : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)]/60'
@@ -143,7 +143,7 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
                       layoutId="mausam-analyze-tab-indicator"
                       transition={MOTION_SPRING.INDICATOR}
                       aria-hidden="true"
-                      className="absolute left-3 right-3 -bottom-2 h-[2px] bg-[var(--m-accent)] rounded-full"
+                      className="absolute left-3 right-3 -bottom-1 h-[2px] bg-[var(--m-accent)] rounded-full"
                     />
                   )}
                 </button>
@@ -152,11 +152,11 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
           </nav>
 
           {/* Compact Provider Status & Spatial Map Trigger */}
-          <div className="hidden xl:flex items-center gap-3 shrink-0 pl-3 border-l border-[var(--m-border)]">
+          <div className="hidden sm:flex items-center flex-wrap gap-2.5 shrink-0 ml-auto pl-3 border-l border-[var(--m-border)]">
             <button
               type="button"
               onClick={() => onNavigateTab('debug')}
-              className="flex items-center gap-2 text-[11px] font-mono text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer"
+              className="flex items-center flex-wrap gap-2 text-[11px] font-mono text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer"
               title="Inspect live provider status and telemetry provenance"
             >
               {(['WEATHER', 'RADAR', 'SACHET'] as const).map((pid) => {
@@ -170,7 +170,7 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
                     ? 'text-[var(--m-danger)]'
                     : 'text-[var(--m-accent)]';
                 return (
-                  <span key={pid} className="inline-flex items-center gap-1">
+                  <span key={pid} className="inline-flex items-center gap-1 whitespace-nowrap">
                     <span>{pid}:</span>
                     <span className={`font-semibold ${statusColor}`}>{vis.label}</span>
                   </span>
@@ -181,9 +181,9 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
             <button
               type="button"
               onClick={() => setMode('explore')}
-              className="px-2.5 min-h-[34px] rounded-lg border border-[var(--m-border-strong)] bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] text-xs font-semibold text-[var(--m-text-primary)] inline-flex items-center gap-1.5 cursor-pointer m-focus-ring transition-colors"
+              className="px-2.5 min-h-[34px] rounded-lg border border-[var(--m-border-strong)] bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] text-xs font-semibold text-[var(--m-text-primary)] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 m-focus-ring transition-colors"
             >
-              <Globe className="w-3.5 h-3.5 text-[var(--m-accent)]" />
+              <Globe className="w-3.5 h-3.5 text-[var(--m-accent)] shrink-0" />
               <span>3D Map</span>
             </button>
           </div>

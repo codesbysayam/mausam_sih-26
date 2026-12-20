@@ -18,9 +18,11 @@ import express from 'express';
 
 export interface ServerResolvedPlace {
   name: string;
+  streetLine?: string;
   locality?: string;
   district?: string;
   state?: string;
+  postcode?: string;
   country?: string;
   countryCode?: string;
   category?: string;
@@ -248,7 +250,7 @@ async function fetchBigDataCloudReverse(
     const districtEntry = admins.find((a) => a.adminLevel === 5 || a.adminLevel === 6);
     const district = String(districtEntry?.name || '').trim() || undefined;
 
-    const primaryName = city || locality || district || state || country;
+    const primaryName = locality || city || district || state || country;
     if (!primaryName) {
       const informative: Array<{ name?: string }> = Array.isArray(data?.localityInfo?.informative)
         ? data.localityInfo.informative
@@ -292,8 +294,103 @@ async function fetchBigDataCloudReverse(
   }
 }
 
+async function fetchNominatimReverse(
+  lat: number,
+  lon: number
+): Promise<ServerResolvedPlace | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+  try {
+    const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+      lat
+    )}&lon=${encodeURIComponent(lon)}&zoom=18&addressdetails=1`;
+    const res = await fetch(nominatimUrl, {
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+        'Accept-Language': 'en',
+        'User-Agent': 'MAUSAM-Atmospheric-Observatory/1.0',
+      },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      address?: Record<string, string | undefined>;
+      category?: string;
+      type?: string;
+    };
+    const addr = data?.address || {};
+    const pick = (keys: string[]) => {
+      for (const k of keys) {
+        const v = addr[k];
+        if (v && v.trim().length > 0) return v.trim();
+      }
+      return '';
+    };
+
+    const houseNumber = pick(['house_number']);
+    const road = pick(['road', 'pedestrian', 'footway', 'residential', 'path']);
+    const streetLine = [houseNumber, road].filter(Boolean).join(' ') || undefined;
+
+    const locality = pick([
+      'neighbourhood',
+      'quarter',
+      'suburb',
+      'residential',
+      'hamlet',
+      'isolated_dwelling',
+    ]);
+    const townOrCity = pick(['town', 'city_district', 'municipality', 'village', 'city']);
+    const district = pick(['state_district', 'county'])
+      .replace(/\b(district|division)\b/gi, '')
+      .trim();
+    const state = pick(['state']);
+    const postcode = pick(['postcode']) || undefined;
+    const country = pick(['country']);
+    const countryCode = pick(['country_code']).toUpperCase() || undefined;
+
+    const primaryName = locality || townOrCity || road || district || state || country;
+    if (!primaryName) return null;
+
+    const displayName = buildDisplayName([
+      primaryName,
+      townOrCity && townOrCity.toLowerCase() !== primaryName.toLowerCase() ? townOrCity : undefined,
+      district && district.toLowerCase() !== primaryName.toLowerCase() ? district : undefined,
+      state,
+      country,
+    ]);
+
+    const { category } = classifyOsmCategory(data.category, data.type, undefined);
+    return {
+      name: primaryName,
+      streetLine,
+      locality: locality || townOrCity || undefined,
+      district: district || undefined,
+      state: state || undefined,
+      postcode,
+      country: country || undefined,
+      countryCode,
+      category: category || 'Locality',
+      latitude: lat,
+      longitude: lon,
+      displayName: displayName || primaryName,
+      source: 'OpenStreetMap Nominatim (z18)',
+      attribution: '© OpenStreetMap contributors · Nominatim',
+      dataAvailability: 'LIVE',
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function resolveReverseGeocode(lat: number, lon: number): Promise<ServerResolvedPlace> {
-  // 1. Primary: Photon (OpenStreetMap) interactive reverse geocoder
+  // 1. Primary: OpenStreetMap Nominatim zoom=18 with strict fine-grained address priority
+  //    (prevents cross-river borough drift such as "Cossipore" for pins in "Konnagar")
+  const nominatim = await fetchNominatimReverse(lat, lon);
+  if (nominatim) return nominatim;
+
+  // 2. Secondary: Photon (OpenStreetMap) interactive reverse geocoder
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
   try {
@@ -318,11 +415,11 @@ async function resolveReverseGeocode(lat: number, lon: number): Promise<ServerRe
     clearTimeout(timer);
   }
 
-  // 2. Fallback: BigDataCloud (also identifies oceans/seas cleanly)
+  // 3. Fallback: BigDataCloud (prefers locality over broad city; also identifies oceans/seas cleanly)
   const bdc = await fetchBigDataCloudReverse(lat, lon);
   if (bdc) return bdc;
 
-  // 3. Truthful coordinates-only fallback
+  // 4. Truthful coordinates-only fallback
   const coordLabel = formatCoords(lat, lon);
   return {
     name: coordLabel,
@@ -510,7 +607,7 @@ geocodeRouter.get('/reverse', async (req, res) => {
   }
 
   const normalizedLon = ((((lon + 180) % 360) + 360) % 360) - 180;
-  const cacheKey = `${lat.toFixed(3)},${normalizedLon.toFixed(3)}`;
+  const cacheKey = `${lat.toFixed(4)},${normalizedLon.toFixed(4)}`;
   const now = Date.now();
   const cached = reverseCache.get(cacheKey);
 

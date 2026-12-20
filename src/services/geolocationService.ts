@@ -29,6 +29,7 @@ export interface GeocodedAddress {
   district: string;
   city: string;
   locality?: string;
+  streetLine?: string;
   pincode?: string;
   formattedAddress: string;
 }
@@ -48,6 +49,7 @@ export interface ResolvedUserLocation {
     lat: number;
     lng: number;
     accuracy: number;
+    isLowAccuracy?: boolean;
   };
   address: GeocodedAddress;
   nearestStation: NearestStationResult;
@@ -56,7 +58,14 @@ export interface ResolvedUserLocation {
 }
 
 export interface GeolocationServiceError {
-  code: 'PERMISSION_DENIED' | 'POSITION_UNAVAILABLE' | 'TIMEOUT' | 'UNSUPPORTED' | 'GEOCODING_FAILED' | 'UNKNOWN';
+  code:
+    | 'PERMISSION_DENIED'
+    | 'POSITION_UNAVAILABLE'
+    | 'TIMEOUT'
+    | 'UNSUPPORTED'
+    | 'GEOCODING_FAILED'
+    | 'LOW_ACCURACY'
+    | 'UNKNOWN';
   message: string;
   instruction?: string;
 }
@@ -173,8 +182,8 @@ class GeolocationService {
     return new Promise((resolve, reject) => {
       const options: PositionOptions = {
         enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 300000,
+        timeout: 12000,
+        maximumAge: 0,
       };
 
       navigator.geolocation.getCurrentPosition(
@@ -253,37 +262,45 @@ class GeolocationService {
         const country = addr.country || (countryCode === 'IN' ? 'India' : 'Unknown');
         const rawState = addr.state || addr.region || '';
         const state = countryCode === 'IN' ? normalizeIndianState(rawState) : rawState;
-        const district = (addr.state_district || addr.county || addr.district || addr.city || '')
+        const houseNumber = (addr.house_number || '').trim();
+        const road = (addr.road || addr.pedestrian || addr.footway || addr.residential || addr.path || '').trim();
+        const streetLine = [houseNumber, road].filter(Boolean).join(' ');
+        const district = (addr.state_district || addr.county || addr.district || '')
           .replace(/\b(district|division)\b/gi, '')
           .trim();
         const locality = (
-          addr.suburb ||
           addr.neighbourhood ||
           addr.quarter ||
-          addr.town ||
-          addr.village ||
-          addr.city ||
-          district ||
-          'Local Station'
-        ).trim();
-        const city = (
-          addr.town ||
-          addr.village ||
           addr.suburb ||
-          addr.neighbourhood ||
-          addr.quarter ||
-          addr.city ||
-          district ||
-          'Local Station'
+          addr.residential ||
+          addr.hamlet ||
+          addr.isolated_dwelling ||
+          ''
         ).trim();
+        const townOrCity = (
+          addr.town ||
+          addr.city_district ||
+          addr.municipality ||
+          addr.village ||
+          addr.city ||
+          ''
+        ).trim();
+        const city = locality || townOrCity || road || district || 'Local Station';
         const pincode = addr.postcode || '';
 
         const formattedAddress = [
+          streetLine && streetLine.toLowerCase() !== city.toLowerCase() ? streetLine : '',
           city,
-          district && district.toLowerCase() !== city.toLowerCase() ? district : '',
+          townOrCity && townOrCity.toLowerCase() !== city.toLowerCase() ? townOrCity : '',
+          district &&
+          district.toLowerCase() !== city.toLowerCase() &&
+          district.toLowerCase() !== townOrCity.toLowerCase()
+            ? district
+            : '',
           state && state.toLowerCase() !== city.toLowerCase() && state.toLowerCase() !== district.toLowerCase()
             ? state
             : '',
+          pincode,
           country,
         ]
           .filter(Boolean)
@@ -293,9 +310,10 @@ class GeolocationService {
           country,
           countryCode,
           state,
-          district: district || city,
+          district: district || townOrCity || city,
           city,
-          locality,
+          locality: locality || townOrCity || city,
+          streetLine: streetLine || undefined,
           pincode,
           formattedAddress,
         };
@@ -457,17 +475,21 @@ class GeolocationService {
               address.state
             ));
 
-        // Build exact location record
-        const locationId = `gps-${coords.latitude.toFixed(3)}-${coords.longitude.toFixed(3)}`;
+        // Build exact location record (never round away street-level precision)
+        const locationId = `gps-${coords.latitude.toFixed(5)}-${coords.longitude.toFixed(5)}`;
+        const isLowAccuracy = coords.accuracy > 1500;
         const record: LocationRecord = {
           id: locationId,
           city: address.city,
+          locality: address.locality || address.city,
+          streetLine: address.streetLine,
           district: address.district,
           state: address.state,
           country: address.country,
           lat: coords.latitude,
           lng: coords.longitude,
           pincode: address.pincode,
+          accuracyMeters: coords.accuracy,
           timezone: isIndia ? 'Asia/Kolkata' : Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
           displayName: [address.city, address.district !== address.city ? address.district : '', address.state]
             .filter(Boolean)
@@ -486,6 +508,7 @@ class GeolocationService {
             lat: coords.latitude,
             lng: coords.longitude,
             accuracy: coords.accuracy,
+            isLowAccuracy,
           },
           address,
           nearestStation: nearest,

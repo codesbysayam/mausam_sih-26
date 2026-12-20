@@ -62,7 +62,7 @@ export function useUserLocation(
 
   const isGeolocationSupported = geolocationService.isGeolocationSupported();
 
-  // Auto-correct any previously saved DEVICE_GPS location whose city collapsed to a broad metro name
+  // Auto-correct any previously saved DEVICE_GPS location whose city collapsed to a broad metro/wrong borough name
   useEffect(() => {
     if (locationSource !== 'DEVICE_GPS' || !selectedLocation?.id?.startsWith('gps-')) return;
     if (!Number.isFinite(selectedLocation.lat) || !Number.isFinite(selectedLocation.lng)) return;
@@ -73,17 +73,26 @@ export function useUserLocation(
     reverseGeocodeExact(selectedLocation.lat, selectedLocation.lng, controller.signal)
       .then((exact) => {
         if (!active || !exact?.name) return;
+        // Never overwrite if the user manually switched location while this lookup was in flight
+        if (locationService.getLocationSource() !== 'DEVICE_GPS') return;
         const currentCity = (selectedLocation.city || '').trim().toLowerCase();
         const exactLocality = exact.suburbOrLocality.trim();
         const exactDistrict = exact.district.trim();
         const exactState = exact.state.trim();
-        if (exactLocality.toLowerCase() === currentCity) return;
+        const needsMetadataUpdate =
+          (!selectedLocation.streetLine && Boolean(exact.streetLine)) ||
+          (!selectedLocation.pincode && Boolean(exact.postcode)) ||
+          (!selectedLocation.locality && Boolean(exactLocality));
+        if (exactLocality.toLowerCase() === currentCity && !needsMetadataUpdate) return;
 
         const refined: LocationRecord = {
           ...selectedLocation,
           city: exactLocality,
+          locality: exactLocality,
+          streetLine: exact.streetLine || selectedLocation.streetLine,
           district: exactDistrict || selectedLocation.district,
           state: exactState || selectedLocation.state,
+          pincode: exact.postcode || selectedLocation.pincode,
           country: exact.country || selectedLocation.country,
           name: exact.displayLabel,
           displayName: exact.displayLabel,
@@ -146,11 +155,30 @@ export function useUserLocation(
         setLocatePhase('locating');
         const resolved: ResolvedUserLocation = await geolocationService.detectUserLocation(forceRefresh);
 
+        const fixAccuracy = resolved.rawCoordinates.accuracy;
+        const hasLockedStation =
+          locationSource === 'MANUAL_SEARCH' ||
+          (typeof accuracyMeters === 'number' && Number.isFinite(accuracyMeters) && accuracyMeters <= 500);
+        if (
+          hasLockedStation &&
+          typeof fixAccuracy === 'number' &&
+          Number.isFinite(fixAccuracy) &&
+          fixAccuracy > 500
+        ) {
+          setLocateError({
+            code: 'LOW_ACCURACY',
+            message: `Coarse GPS fix (±${Math.round(fixAccuracy)}m) ignored to keep your pinned location.`,
+            instruction: 'Move outdoors for a stronger GPS lock, search by name, or click the map to drop an exact pin.',
+          });
+          setLocatePhase('error');
+          return selectedLocation;
+        }
+
         setLocatePhase('geocoding');
         // Brief visual transition for UI responsiveness
         await new Promise((r) => setTimeout(r, 200));
 
-        setAccuracyMeters(resolved.rawCoordinates.accuracy);
+        setAccuracyMeters(fixAccuracy);
         setLastDetectedAt(resolved.detectedAt);
         setNearestStationInfo(resolved.nearestStation);
         setLocationSource('DEVICE_GPS');
@@ -185,7 +213,7 @@ export function useUserLocation(
         setIsLocating(false);
       }
     },
-    [isGeolocationSupported, onLocationChanged]
+    [isGeolocationSupported, onLocationChanged, locationSource, accuracyMeters, selectedLocation]
   );
 
   const clearSavedLocation = useCallback(() => {

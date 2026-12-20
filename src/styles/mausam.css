@@ -2041,11 +2041,14 @@ img, svg, canvas, video {
   --alert-accent: #9a6500;
   --alert-accent-soft: rgba(154, 101, 0, 0.12);
 
+  position: relative;
+  z-index: 10;
+  min-width: 0;
   color: var(--alert-text);
   background: var(--alert-bg);
   border: 1px solid var(--alert-border);
   border-radius: 16px;
-  padding: clamp(18px, 2.2vw, 28px);
+  padding: clamp(18px, 2.2vw, 24px);
   box-shadow: var(--shadow-card);
 }
 
@@ -2168,6 +2171,7 @@ img, svg, canvas, video {
   font-weight: 700;
   letter-spacing: -0.025em;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .weather-alert-center__description {
@@ -2175,12 +2179,13 @@ img, svg, canvas, video {
   max-width: 72ch;
   font-size: 0.9rem;
   line-height: 1.62;
+  overflow-wrap: anywhere;
 }
 
 .weather-alert-center__body {
   display: grid;
-  grid-template-columns: minmax(0, 1.28fr) minmax(320px, 0.82fr);
-  gap: clamp(18px, 2.4vw, 32px);
+  grid-template-columns: minmax(0, 1.28fr) minmax(260px, 0.82fr);
+  gap: clamp(16px, 2.4vw, 28px);
   align-items: start;
 }
 

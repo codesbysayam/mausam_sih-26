@@ -514,6 +514,7 @@ export default function App() {
                     selectedLocation={selectedLocation}
                     weatherBundle={weatherBundle}
                     cyclonePayload={cyclonePayload}
+                    accuracyMeters={accuracyMeters}
                     onSelectLocation={handleSelectLocation}
                     onOpenAnalyzeTab={(tab) => navigateToTab(tab)}
                     onOpenAskMausam={() => setIsAskMausamOpen(true)}

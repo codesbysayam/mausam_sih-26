@@ -219,7 +219,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
       {/* Desktop (>=1024px): Collapsible Left Observatory Rail (clears dynamic header height) */}
       <aside
         aria-label="Atmospheric Layers and Global Stations"
-        className="explore-layer-rail hidden lg:flex fixed left-3 top-[68px] z-30 flex-col gap-2 pointer-events-none"
+        className="explore-layer-rail hidden lg:flex fixed left-3 top-[68px] z-20 flex-col gap-2 pointer-events-none"
       >
         {isDesktopCollapsed ? (
           <button

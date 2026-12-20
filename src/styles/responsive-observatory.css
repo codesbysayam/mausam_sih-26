@@ -131,7 +131,8 @@ body,
 .explore-layer-rail {
   top: calc(var(--explore-left-bottom) + var(--explore-hud-gap)) !important;
   left: max(12px, env(safe-area-inset-left, 0px));
-  max-height: calc(100dvh - var(--explore-left-bottom) - var(--explore-hud-gap) - 14px);
+  z-index: 20;
+  max-height: calc(100dvh - var(--explore-left-bottom) - var(--explore-hud-gap) - 52px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -167,7 +168,8 @@ body,
 .explore-weather-hud {
   top: calc(var(--explore-right-bottom) + var(--explore-hud-gap)) !important;
   right: max(12px, env(safe-area-inset-right, 0px));
-  max-height: calc(100dvh - var(--explore-right-bottom) - var(--explore-hud-gap) - 48px);
+  z-index: 20;
+  max-height: calc(100dvh - var(--explore-right-bottom) - var(--explore-hud-gap) - 52px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -212,8 +214,25 @@ body,
 }
 
 .explore-forecast-timeline {
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  z-index: 25;
   padding-bottom: 0;
+}
+
+@media (min-width: 1024px) {
+  .explore-forecast-timeline {
+    width: min(
+      720px,
+      calc(100vw - clamp(228px, 18.5vw, 252px) - clamp(256px, 22vw, 300px) - 56px)
+    );
+    min-width: 340px;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .explore-forecast-timeline {
+    width: min(680px, calc(100vw - 24px));
+  }
 }
 
 /* --------------------------------------------------------------------------

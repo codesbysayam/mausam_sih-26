@@ -7,6 +7,11 @@
 // ====================================================================
 
 import type { Map as MapLibreMap } from 'maplibre-gl';
+import {
+  createFallbackPatternImage,
+  createTransparentFallbackImage,
+  sanitizeWoodPatternLayers,
+} from '../mapImageGuard';
 
 export const MISSING_CIRCLE_ICON_ID = 'circle-11';
 export const GOLD_HALO_ICON_SIZE = 22;
@@ -136,45 +141,64 @@ export function shouldResolveWithGoldHaloIcon(id: string): boolean {
   );
 }
 
+export const MISSING_WOOD_PATTERN_ID = 'wood-pattern';
+
 /**
  * Registers MapLibre GL JS's `map.setMissingStyleImageResolver` immediately
  * after map creation so missing `'circle-11'` (and related dot/circle sprite)
- * requests resolve locally to MAUSAM's 22x22 champagne-gold halo beacon.
+ * requests resolve locally to MAUSAM's 22x22 champagne-gold halo beacon,
+ * `'wood-pattern'` (and other `*-pattern` textures) resolve to a dark-slate
+ * 16x16 fallback pattern, and any other missing icon resolves cleanly to a
+ * transparent 1x1 buffer without triggering console warnings.
  *
  * Returns a cleanup callback that clears the resolver when the map unmounts.
  */
 export function registerMissingStyleImageResolver(map: MapLibreMap): () => void {
+  const patternFallback = createFallbackPatternImage(16);
+  const transparentFallback = createTransparentFallbackImage();
+
   const resolveImage = (id: string) => {
-    if (!shouldResolveWithGoldHaloIcon(id)) return;
+    if (!id || typeof id !== 'string') return;
     try {
       if (typeof map.hasImage === 'function' && map.hasImage(id)) return;
-      map.addImage(id, getGoldHaloIconData(), {
-        pixelRatio: GOLD_HALO_ICON_PIXEL_RATIO,
-      });
+      if (shouldResolveWithGoldHaloIcon(id)) {
+        map.addImage(id, getGoldHaloIconData(), {
+          pixelRatio: GOLD_HALO_ICON_PIXEL_RATIO,
+        });
+      } else if (id.toLowerCase().includes('pattern')) {
+        map.addImage(id, patternFallback);
+      } else {
+        map.addImage(id, transparentFallback);
+      }
     } catch {
       // Ignore transient style teardown races during map unmount
     }
   };
 
+  const ensureFallbackPatterns = () => {
+    resolveImage(MISSING_WOOD_PATTERN_ID);
+    sanitizeWoodPatternLayers(map);
+  };
+
   if (typeof map.setMissingStyleImageResolver === 'function') {
     map.setMissingStyleImageResolver(resolveImage);
-    return () => {
-      try {
-        map.setMissingStyleImageResolver(null);
-      } catch {
-        // Ignore if map is already removed
-      }
-    };
   }
 
-  // Fallback for older MapLibre runtimes without setMissingStyleImageResolver
   const onStyleImageMissing = (ev: { id?: string }) => {
-    if (ev?.id) resolveImage(ev.id);
+    resolveImage(ev?.id || MISSING_WOOD_PATTERN_ID);
   };
+
   map.on('styleimagemissing', onStyleImageMissing);
+  map.on('style.load', ensureFallbackPatterns);
+  ensureFallbackPatterns();
+
   return () => {
     try {
+      if (typeof map.setMissingStyleImageResolver === 'function') {
+        map.setMissingStyleImageResolver(null);
+      }
       map.off('styleimagemissing', onStyleImageMissing);
+      map.off('style.load', ensureFallbackPatterns);
     } catch {
       // Ignore if map is already removed
     }

@@ -415,29 +415,29 @@ export const HomeSevereWeatherStrip: React.FC<HomeSevereWeatherStripProps> = ({
           </header>
 
           {/* Main Status Block: ALL CLEAR */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-            <div className="lg:col-span-8 flex flex-col gap-1.5">
-              <div className={`flex items-center gap-2 text-xs font-semibold text-[var(--alert-accent)] ${caseStyle} tracking-wider`}>
+          <div className="flex flex-wrap items-center justify-between gap-4 min-w-0">
+            <div className="flex-1 min-w-[260px] flex flex-col gap-1.5">
+              <div className={`flex flex-wrap items-center gap-2 text-xs font-semibold text-[var(--alert-accent)] ${caseStyle} tracking-wider`}>
                 <span>{getAlertLabel('allClear', effectiveLangCode).split('-')[0].trim()}</span>
                 <span aria-hidden="true">·</span>
                 <span>{getLocalizedStateName(regionConfig.regionName, effectiveLangCode)}</span>
               </div>
 
-              <h2 id="weather-alert-title-clear" className="weather-alert-center__title">
+              <h2 id="weather-alert-title-clear" className="weather-alert-center__title [overflow-wrap:anywhere]">
                 {getAlertLabel('allClear', effectiveLangCode)}
               </h2>
 
-              <p className="weather-alert-center__description">
+              <p className="weather-alert-center__description [overflow-wrap:anywhere]">
                 {getAlertLabel('allClearSub', effectiveLangCode)}
               </p>
             </div>
 
-            <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col items-start lg:items-end justify-between gap-3">
+            <div className="shrink-0 flex flex-col sm:flex-row lg:flex-col items-start lg:items-end justify-between gap-2.5">
               <div className="flex items-center gap-2 text-xs text-[var(--alert-secondary)] flex-wrap">
-                <span className="px-2.5 py-1 rounded-md bg-[var(--alert-surface)] border border-[var(--alert-border)] text-[11px] font-mono">
+                <span className="px-2.5 py-1 rounded-md bg-[var(--alert-surface)] border border-[var(--alert-border)] text-[11px] font-mono whitespace-nowrap">
                   {getAlertLabel('severity', effectiveLangCode)}: <strong className="text-[var(--alert-accent)]">{getLocalizedSeverity('GREEN', effectiveLangCode)}</strong>
                 </span>
-                <span className="px-2.5 py-1 rounded-md bg-[var(--alert-surface)] border border-[var(--alert-border)] text-[11px] font-mono">
+                <span className="px-2.5 py-1 rounded-md bg-[var(--alert-surface)] border border-[var(--alert-border)] text-[11px] font-mono whitespace-nowrap">
                   {getAlertLabel('affected', effectiveLangCode)}: <strong className="text-[var(--alert-text)]">0</strong>
                 </span>
               </div>
@@ -446,7 +446,7 @@ export const HomeSevereWeatherStrip: React.FC<HomeSevereWeatherStripProps> = ({
                 type="button"
                 id="btn-view-warnings-bulletin"
                 onClick={onNavigateToWarnings}
-                className="inline-flex items-center justify-center gap-2 px-3.5 py-2 min-h-[38px] rounded-lg bg-[var(--alert-surface)] hover:bg-[var(--alert-surface-subtle)] border border-[var(--alert-border)] text-[var(--alert-text)] text-xs font-semibold tracking-wide transition-colors cursor-pointer m-focus-ring"
+                className="inline-flex items-center justify-center gap-2 px-3.5 py-2 min-h-[38px] rounded-lg bg-[var(--alert-surface)] hover:bg-[var(--alert-surface-subtle)] border border-[var(--alert-border)] text-[var(--alert-text)] text-xs font-semibold tracking-wide transition-colors cursor-pointer whitespace-nowrap shrink-0 m-focus-ring"
               >
                 <span>{getAlertLabel('viewInWarnings', effectiveLangCode)}</span>
                 <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[var(--alert-accent)]" />

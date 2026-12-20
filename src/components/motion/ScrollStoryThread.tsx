@@ -18,11 +18,13 @@ export interface StoryChapter {
 
 interface ScrollStoryThreadProps {
   chapters: StoryChapter[];
+  variant?: 'rail' | 'fixed';
   className?: string;
 }
 
 export const ScrollStoryThread: React.FC<ScrollStoryThreadProps> = ({
   chapters,
+  variant = 'rail',
   className = '',
 }) => {
   const { reducedMotion } = useMausamMotion();
@@ -69,10 +71,15 @@ export const ScrollStoryThread: React.FC<ScrollStoryThreadProps> = ({
 
   if (chapters.length < 2) return null;
 
+  const positionClass =
+    variant === 'fixed'
+      ? 'hidden 2xl:flex fixed right-4 top-[132px] z-30 w-[156px]'
+      : 'hidden xl:flex sticky top-[88px] self-start shrink-0 z-30 w-[156px]';
+
   return (
-    <nav
+    <aside
       aria-label="Observatory section progress"
-      className={`hidden 2xl:flex fixed right-4 top-1/2 -translate-y-1/2 z-30 flex-col gap-1 py-2 px-1.5 rounded-xl bg-[var(--m-surface-1)]/85 backdrop-blur-md border border-[var(--m-border)] shadow-lg ${className}`}
+      className={`${positionClass} flex-col gap-1 py-2 px-1.5 rounded-[14px] bg-[var(--m-surface-1)]/95 backdrop-blur-md border border-[var(--m-border-strong)] shadow-xl ${className}`}
     >
       {chapters.map((chapter) => {
         const isActive = activeId === chapter.id;
@@ -82,7 +89,7 @@ export const ScrollStoryThread: React.FC<ScrollStoryThreadProps> = ({
             type="button"
             onClick={() => handleJump(chapter.id)}
             aria-current={isActive ? 'location' : undefined}
-            className={`relative flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[10.5px] font-mono transition-colors cursor-pointer text-left m-focus-ring ${
+            className={`relative flex items-center gap-2 px-2.5 py-2 rounded-[9px] text-[11px] font-mono transition-colors cursor-pointer text-left m-focus-ring ${
               isActive
                 ? 'text-[var(--m-text-primary)] font-semibold'
                 : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-secondary)]'
@@ -93,16 +100,16 @@ export const ScrollStoryThread: React.FC<ScrollStoryThreadProps> = ({
                 layoutId="mausam-story-thread-active"
                 transition={MOTION_SPRING.INDICATOR}
                 aria-hidden="true"
-                className="absolute inset-0 rounded-lg bg-[var(--m-surface-2)] border border-[var(--m-accent)]/35 -z-10"
+                className="absolute inset-0 rounded-[9px] bg-[var(--m-surface-2)] border border-[var(--m-accent)]/40 -z-10"
               />
             )}
-            <span className="text-[9.5px] text-[var(--m-accent)] tabular-nums">
+            <span className="text-[10px] text-[var(--m-accent)] tabular-nums shrink-0">
               {chapter.index}
             </span>
-            <span className="whitespace-nowrap">{chapter.label}</span>
+            <span className="whitespace-nowrap truncate">{chapter.label}</span>
           </button>
         );
       })}
-    </nav>
+    </aside>
   );
 };

@@ -190,29 +190,29 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   return (
     <section
       id={id}
-      className={`m-panel px-5 py-5 sm:px-7 sm:py-6 flex flex-col gap-3.5 ${className}`}
+      className={`m-panel relative z-10 min-w-0 px-5 py-5 sm:px-6 sm:py-6 flex flex-col gap-3.5 ${className}`}
     >
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="min-w-0 flex flex-col gap-1.5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 flex-wrap">
+        <div className="min-w-0 flex-1 flex flex-col gap-1.5">
           {eyebrow && (
             <MausamReveal immediate direction="down" distance={8} delay={0}>
-              <span className="text-[11px] font-mono font-semibold uppercase tracking-[0.08em] text-[var(--m-accent)]">
+              <span className="text-[11px] font-mono font-semibold uppercase tracking-[0.08em] text-[var(--m-accent)] break-words">
                 {eyebrow}
               </span>
             </MausamReveal>
           )}
-          <div className="flex flex-wrap items-baseline gap-3">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0">
             <MausamMaskHeadline
               key={title}
               as="h1"
               text={title}
               delay={0.04}
-              className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[var(--m-text-primary)] tracking-[-0.03em] leading-[1.05]"
+              className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[var(--m-text-primary)] tracking-[-0.03em] leading-[1.08] [overflow-wrap:anywhere]"
               style={{ fontFamily: 'var(--font-display)' }}
             />
             {coordinates && (
               <MausamReveal immediate direction="up" distance={8} delay={0.1}>
-                <span className="text-xs font-mono text-[var(--m-text-muted)] tabular-nums">
+                <span className="text-xs font-mono text-[var(--m-text-muted)] tabular-nums whitespace-nowrap">
                   · {coordinates}
                 </span>
               </MausamReveal>
@@ -220,7 +220,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
           </div>
           {description && (
             <MausamReveal immediate direction="up" distance={10} delay={0.12}>
-              <p className="text-xs sm:text-sm text-[var(--m-text-secondary)] leading-relaxed max-w-3xl">
+              <p className="text-xs sm:text-sm text-[var(--m-text-secondary)] leading-relaxed max-w-3xl [overflow-wrap:anywhere]">
                 {description}
               </p>
             </MausamReveal>
@@ -233,7 +233,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
             direction="up"
             distance={10}
             delay={0.14}
-            className="flex flex-wrap items-center gap-2 shrink-0"
+            className="flex flex-wrap items-center gap-2.5 shrink-0"
           >
             {actions}
           </MausamReveal>

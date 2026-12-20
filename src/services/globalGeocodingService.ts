@@ -280,12 +280,13 @@ export async function reverseGeocodeGlobalPoint(
 
   try {
     const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${safeLat.toFixed(
-      4
-    )}&longitude=${safeLng.toFixed(4)}&localityLanguage=en`;
+      5
+    )}&longitude=${safeLng.toFixed(5)}&localityLanguage=en`;
     const res = await fetch(url, { signal: AbortSignal.timeout(4500) });
     if (res.ok) {
       const data = await res.json();
-      const city = String(data?.city || data?.locality || hintName || '').trim();
+      const locality = String(data?.locality || '').trim();
+      const city = String(locality || data?.city || hintName || '').trim();
       const region = String(data?.principalSubdivision || '').trim();
       const country = String(data?.countryName || '').trim();
 
