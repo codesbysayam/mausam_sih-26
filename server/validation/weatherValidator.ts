@@ -11,181 +11,187 @@ export interface ValidationResult {
   warnings: string[];
 }
 
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
 export class WeatherValidator {
-  /**
-   * Validate geographical coordinates
-   */
+  /** Validate geographical coordinates. */
   public static validateCoordinates(lat: number, lon: number): boolean {
-    if (typeof lat !== 'number' || typeof lon !== 'number') return false;
-    if (isNaN(lat) || isNaN(lon)) return false;
-    return lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+    return (
+      isFiniteNumber(lat) &&
+      isFiniteNumber(lon) &&
+      lat >= -90 &&
+      lat <= 90 &&
+      lon >= -180 &&
+      lon <= 180
+    );
   }
 
-  /**
-   * Validate timestamp string (must be valid ISO date or parseable timestamp not far into the future)
-   */
+  /** Validate a parseable observation timestamp that is not far in the future. */
   public static validateTimestamp(timestampStr: string): boolean {
-    if (!timestampStr) return false;
-    const date = new Date(timestampStr);
-    if (isNaN(date.getTime())) return false;
-    // Allow up to 24 hours of clock/timezone drift for observations
+    if (typeof timestampStr !== 'string' || !timestampStr.trim()) return false;
+    const timestamp = new Date(timestampStr).getTime();
+    if (!Number.isFinite(timestamp)) return false;
     const maxFuture = Date.now() + 24 * 60 * 60 * 1000;
-    return date.getTime() <= maxFuture;
+    return timestamp <= maxFuture;
   }
 
   /**
    * Strict verification of a current weather observation.
-   * Null values mean unavailable (which is valid).
-   * Non-null values MUST be physically plausible.
+   * Null values mean unavailable (valid); supplied values must be finite and plausible.
    */
   public static validateObservation(obs: Partial<NormalizedWeather>): ValidationResult {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    // Coordinates
     if (!obs.location || !this.validateCoordinates(obs.location.latitude, obs.location.longitude)) {
       errors.push(`Invalid location coordinates: ${obs.location?.latitude}, ${obs.location?.longitude}`);
     }
 
-    // Timestamp
     if (!obs.observedAt || !this.validateTimestamp(obs.observedAt)) {
       errors.push(`Invalid observation timestamp: ${obs.observedAt}`);
     }
 
-    // Temperature: Earth record extremes are -89.2°C to 56.7°C
-    if (obs.temperature !== null && obs.temperature !== undefined) {
-      if (typeof obs.temperature !== 'number' || isNaN(obs.temperature)) {
-        errors.push(`Temperature must be a valid number, got: ${obs.temperature}`);
-      } else if (obs.temperature < -80 || obs.temperature > 65) {
-        errors.push(`Temperature out of physical boundary (-80 to 65°C): ${obs.temperature}°C`);
+    const checkRange = (
+      field: string,
+      value: unknown,
+      min: number,
+      max: number,
+      unit: string
+    ) => {
+      if (value === null || value === undefined) return;
+      if (!isFiniteNumber(value)) {
+        errors.push(`${field} must be a finite number, got: ${value}`);
+      } else if (value < min || value > max) {
+        errors.push(`${field} out of physical limits (${min}-${max}${unit}): ${value}`);
       }
-    }
-
-    // Humidity: 0% to 100%
-    if (obs.humidity !== null && obs.humidity !== undefined) {
-      if (typeof obs.humidity !== 'number' || isNaN(obs.humidity)) {
-        errors.push(`Humidity must be a valid number, got: ${obs.humidity}`);
-      } else if (obs.humidity < 0 || obs.humidity > 100) {
-        errors.push(`Humidity out of physical boundary (0-100%): ${obs.humidity}%`);
-      }
-    }
-
-    // Pressure: 850 hPa to 1085 hPa (Dead Sea to Siberian High)
-    if (obs.pressure !== null && obs.pressure !== undefined) {
-      if (typeof obs.pressure !== 'number' || isNaN(obs.pressure)) {
-        errors.push(`Pressure must be a valid number, got: ${obs.pressure}`);
-      } else if (obs.pressure < 800 || obs.pressure > 1100) {
-        errors.push(`Atmospheric pressure out of physical limits (800-1100 hPa): ${obs.pressure} hPa`);
-      }
-    }
-
-    // Wind Speed: >= 0 km/h and <= 400 km/h (Category 5 hurricane gusts peak ~350 km/h)
-    if (obs.windSpeed !== null && obs.windSpeed !== undefined) {
-      if (typeof obs.windSpeed !== 'number' || isNaN(obs.windSpeed)) {
-        errors.push(`Wind speed must be a valid number, got: ${obs.windSpeed}`);
-      } else if (obs.windSpeed < 0 || obs.windSpeed > 450) {
-        errors.push(`Wind speed out of physical limits (0-450 km/h): ${obs.windSpeed}`);
-      }
-    }
-
-    // Precipitation & Rainfall: >= 0 mm
-    if (obs.precipitation !== null && obs.precipitation !== undefined) {
-      if (typeof obs.precipitation !== 'number' || isNaN(obs.precipitation)) {
-        errors.push(`Precipitation must be a valid number, got: ${obs.precipitation}`);
-      } else if (obs.precipitation < 0) {
-        errors.push(`Precipitation cannot be negative: ${obs.precipitation} mm`);
-      }
-    }
-    if (obs.rainfall24h !== null && obs.rainfall24h !== undefined) {
-      if (typeof obs.rainfall24h !== 'number' || isNaN(obs.rainfall24h)) {
-        errors.push(`Rainfall 24h must be a valid number, got: ${obs.rainfall24h}`);
-      } else if (obs.rainfall24h < 0) {
-        errors.push(`Rainfall 24h cannot be negative: ${obs.rainfall24h} mm`);
-      }
-    }
-
-    // UV Index: 0 to 20
-    if (obs.uvIndex !== null && obs.uvIndex !== undefined) {
-      if (obs.uvIndex < 0 || obs.uvIndex > 25) {
-        warnings.push(`UV index ${obs.uvIndex} is unusual (standard range 0-16)`);
-      }
-    }
-
-    return {
-      isValid: errors.length === 0,
-      errors,
-      warnings,
     };
+
+    checkRange('Temperature', obs.temperature, -80, 65, '°C');
+    checkRange('Feels-like temperature', obs.feelsLike, -100, 80, '°C');
+    checkRange('Humidity', obs.humidity, 0, 100, '%');
+    checkRange('Dew point', obs.dewPoint, -100, 65, '°C');
+    checkRange('Pressure', obs.pressure, 800, 1100, ' hPa');
+    checkRange('Wind speed', obs.windSpeed, 0, 450, ' km/h');
+    checkRange('Wind gust', obs.windGust, 0, 500, ' km/h');
+    checkRange('Visibility', obs.visibility, 0, 500, ' km');
+    checkRange('Cloud cover', obs.cloudCover, 0, 100, '%');
+    checkRange('Precipitation', obs.precipitation, 0, Number.MAX_VALUE, ' mm');
+    checkRange('Rainfall 1h', obs.rainfall1h, 0, Number.MAX_VALUE, ' mm');
+    checkRange('Rainfall 3h', obs.rainfall3h, 0, Number.MAX_VALUE, ' mm');
+    checkRange('Rainfall 24h', obs.rainfall24h, 0, Number.MAX_VALUE, ' mm');
+
+    if (obs.uvIndex !== null && obs.uvIndex !== undefined) {
+      if (!isFiniteNumber(obs.uvIndex)) {
+        errors.push(`UV index must be a finite number, got: ${obs.uvIndex}`);
+      } else if (obs.uvIndex < 0 || obs.uvIndex > 25) {
+        warnings.push(`UV index ${obs.uvIndex} is unusual (expected range 0-25)`);
+      }
+    }
+
+    if (
+      obs.windDirectionDegrees !== null &&
+      obs.windDirectionDegrees !== undefined &&
+      (!isFiniteNumber(obs.windDirectionDegrees) ||
+        obs.windDirectionDegrees < 0 ||
+        obs.windDirectionDegrees >= 360)
+    ) {
+      errors.push(`Wind direction degrees must be finite and within [0, 360): ${obs.windDirectionDegrees}`);
+    }
+
+    return { isValid: errors.length === 0, errors, warnings };
   }
 
-  /**
-   * Validate Forecast structure and timestamps
-   */
+  /** Validate forecast structure, finite metrics, physical ranges, and timestamps. */
   public static validateForecast(forecast: Partial<NormalizedForecast>): ValidationResult {
     const errors: string[] = [];
     const warnings: string[] = [];
 
-    if (!forecast.hourly || !Array.isArray(forecast.hourly) || forecast.hourly.length === 0) {
+    if (!Array.isArray(forecast.hourly) || forecast.hourly.length === 0) {
       errors.push('Forecast must contain at least one hourly step');
-    }
-
-    if (forecast.hourly) {
+    } else {
       let previousTime = 0;
-      for (let i = 0; i < forecast.hourly.length; i++) {
-        const step = forecast.hourly[i];
-        const stepTime = new Date(step.time).getTime();
-        if (isNaN(stepTime)) {
-          errors.push(`Hourly step ${i} has invalid timestamp: ${step.time}`);
-          break;
+      forecast.hourly.forEach((step, index) => {
+        const stepTime = typeof step.time === 'string' ? new Date(step.time).getTime() : Number.NaN;
+        if (!Number.isFinite(stepTime)) {
+          errors.push(`Hourly step ${index} has invalid timestamp: ${step.time}`);
+        } else {
+          if (index > 0 && stepTime <= previousTime) {
+            warnings.push(`Hourly timestamps are not strictly ascending at index ${index}`);
+          }
+          previousTime = stepTime;
         }
-        if (i > 0 && stepTime <= previousTime) {
-          warnings.push(`Hourly timestamps are not strictly ascending at index ${i}`);
-        }
-        previousTime = stepTime;
 
-        if (step.temperature < -80 || step.temperature > 65) {
-          errors.push(`Step ${i} temperature out of bounds: ${step.temperature}`);
+        const numericFields: Array<[string, unknown, number, number]> = [
+          ['temperature', step.temperature, -80, 65],
+          ['feelsLike', step.feelsLike, -100, 80],
+          ['humidity', step.humidity, 0, 100],
+          ['precipitationProbability', step.precipitationProbability, 0, 100],
+          ['precipitation', step.precipitation, 0, Number.MAX_VALUE],
+          ['windSpeed', step.windSpeed, 0, 500],
+        ];
+        if (step.uvIndex !== undefined) {
+          numericFields.push(['uvIndex', step.uvIndex, 0, 25]);
         }
-        if (step.precipitation < 0) {
-          errors.push(`Step ${i} precipitation cannot be negative: ${step.precipitation}`);
+        for (const [field, value, min, max] of numericFields) {
+          if (!isFiniteNumber(value) || value < min || value > max) {
+            errors.push(`Hourly step ${index} has invalid ${field}: ${value}`);
+          }
         }
-      }
+      });
     }
 
-    return {
-      isValid: errors.length === 0,
-      errors,
-      warnings,
-    };
+    if (Array.isArray(forecast.daily)) {
+      forecast.daily.forEach((day, index) => {
+        const fields: Array<[string, unknown, number, number]> = [
+          ['tempMax', day.tempMax, -80, 65],
+          ['tempMin', day.tempMin, -80, 65],
+          ['precipitationSum', day.precipitationSum, 0, Number.MAX_VALUE],
+          ['precipitationProbabilityMax', day.precipitationProbabilityMax, 0, 100],
+          ['windSpeedMax', day.windSpeedMax, 0, 500],
+          ['uvIndexMax', day.uvIndexMax, 0, 25],
+        ];
+        for (const [field, value, min, max] of fields) {
+          if (!isFiniteNumber(value) || value < min || value > max) {
+            errors.push(`Daily forecast ${index} has invalid ${field}: ${value}`);
+          }
+        }
+        if (day.tempMin > day.tempMax) {
+          errors.push(`Daily forecast ${index} has minimum temperature above maximum temperature`);
+        }
+      });
+    }
+
+    return { isValid: errors.length === 0, errors, warnings };
   }
 
-  /**
-   * Validate Air Quality Index (AQI) observations
-   */
+  /** Validate AQI and every supplied pollutant measurement. */
   public static validateAQI(aqi: Partial<NormalizedAQI>): ValidationResult {
     const errors: string[] = [];
     const warnings: string[] = [];
 
     if (aqi.aqi !== null && aqi.aqi !== undefined) {
-      if (typeof aqi.aqi !== 'number' || isNaN(aqi.aqi)) {
-        errors.push(`AQI must be a valid number, got: ${aqi.aqi}`);
+      if (!isFiniteNumber(aqi.aqi)) {
+        errors.push(`AQI must be a finite number, got: ${aqi.aqi}`);
       } else if (aqi.aqi < 0 || aqi.aqi > 1000) {
         errors.push(`AQI out of plausible limits (0-1000): ${aqi.aqi}`);
       }
     }
 
     if (aqi.pollutants) {
-      for (const [code, p] of Object.entries(aqi.pollutants)) {
-        if (p.concentration < 0) {
-          errors.push(`Pollutant ${code} concentration cannot be negative: ${p.concentration}`);
+      for (const [code, pollutant] of Object.entries(aqi.pollutants)) {
+        if (!isFiniteNumber(pollutant.concentration) || pollutant.concentration < 0) {
+          errors.push(`Pollutant ${code} concentration must be finite and non-negative: ${pollutant.concentration}`);
+        }
+        if (
+          pollutant.subIndex !== undefined &&
+          (!isFiniteNumber(pollutant.subIndex) || pollutant.subIndex < 0 || pollutant.subIndex > 1000)
+        ) {
+          errors.push(`Pollutant ${code} sub-index must be finite and within 0-1000: ${pollutant.subIndex}`);
         }
       }
     }
 
-    return {
-      isValid: errors.length === 0,
-      errors,
-      warnings,
-    };
+    return { isValid: errors.length === 0, errors, warnings };
   }
 }
