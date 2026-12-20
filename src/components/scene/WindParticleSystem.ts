@@ -33,7 +33,7 @@ const DOMAIN_BOUNDS = {
 };
 
 // Pre-allocated colors & vectors (zero GC per frame)
-const _cCalm = new THREE.Color('#9CAF9A');
+const _cCalm = new THREE.Color('#94A3B8');
 const _cMod = new THREE.Color('#F0EEE7');
 const _cStrong = new THREE.Color('#E6B96B');
 const _tmpColor = new THREE.Color();

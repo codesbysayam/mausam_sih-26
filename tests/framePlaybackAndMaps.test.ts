@@ -37,7 +37,11 @@ import {
 } from '../src/utils/playbackController';
 import type { WeatherSystemEvent } from '../src/types/cyclone';
 import type { RadarApiResponse } from '../src/services/radarService';
-import type { HourlyForecastItem } from '../src/types';
+import type { HourlyForecastItem, DailyForecastItem } from '../src/types';
+import {
+  buildSevenDayPrecipitationModel,
+  classifyPrecipitationIntensity,
+} from '../src/utils/precipitationChart';
 
 describe('Geospatial Basemap & Layer Registries', () => {
   it('registers all 4 verified zero-key basemaps and supports automatic OSM failover', () => {
@@ -82,18 +86,21 @@ describe('Geospatial Basemap & Layer Registries', () => {
 });
 
 describe('Unified Frame Playback Engine (useFramePlayback pure helpers)', () => {
-  it('supports 0.5x, 1x, 1.5x, and 2x speeds with deterministic intervals', () => {
-    assert.deepEqual([...VALID_PLAYBACK_SPEEDS], [0.5, 1, 1.5, 2]);
+  it('supports 0.5x, 1x, 1.5x, 2x, and 4x speeds with deterministic intervals', () => {
+    assert.deepEqual([...VALID_PLAYBACK_SPEEDS], [0.5, 1, 1.5, 2, 4]);
     assert.equal(computePlaybackIntervalMs(0.5, 900), 1800);
     assert.equal(computePlaybackIntervalMs(1, 900), 900);
     assert.equal(computePlaybackIntervalMs(1.5, 900), 600);
     assert.equal(computePlaybackIntervalMs(2, 900), 450);
+    assert.equal(computePlaybackIntervalMs(4, 900), 225);
+    assert.equal(computePlaybackIntervalMs(4, 750), 188);
 
-    // Forecast timeline playbackController also supports 1.5x
+    // Forecast timeline playbackController also supports 1.5x and 4x
     assert.equal(getPlaybackIntervalMs(0.5), 2200);
     assert.equal(getPlaybackIntervalMs(1), 1100);
     assert.equal(getPlaybackIntervalMs(1.5), 733);
     assert.equal(getPlaybackIntervalMs(2), 550);
+    assert.equal(getPlaybackIntervalMs(4), 275);
   });
 
   it('advances frames chronologically and handles loop ON vs loop OFF cleanly', () => {
@@ -292,3 +299,50 @@ describe('Map Frame Builders (Radar, Cyclone, Forecast)', () => {
     assert.equal(reconcileIndexOnRefresh(series1.frames, 1, series2.frames), 0);
   });
 });
+
+describe('7-Day Precipitation Accumulation Helper', () => {
+  it('classifies daily precipitation intensity tiers accurately', () => {
+    assert.equal(classifyPrecipitationIntensity(null), 'unavailable');
+    assert.equal(classifyPrecipitationIntensity(0), 'dry');
+    assert.equal(classifyPrecipitationIntensity(2.4), 'light');
+    assert.equal(classifyPrecipitationIntensity(18.5), 'moderate');
+    assert.equal(classifyPrecipitationIntensity(42), 'heavy');
+    assert.equal(classifyPrecipitationIntensity(78.2), 'extreme');
+  });
+
+  it('computes daily/cumulative totals and preserves null gaps without fabricating zeros', () => {
+    const daily = [
+      { day: 'Mon', date: '19 Dec', precipMm: 0, rainProb: 5, condition: 'Clear' },
+      { day: 'Tue', date: '20 Dec', precipMm: 6.2, rainProb: 45, condition: 'Light Rain' },
+      { day: 'Wed', date: '21 Dec', precipMm: null, rainProb: null, condition: 'Pending' },
+      { day: 'Thu', date: '22 Dec', precipMm: 38.4, rainProb: 85, condition: 'Heavy Rain' },
+      { day: 'Fri', date: '23 Dec', precipMm: 12.1, rainProb: 60, condition: 'Showers' },
+    ] as DailyForecastItem[];
+
+    const model = buildSevenDayPrecipitationModel(daily);
+    assert.ok(model.stats);
+    assert.equal(model.points.length, 5);
+    assert.equal(model.points[2].precipMm, null);
+    assert.equal(model.points[2].cumulativeMm, null);
+    assert.equal(model.points[2].tier, 'unavailable');
+    assert.equal(model.points[3].cumulativeMm, 44.6);
+    assert.equal(model.stats.totalMm, 56.7);
+    assert.equal(model.stats.maxDailyMm, 38.4);
+    assert.equal(model.stats.peakDay.day, 'Thu');
+    assert.equal(model.stats.wetDays, 3);
+    assert.equal(model.stats.validDays, 4);
+    assert.equal(model.stats.totalDays, 5);
+  });
+
+  it('returns null stats when all precipitation values are missing', () => {
+    const missing = [
+      { day: 'Mon', date: '19 Dec', precipMm: null, rainProb: null, condition: 'Unavailable' },
+      { day: 'Tue', date: '20 Dec', precipMm: undefined, rainProb: null, condition: 'Unavailable' },
+    ] as DailyForecastItem[];
+
+    const model = buildSevenDayPrecipitationModel(missing);
+    assert.equal(model.stats, null);
+    assert.equal(model.points.length, 2);
+  });
+});
+

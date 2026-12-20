@@ -45,7 +45,7 @@ export const PWAUpdatePrompt: React.FC = () => {
       role="status"
       aria-live="polite"
       aria-label="Application update available"
-      className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 sm:w-[360px] max-w-[calc(100vw-32px)] bg-[#141718] border border-[#C5A46D]/35 text-[#F0EEE7] rounded-xl p-4 shadow-2xl transition-all duration-200"
+      className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 sm:w-[360px] max-w-[calc(100vw-32px)] bg-[#141718] border border-[#3B82F6]/35 text-[#F0EEE7] rounded-xl p-4 shadow-2xl transition-all duration-200"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -61,7 +61,7 @@ export const PWAUpdatePrompt: React.FC = () => {
           onClick={() => setDismissedForSession(true)}
           disabled={isApplying}
           aria-label="Dismiss update prompt"
-          className="min-w-[40px] min-h-[40px] -mt-1.5 -mr-1.5 flex items-center justify-center rounded-lg text-[#898B83] hover:text-[#F0EEE7] hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A46D] transition-colors cursor-pointer disabled:opacity-40"
+          className="min-w-[40px] min-h-[40px] -mt-1.5 -mr-1.5 flex items-center justify-center rounded-lg text-[#898B83] hover:text-[#F0EEE7] hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] transition-colors cursor-pointer disabled:opacity-40"
         >
           <X className="w-4 h-4" />
         </button>
@@ -72,7 +72,7 @@ export const PWAUpdatePrompt: React.FC = () => {
           type="button"
           onClick={() => setDismissedForSession(true)}
           disabled={isApplying}
-          className="min-h-[40px] px-3.5 py-2 text-xs font-medium text-[#A9A69D] hover:text-[#F0EEE7] hover:bg-white/5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C5A46D] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
+          className="min-h-[40px] px-3.5 py-2 text-xs font-medium text-[#A9A69D] hover:text-[#F0EEE7] hover:bg-white/5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40"
         >
           Later
         </button>
@@ -81,7 +81,7 @@ export const PWAUpdatePrompt: React.FC = () => {
           id="pwa-reload-update-btn"
           onClick={handleReloadToUpdate}
           disabled={isApplying}
-          className="min-h-[40px] px-4 py-2 flex items-center gap-2 bg-[#C5A46D] hover:bg-[#D5B57D] text-[#0B0C0D] text-xs font-semibold rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6B96B] focus-visible:ring-offset-2 focus-visible:ring-offset-[#141718] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+          className="min-h-[40px] px-4 py-2 flex items-center gap-2 bg-[#3B82F6] hover:bg-[#D5B57D] text-[#090A0F] text-xs font-semibold rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E6B96B] focus-visible:ring-offset-2 focus-visible:ring-offset-[#141718] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isApplying ? 'animate-spin' : ''}`} />
           <span>{isApplying ? 'Updating…' : 'Reload to Update'}</span>

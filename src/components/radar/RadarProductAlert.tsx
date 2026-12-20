@@ -90,7 +90,7 @@ export const RadarProductAlert: React.FC<RadarProductAlertProps> = ({
             <p className="text-xs text-[var(--m-text-secondary)] leading-relaxed max-w-3xl">
               {alert.reason ||
                 `Direct IMD radar feed for ${alert.product} is offline or undergoing sensor calibration at this station.`}
-              <span className="text-[#6EE7B7] font-medium ml-1.5 inline-block">
+              <span className="text-[#93C5FD] font-medium ml-1.5 inline-block">
                 Map basemap, telemetry, and range rings remain active.
               </span>
             </p>

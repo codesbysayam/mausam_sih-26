@@ -45,7 +45,7 @@ const MATRIX_ROWS: MatrixRow[] = [
   {
     level: 'Green (No Warning — Normal)',
     colorName: 'Green',
-    colorHex: '#22C7A0',
+    colorHex: '#3B82F6',
     badgeClass: 'bg-[var(--m-ok-soft)] border-[var(--m-ok)]/45 text-[var(--m-ok)]',
     threshold:
       'Routine seasonal meteorological conditions. No severe weather or high-impact weather hazards predicted over the subdivision during the forecast period.',

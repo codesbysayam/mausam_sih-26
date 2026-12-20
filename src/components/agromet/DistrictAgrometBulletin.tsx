@@ -86,7 +86,7 @@ For real-time weather updates visit mausam.imd.gov.in
         <div className="flex flex-col lg:flex-row lg:items-center justify-between pb-5 mb-6 border-b border-[var(--m-border)] gap-4">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="px-2.5 py-0.5 rounded-full bg-[#2ECC71]/20 text-[#2ECC71] border border-[#2ECC71]/40 text-[10px] font-mono font-bold uppercase tracking-wider">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#3B82F6]/20 text-[#3B82F6] border border-[#3B82F6]/40 text-[10px] font-mono font-bold uppercase tracking-wider">
                 Official AAS Publication
               </span>
               <span className="text-xs text-[var(--m-text-muted)] font-mono">
@@ -111,7 +111,7 @@ For real-time weather updates visit mausam.imd.gov.in
             <button
               type="button"
               onClick={() => setIsModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2ECC71] text-[var(--m-on-accent)] font-black text-xs hover:bg-[#27AE60] transition-all shadow-lg shadow-[#2ECC71]/20 cursor-pointer focus:outline-none"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3B82F6] text-[var(--m-on-accent)] font-black text-xs hover:bg-[#2563EB] transition-all shadow-lg shadow-[#3B82F6]/20 cursor-pointer focus:outline-none"
             >
               <Eye className="w-4 h-4" />
               <span>Read Full Bulletin</span>
@@ -160,14 +160,14 @@ For real-time weather updates visit mausam.imd.gov.in
 
           <div className="p-3.5 rounded-xl bg-[var(--m-surface-inset)] border border-[var(--m-border)]">
             <span className="text-[10px] text-[var(--m-text-muted)] font-mono uppercase block">WIND</span>
-            <span className="text-base font-bold font-mono text-[#2ECC71] block mt-0.5">Moderate</span>
-            <span className="text-[10px] text-[#2ECC71]">10–14 km/h ESE</span>
+            <span className="text-base font-bold font-mono text-[#3B82F6] block mt-0.5">Moderate</span>
+            <span className="text-[10px] text-[#3B82F6]">10–14 km/h ESE</span>
           </div>
         </div>
 
         {/* Farm Impact Synopsis Box */}
         <div className="p-5 rounded-2xl bg-[var(--m-surface-inset)] border border-[var(--m-border)] space-y-2">
-          <span className="text-[10px] text-[#2ECC71] font-mono uppercase font-bold tracking-wider block">
+          <span className="text-[10px] text-[#3B82F6] font-mono uppercase font-bold tracking-wider block">
             FARM IMPACT SUMMARY
           </span>
           <p className="text-sm text-[var(--m-text-primary)] font-medium leading-relaxed">

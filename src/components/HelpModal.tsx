@@ -41,7 +41,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ isOpen, onClose }) => {
           </div>
 
           <div className="bg-[var(--m-surface-1)] p-3.5 rounded-lg card-border">
-            <h4 className="text-xs text-[#2ECC71] font-semibold mb-1">
+            <h4 className="text-xs text-[#3B82F6] font-semibold mb-1">
               Physiological Fitness Engine
             </h4>
             <p className="text-[var(--m-text-secondary)]">

@@ -2,7 +2,7 @@
 // MAUSAM Persistent Forecast & Radar Timeline Dock
 // Synchronizes bottom scrubber across real hourly model slots
 // (or Doppler radar past/nowcast frames when Radar layer is active)
-// with 0.5x / 1x / 1.5x / 2x playback speed, Reset, Loop ON/OFF,
+// with 1x / 2x / 4x radar playback (0.5x–4x forecast), Reset, Loop ON/OFF,
 // and React 19 concurrent-safe single-timer stepping.
 // ====================================================================
 
@@ -29,7 +29,8 @@ interface ForecastTimelineProps {
   locationKey?: string;
 }
 
-const SPEED_OPTIONS: readonly SupportedPlaybackSpeed[] = [0.5, 1, 1.5, 2];
+const FORECAST_SPEED_OPTIONS: readonly SupportedPlaybackSpeed[] = [0.5, 1, 1.5, 2, 4];
+const RADAR_SPEED_OPTIONS: readonly SupportedPlaybackSpeed[] = [1, 2, 4];
 
 export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
   hourly,
@@ -168,9 +169,9 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
   return (
     <section
       aria-label="Atmospheric Time Progression"
-      className="explore-forecast-timeline fixed bottom-3 left-2.5 right-2.5 md:left-1/2 md:right-auto md:-translate-x-1/2 md:w-[min(680px,calc(100vw-32px))] z-30 pointer-events-auto safe-area-bottom"
+      className="explore-forecast-timeline fixed bottom-3 left-2.5 right-2.5 md:left-1/2 md:right-auto md:-translate-x-1/2 md:w-[min(740px,calc(100vw-110px))] z-30 pointer-events-auto safe-area-bottom"
     >
-      <div className="spatial-hud-surface rounded-xl px-3.5 py-2.5 flex flex-col gap-2">
+      <div className="spatial-hud-surface rounded-[14px] px-3.5 py-2.5 flex flex-col gap-2">
         {/* Row 1: Transport + Speed (left) & Provenance + Active Telemetry (right) */}
         <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
           {/* Playback Transport & Speed Switcher */}
@@ -218,10 +219,10 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               aria-label={
                 isTimelinePlaying ? 'Pause atmospheric playback' : 'Play atmospheric playback'
               }
-              className={`w-9 h-8 sm:w-8 sm:h-7 rounded-md flex items-center justify-center hover:opacity-95 disabled:opacity-40 transition-opacity cursor-pointer m-focus-ring ${
+              className={`ms-kinetic-trigger w-9 h-8 sm:w-8 sm:h-7 rounded-md flex items-center justify-center hover:opacity-95 disabled:opacity-40 transition-opacity cursor-pointer m-focus-ring ${
                 isTimelinePlaying
-                  ? 'bg-[#F59E0B] text-[#0B0D10]'
-                  : 'bg-[var(--m-accent)] text-[var(--m-on-accent)]'
+                  ? 'bg-[#F59E0B] text-[#05080F]'
+                  : 'bg-[#2563EB] text-[#F8FAFC] obs-glow-active'
               }`}
             >
               {isTimelinePlaying ? (
@@ -262,13 +263,13 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
 
             <span aria-hidden="true" className="h-4 w-px bg-[var(--m-border)] mx-1 shrink-0" />
 
-            {/* Playback Speed Switcher (0.5x / 1x / 1.5x / 2x) */}
+            {/* Playback Speed Switcher (1x / 2x / 4x for radar; 0.5x–4x for forecast) */}
             <div
               role="group"
               aria-label="Playback speed"
               className="flex items-center bg-[var(--m-surface-inset)] border border-[var(--m-border)] rounded-md p-0.5 gap-0.5"
             >
-              {SPEED_OPTIONS.map((spd) => {
+              {(series.modeKey === 'radar' ? RADAR_SPEED_OPTIONS : FORECAST_SPEED_OPTIONS).map((spd) => {
                 const isSelected = playbackSpeed === spd;
                 return (
                   <button
@@ -287,7 +288,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
                         layoutId={reducedMotion ? undefined : 'mausam-timeline-speed-pill'}
                         transition={MOTION_SPRING.INDICATOR}
                         aria-hidden="true"
-                        className="absolute inset-0 rounded-[4px] bg-[var(--m-accent)] -z-10"
+                        className="absolute inset-0 rounded-[4px] bg-[#2563EB] obs-glow-active -z-10"
                       />
                     )}
                     {spd}×
@@ -300,14 +301,14 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
           {/* Active Timestamp & Meteorological Provenance */}
           <div className="flex items-center gap-2 min-w-0 text-xs">
             <span
-              className={`px-1.5 py-0.5 rounded-[5px] text-[9.5px] font-mono font-semibold tracking-[0.04em] shrink-0 border whitespace-nowrap ${
+              className={`px-1.5 py-0.5 rounded-[5px] text-[9.5px] font-mono font-semibold tracking-[0.06em] shrink-0 border whitespace-nowrap ${
                 activeLabel.kind === 'OBSERVED'
-                  ? 'bg-[var(--m-ok-soft)] text-[var(--m-ok)] border-[var(--m-ok)]/35'
+                  ? 'bg-[#3B82F6]/16 text-[#93C5FD] border-[#3B82F6]/40'
                   : activeLabel.kind === 'NOWCAST'
-                  ? 'bg-[#F59E0B]/15 text-[#FCD34D] border-[#F59E0B]/35'
+                  ? 'bg-[#F59E0B]/16 text-[#FCD34D] border-[#F59E0B]/40'
                   : activeLabel.kind === 'UNAVAILABLE'
-                  ? 'bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] border-[var(--m-border)]'
-                  : 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border-[var(--m-accent)]/35'
+                  ? 'bg-[#070B14] text-[#64748B] border-[var(--m-border)]'
+                  : 'bg-[#3B82F6]/16 text-[#93C5FD] border-[#3B82F6]/35'
               }`}
             >
               {activeLabel.kind}
@@ -333,7 +334,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
         {/* Row 2: Aligned Start/End Anchors, Custom Scrubber Track & Source Provenance */}
         <div className="flex items-center gap-2.5 min-w-0">
           {totalSlots > 1 && firstFrame && (
-            <span className="text-[10px] font-mono tabular-nums text-[var(--m-text-muted)] shrink-0 whitespace-nowrap">
+            <span className="text-[10.5px] font-mono font-semibold tabular-nums text-[#60A5FA] shrink-0 whitespace-nowrap">
               {firstFrame.timeLabel}
             </span>
           )}

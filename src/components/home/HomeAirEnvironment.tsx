@@ -93,12 +93,12 @@ export const HomeAirEnvironment: React.FC<HomeAirEnvironmentProps> = ({
   const cleanest = [...sortedByAQI].reverse().slice(0, 4);
 
   const pollutants = [
-    { label: 'PM 2.5', value: pm25, unit: 'µg/m³', limit: 60, limitLabel: 'CPCB: 60', barColor: '#22C7A0' },
+    { label: 'PM 2.5', value: pm25, unit: 'µg/m³', limit: 60, limitLabel: 'CPCB: 60', barColor: '#3B82F6' },
     { label: 'PM 10', value: pm10, unit: 'µg/m³', limit: 100, limitLabel: 'CPCB: 100', barColor: '#F59E0B' },
-    { label: 'NO₂', value: no2, unit: 'µg/m³', limit: 80, limitLabel: 'CPCB: 80', barColor: '#C5A46D' },
-    { label: 'SO₂', value: so2, unit: 'µg/m³', limit: 80, limitLabel: 'CPCB: 80', barColor: '#22C7A0' },
-    { label: 'CO', value: co, unit: 'mg/m³', limit: 4, limitLabel: 'CPCB: 4', barColor: '#C5A46D' },
-    { label: 'Ozone (O₃)', value: o3, unit: 'µg/m³', limit: 180, limitLabel: 'CPCB: 180', barColor: '#22C7A0' },
+    { label: 'NO₂', value: no2, unit: 'µg/m³', limit: 80, limitLabel: 'CPCB: 80', barColor: '#3B82F6' },
+    { label: 'SO₂', value: so2, unit: 'µg/m³', limit: 80, limitLabel: 'CPCB: 80', barColor: '#3B82F6' },
+    { label: 'CO', value: co, unit: 'mg/m³', limit: 4, limitLabel: 'CPCB: 4', barColor: '#3B82F6' },
+    { label: 'Ozone (O₃)', value: o3, unit: 'µg/m³', limit: 180, limitLabel: 'CPCB: 180', barColor: '#3B82F6' },
   ];
 
   return (

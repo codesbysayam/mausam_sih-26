@@ -67,6 +67,32 @@ const IMD_RADAR_STATIONS = [
   { id: 'BHUJ', name: 'Bhuj DWR', state: 'Gujarat', lat: 23.24, lon: 69.66, band: 'S-band', status: 'CATALOGED' },
 ];
 
+interface RadarCacheEntry {
+  payload: any;
+  expiresAt: number;
+  cacheControl: string;
+}
+
+const radarResponseCache = new Map<string, RadarCacheEntry>();
+
+function getCachedRadar(key: string): RadarCacheEntry | null {
+  const entry = radarResponseCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    radarResponseCache.delete(key);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedRadar(key: string, payload: any, ttlMs: number, cacheControl: string) {
+  radarResponseCache.set(key, {
+    payload,
+    expiresAt: Date.now() + ttlMs,
+    cacheControl,
+  });
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method === 'OPTIONS') {
     return sendJson(res, 200, {});
@@ -85,6 +111,12 @@ export default async function handler(req: any, res: any) {
 
       case 'satellite': {
         const channel = (query.channel || query.type || 'ir1').toString().toLowerCase();
+        const cacheKey = `satellite:${channel}`;
+        const cached = getCachedRadar(cacheKey);
+        if (cached) {
+          return sendJson(res, 200, cached.payload, { 'Cache-Control': cached.cacheControl });
+        }
+
         const urls: Record<string, string> = {
           ir1: 'https://mausam.imd.gov.in/Satellite/Converted/IR1.gif',
           vis: 'https://mausam.imd.gov.in/Satellite/Converted/VIS.gif',
@@ -97,23 +129,31 @@ export default async function handler(req: any, res: any) {
           signal: AbortSignal.timeout(4500),
         }).catch(() => null);
         const isImage = Boolean(headRes?.ok && (headRes.headers.get('content-type') || '').startsWith('image/'));
-        return sendJson(res, 200, {
+        const payload = {
           ok: isImage,
           channel,
           satellite: 'INSAT-3D / INSAT-3DR',
-          source: 'India Meteorological Department (IMD)',
+          source: 'ISRO MOSDAC / IMD',
           imageUrl: isImage ? imageUrl : null,
           status: isImage ? 'LIVE' : 'UNAVAILABLE',
           observedAt: isImage ? new Date().toISOString() : null,
           message: isImage ? null : 'Official INSAT satellite image is temporarily unreachable.',
-        }, {
-          'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
-        });
+        };
+        const cacheControl = isImage
+          ? 'public, s-maxage=300, stale-while-revalidate=600'
+          : 'public, s-maxage=60, stale-while-revalidate=180';
+        setCachedRadar(cacheKey, payload, isImage ? 5 * 60 * 1000 : 60 * 1000, cacheControl);
+        return sendJson(res, 200, payload, { 'Cache-Control': cacheControl });
       }
 
       case 'frames': {
+        const cached = getCachedRadar('frames');
+        if (cached) {
+          return sendJson(res, 200, cached.payload, { 'Cache-Control': cached.cacheControl });
+        }
+
         const response = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
-          headers: { 'User-Agent': 'aistudio-build' },
+          headers: { 'User-Agent': 'Mausam-Radar/1.0' },
           signal: AbortSignal.timeout(6500),
         });
         if (!response.ok) {
@@ -132,31 +172,41 @@ export default async function handler(req: any, res: any) {
           tileUrl: `${host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,
         }));
 
-        return sendJson(res, 200, {
+        const payload = {
           status: 'LIVE',
           host,
           past,
           nowcast,
           count: past.length + nowcast.length,
           lastUpdated: past.length > 0 ? past[past.length - 1].time : Date.now(),
-        }, {
-          'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600',
-        });
+        };
+        const cacheControl = 'public, s-maxage=120, stale-while-revalidate=600';
+        setCachedRadar('frames', payload, 2 * 60 * 1000, cacheControl);
+        return sendJson(res, 200, payload, { 'Cache-Control': cacheControl });
       }
 
       case 'metadata':
       default: {
+        const cached = getCachedRadar('metadata');
+        if (cached) {
+          return sendJson(res, 200, cached.payload, { 'Cache-Control': cached.cacheControl });
+        }
+
         const response = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
           headers: { 'User-Agent': 'Mausam-Radar/1.0' },
+          signal: AbortSignal.timeout(6500),
         });
+        if (!response.ok) {
+          throw new Error(`RainViewer HTTP ${response.status}`);
+        }
         const data = await response.json();
-        return sendJson(res, 200, data, {
-          'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600',
-        });
+        const cacheControl = 'public, s-maxage=120, stale-while-revalidate=600';
+        setCachedRadar('metadata', data, 2 * 60 * 1000, cacheControl);
+        return sendJson(res, 200, data, { 'Cache-Control': cacheControl });
       }
     }
   } catch (err: any) {
-    return sendJson(res, 200, {
+    const unavailablePayload = {
       status: 'UNAVAILABLE',
       available: false,
       message: 'Radar telemetry is currently unavailable from upstream provider',
@@ -165,6 +215,13 @@ export default async function handler(req: any, res: any) {
       radar: { past: [], nowcast: [] },
       satellite: { infrared: [] },
       error: err?.message,
+    };
+    const cacheKey = mode === 'frames' ? 'frames' : mode === 'metadata' ? 'metadata' : '';
+    if (cacheKey) {
+      setCachedRadar(cacheKey, unavailablePayload, 30 * 1000, 'public, s-maxage=30, stale-while-revalidate=60');
+    }
+    return sendJson(res, 200, unavailablePayload, {
+      'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
     });
   }
 }

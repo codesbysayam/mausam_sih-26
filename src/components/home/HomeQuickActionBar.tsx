@@ -9,9 +9,9 @@ interface HomeQuickActionBarProps {
 const QUICK_ACTIONS = [
   { id: 'overview', label: 'WEATHER', icon: ThermometerSun, color: 'text-[#FB923C]', bgHover: 'hover:border-[#FB923C]' },
   { id: 'warnings', label: 'WARNINGS', icon: AlertTriangle, color: 'text-[#E74C3C]', bgHover: 'hover:border-[#E74C3C]' },
-  { id: 'radar', label: 'RADAR', icon: Radio, color: 'text-[#2ECC71]', bgHover: 'hover:border-[#2ECC71]' },
+  { id: 'radar', label: 'RADAR', icon: Radio, color: 'text-[#3B82F6]', bgHover: 'hover:border-[#3B82F6]' },
   { id: 'air', label: 'AQI', icon: Activity, color: 'text-[#F1C40F]', bgHover: 'hover:border-[#F1C40F]' },
-  { id: 'agromet', label: 'AGROMET', icon: Wheat, color: 'text-[#1ABC9C]', bgHover: 'hover:border-[#1ABC9C]' },
+  { id: 'agromet', label: 'AGROMET', icon: Wheat, color: 'text-[#3B82F6]', bgHover: 'hover:border-[#3B82F6]' },
   { id: 'reports', label: 'REPORTS', icon: FileText, color: 'text-[#9B59B6]', bgHover: 'hover:border-[#9B59B6]' },
 ];
 

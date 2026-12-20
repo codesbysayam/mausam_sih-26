@@ -367,7 +367,7 @@ export function buildIndiaObservatoryTexture(
       [79.8, 9.1],
     ],
     '#242A25',
-    'rgba(197, 164, 109, 0.30)'
+    'rgba(59, 130, 246, 0.30)'
   );
 
   // 4. Authentic India Subcontinent SVG Layer with Subtle Bathymetric Shelf & Natural Earth Relief
@@ -395,7 +395,7 @@ export function buildIndiaObservatoryTexture(
   ctx.save();
   ctx.translate(x0, y0);
   ctx.scale(scaleX, scaleY);
-  ctx.shadowColor = 'rgba(167, 197, 197, 0.22)';
+  ctx.shadowColor = 'rgba(147, 197, 253, 0.22)';
   ctx.shadowBlur = resolution * 0.014;
   ctx.fillStyle = '#252B26';
   for (const p of path2ds) ctx.fill(p);
@@ -436,7 +436,7 @@ export function buildIndiaObservatoryTexture(
   // Apply natural physiographic accents inside India bounds
   ctx.save();
   // Thar Desert warm sandstone ochre
-  paintTerrainHighlight(26.8, 71.8, 0.095, 'rgba(197, 164, 109, 0.34)');
+  paintTerrainHighlight(26.8, 71.8, 0.095, 'rgba(59, 130, 246, 0.34)');
   // Deccan Plateau warm mineral ochre
   paintTerrainHighlight(17.5, 76.8, 0.13, 'rgba(176, 152, 112, 0.20)');
   // Western Ghats mineral moss ridge
@@ -453,7 +453,7 @@ export function buildIndiaObservatoryTexture(
   ctx.save();
   ctx.translate(x0, y0);
   ctx.scale(scaleX, scaleY);
-  ctx.strokeStyle = 'rgba(197, 164, 109, 0.42)';
+  ctx.strokeStyle = 'rgba(59, 130, 246, 0.42)';
   ctx.lineWidth = 1.05;
   ctx.lineJoin = 'round';
   for (const p of path2ds) ctx.stroke(p);
@@ -470,7 +470,7 @@ export function buildIndiaObservatoryTexture(
   ) => {
     const [x, y] = toXY(lat, lng);
     ctx.save();
-    ctx.font = `600 ${fontSizePx}px "IBM Plex Mono", "Inter", monospace`;
+    ctx.font = `600 ${fontSizePx}px "JetBrains Mono", "Inter", monospace`;
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -480,17 +480,17 @@ export function buildIndiaObservatoryTexture(
   };
 
   const scaleF = resolution / 2048;
-  drawMapLabel('ARABIAN SEA', 15.2, 66.8, Math.round(24 * scaleF), 'rgba(167, 197, 197, 0.34)');
-  drawMapLabel('BAY OF BENGAL', 15.2, 88.8, Math.round(24 * scaleF), 'rgba(167, 197, 197, 0.34)');
-  drawMapLabel('INDIAN OCEAN', 5.2, 78.2, Math.round(24 * scaleF), 'rgba(167, 197, 197, 0.28)');
-  drawMapLabel('HIMALAYAS', 31.8, 80.5, Math.round(17 * scaleF), 'rgba(240, 238, 231, 0.62)');
-  drawMapLabel('DECCAN PLATEAU', 16.8, 77.6, Math.round(14 * scaleF), 'rgba(240, 238, 231, 0.42)');
-  drawMapLabel('WESTERN GHATS', 13.5, 73.2, Math.round(13 * scaleF), 'rgba(197, 164, 109, 0.50)');
+  drawMapLabel('ARABIAN SEA', 15.2, 66.8, Math.round(24 * scaleF), 'rgba(147, 197, 253, 0.34)');
+  drawMapLabel('BAY OF BENGAL', 15.2, 88.8, Math.round(24 * scaleF), 'rgba(147, 197, 253, 0.34)');
+  drawMapLabel('INDIAN OCEAN', 5.2, 78.2, Math.round(24 * scaleF), 'rgba(147, 197, 253, 0.28)');
+  drawMapLabel('HIMALAYAS', 31.8, 80.5, Math.round(17 * scaleF), 'rgba(245, 247, 251, 0.62)');
+  drawMapLabel('DECCAN PLATEAU', 16.8, 77.6, Math.round(14 * scaleF), 'rgba(245, 247, 251, 0.42)');
+  drawMapLabel('WESTERN GHATS', 13.5, 73.2, Math.round(13 * scaleF), 'rgba(96, 165, 250, 0.50)');
 
   // Coordinate edge ticks (subtle scientific telemetry markers)
   ctx.save();
-  ctx.font = `500 ${Math.round(14 * scaleF)}px "IBM Plex Mono", monospace`;
-  ctx.fillStyle = 'rgba(193, 191, 181, 0.36)';
+  ctx.font = `500 ${Math.round(14 * scaleF)}px "JetBrains Mono", monospace`;
+  ctx.fillStyle = 'rgba(161, 168, 185, 0.40)';
   for (const lat of [10, 20, 30]) {
     const [, y] = toXY(lat, TERRAIN_BOUNDS.west);
     ctx.fillText(`${lat}°N`, 22 * scaleF, y - 6 * scaleF);

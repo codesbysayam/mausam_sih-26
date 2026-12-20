@@ -91,7 +91,7 @@ export const SprayingWindowAnalyzer: React.FC<SprayingWindowAnalyzerProps> = ({
           windows.length > 0 ? (
             <div className="flex items-center gap-3 text-[11px] font-mono text-[var(--m-text-secondary)]">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#22C7A0]" /> IDEAL
+                <span className="w-2 h-2 rounded-full bg-[#3B82F6]" /> IDEAL
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#F59E0B]" /> ACCEPTABLE

@@ -36,7 +36,7 @@ export function getCategoryTheme(pub: MeteorologicalPublication): CategoryTheme 
       badgeBg: 'bg-[var(--m-accent-soft)]',
       badgeText: 'text-[var(--m-accent)]',
       badgeBorder: 'border-[var(--m-accent)]/30',
-      accentColor: '#C5A46D',
+      accentColor: '#3B82F6',
       icon: CloudRain,
       classification: 'OFFICIAL',
     };
@@ -45,10 +45,10 @@ export function getCategoryTheme(pub: MeteorologicalPublication): CategoryTheme 
   if (cat === 'Sub-Divisional Report') {
     return {
       label: 'Regional Telemetry',
-      badgeBg: 'bg-[#06B6D4]/15',
-      badgeText: 'text-[#22D3EE]',
-      badgeBorder: 'border-[#22D3EE]/30',
-      accentColor: '#22D3EE',
+      badgeBg: 'bg-[#3B82F6]/15',
+      badgeText: 'text-[#60A5FA]',
+      badgeBorder: 'border-[#60A5FA]/30',
+      accentColor: '#60A5FA',
       icon: Radio,
       classification: 'OFFICIAL',
     };
@@ -57,10 +57,10 @@ export function getCategoryTheme(pub: MeteorologicalPublication): CategoryTheme 
   if (cat === 'Agricultural Meteorology' || type === 'GKMS Bulletin') {
     return {
       label: 'Agrometeorological Advisory',
-      badgeBg: 'bg-[#2ECC71]/15',
-      badgeText: 'text-[#2ECC71]',
-      badgeBorder: 'border-[#2ECC71]/30',
-      accentColor: '#2ECC71',
+      badgeBg: 'bg-[#3B82F6]/15',
+      badgeText: 'text-[#3B82F6]',
+      badgeBorder: 'border-[#3B82F6]/30',
+      accentColor: '#3B82F6',
       icon: Sprout,
       classification: 'OFFICIAL',
     };
@@ -69,10 +69,10 @@ export function getCategoryTheme(pub: MeteorologicalPublication): CategoryTheme 
   if (cat === 'Environmental Registry') {
     return {
       label: 'Environmental Registry',
-      badgeBg: 'bg-[#10B981]/15',
-      badgeText: 'text-[#34D399]',
-      badgeBorder: 'border-[#34D399]/30',
-      accentColor: '#34D399',
+      badgeBg: 'bg-[#3B82F6]/15',
+      badgeText: 'text-[#60A5FA]',
+      badgeBorder: 'border-[#60A5FA]/30',
+      accentColor: '#60A5FA',
       icon: Wind,
       classification: 'OFFICIAL',
     };
@@ -120,7 +120,7 @@ export function getCategoryTheme(pub: MeteorologicalPublication): CategoryTheme 
       badgeBg: 'bg-[#6366F1]/15',
       badgeText: 'text-[var(--m-accent)]',
       badgeBorder: 'border-[var(--m-accent)]/30',
-      accentColor: '#C5A46D',
+      accentColor: '#3B82F6',
       icon: BookOpen,
       classification: 'RESEARCH',
     };
@@ -128,10 +128,10 @@ export function getCategoryTheme(pub: MeteorologicalPublication): CategoryTheme 
 
   return {
     label: 'Technical Publication',
-    badgeBg: 'bg-[#14B8A6]/15',
-    badgeText: 'text-[#2DD4BF]',
-    badgeBorder: 'border-[#2DD4BF]/30',
-    accentColor: '#2DD4BF',
+    badgeBg: 'bg-[#3B82F6]/15',
+    badgeText: 'text-[#60A5FA]',
+    badgeBorder: 'border-[#60A5FA]/30',
+    accentColor: '#60A5FA',
     icon: FileText,
     classification: 'TECHNICAL',
   };

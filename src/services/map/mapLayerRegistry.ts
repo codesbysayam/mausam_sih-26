@@ -47,10 +47,10 @@ export const MAP_LAYER_REGISTRY: Record<MapLayerId, MapLayerDefinition> = {
     dataKind: 'OBSERVED',
     defaultOpacity: 0.78,
     gradientCss:
-      'linear-gradient(to right, #78AEB6 0%, #10B981 22%, #FACC15 44%, #FB923C 66%, #EF4444 84%, #C026D3 100%)',
+      'linear-gradient(to right, #93C5FD 0%, #3B82F6 22%, #FACC15 44%, #FB923C 66%, #EF4444 84%, #C026D3 100%)',
     stops: [
-      { label: 'Trace', color: '#78AEB6', range: '< 15 dBZ' },
-      { label: 'Light', color: '#10B981', range: '15–30 dBZ' },
+      { label: 'Trace', color: '#93C5FD', range: '< 15 dBZ' },
+      { label: 'Light', color: '#3B82F6', range: '15–30 dBZ' },
       { label: 'Moderate', color: '#FACC15', range: '30–40 dBZ' },
       { label: 'Heavy', color: '#FB923C', range: '40–50 dBZ' },
       { label: 'Intense', color: '#EF4444', range: '50–60 dBZ' },
@@ -67,10 +67,10 @@ export const MAP_LAYER_REGISTRY: Record<MapLayerId, MapLayerDefinition> = {
     dataKind: 'MODEL_DERIVED',
     defaultOpacity: 0.85,
     gradientCss:
-      'linear-gradient(to right, #38BDF8 0%, #10B981 30%, #FACC15 58%, #F97316 80%, #EF4444 100%)',
+      'linear-gradient(to right, #93C5FD 0%, #3B82F6 30%, #FACC15 58%, #F97316 80%, #EF4444 100%)',
     stops: [
-      { label: '< 15°C', color: '#38BDF8' },
-      { label: '15–25°C', color: '#10B981' },
+      { label: '< 15°C', color: '#93C5FD' },
+      { label: '15–25°C', color: '#3B82F6' },
       { label: '25–32°C', color: '#FACC15' },
       { label: '32–38°C', color: '#F97316' },
       { label: '≥ 38°C', color: '#EF4444' },
@@ -105,12 +105,12 @@ export const MAP_LAYER_REGISTRY: Record<MapLayerId, MapLayerDefinition> = {
     dataKind: 'MODEL_DERIVED',
     defaultOpacity: 0.85,
     gradientCss:
-      'linear-gradient(to right, #94A3B8 0%, #38BDF8 24%, #10B981 48%, #F59E0B 72%, #EF4444 100%)',
+      'linear-gradient(to right, #94A3B8 0%, #93C5FD 24%, #3B82F6 48%, #F97316 72%, #EF4444 100%)',
     stops: [
       { label: 'Calm', color: '#94A3B8', range: '< 10 km/h' },
-      { label: 'Breeze', color: '#38BDF8', range: '10–25 km/h' },
-      { label: 'Fresh', color: '#10B981', range: '25–45 km/h' },
-      { label: 'Strong', color: '#F59E0B', range: '45–65 km/h' },
+      { label: 'Breeze', color: '#93C5FD', range: '10–25 km/h' },
+      { label: 'Fresh', color: '#3B82F6', range: '25–45 km/h' },
+      { label: 'Strong', color: '#F97316', range: '45–65 km/h' },
       { label: 'Gale', color: '#EF4444', range: '> 65 km/h' },
     ],
   },
@@ -124,12 +124,12 @@ export const MAP_LAYER_REGISTRY: Record<MapLayerId, MapLayerDefinition> = {
     dataKind: 'MODEL_DERIVED',
     defaultOpacity: 0.82,
     gradientCss:
-      'linear-gradient(to right, #F59E0B 0%, #10B981 35%, #06B6D4 68%, #3B82F6 100%)',
+      'linear-gradient(to right, #F59E0B 0%, #93C5FD 35%, #3B82F6 68%, #1D4ED8 100%)',
     stops: [
       { label: 'Dry', color: '#F59E0B', range: '< 35%' },
-      { label: 'Comfort', color: '#10B981', range: '35–60%' },
-      { label: 'Humid', color: '#06B6D4', range: '60–80%' },
-      { label: 'Saturated', color: '#3B82F6', range: '> 80%' },
+      { label: 'Comfort', color: '#93C5FD', range: '35–60%' },
+      { label: 'Humid', color: '#3B82F6', range: '60–80%' },
+      { label: 'Saturated', color: '#1D4ED8', range: '> 80%' },
     ],
   },
   aqi: {
@@ -142,10 +142,10 @@ export const MAP_LAYER_REGISTRY: Record<MapLayerId, MapLayerDefinition> = {
     dataKind: 'OBSERVED',
     defaultOpacity: 0.88,
     gradientCss:
-      'linear-gradient(to right, #22C55E 0%, #84CC16 20%, #FACC15 40%, #F97316 60%, #EF4444 80%, #991B1B 100%)',
+      'linear-gradient(to right, #3B82F6 0%, #93C5FD 20%, #FACC15 40%, #F97316 60%, #EF4444 80%, #991B1B 100%)',
     stops: [
-      { label: 'Good', color: '#22C55E', range: '0–50' },
-      { label: 'Satisfactory', color: '#84CC16', range: '51–100' },
+      { label: 'Good', color: '#3B82F6', range: '0–50' },
+      { label: 'Satisfactory', color: '#93C5FD', range: '51–100' },
       { label: 'Moderate', color: '#FACC15', range: '101–200' },
       { label: 'Poor', color: '#F97316', range: '201–300' },
       { label: 'Very Poor', color: '#EF4444', range: '301–400' },
@@ -162,9 +162,9 @@ export const MAP_LAYER_REGISTRY: Record<MapLayerId, MapLayerDefinition> = {
     dataKind: 'OBSERVED',
     defaultOpacity: 0.9,
     gradientCss:
-      'linear-gradient(to right, #10B981 0%, #FACC15 35%, #F97316 70%, #EF4444 100%)',
+      'linear-gradient(to right, #3B82F6 0%, #FACC15 35%, #F97316 70%, #EF4444 100%)',
     stops: [
-      { label: 'Green', color: '#10B981', range: 'No Warning' },
+      { label: 'Green', color: '#3B82F6', range: 'No Warning' },
       { label: 'Yellow', color: '#FACC15', range: 'Be Updated' },
       { label: 'Orange', color: '#F97316', range: 'Be Prepared' },
       { label: 'Red', color: '#EF4444', range: 'Take Action' },
@@ -180,12 +180,12 @@ export const MAP_LAYER_REGISTRY: Record<MapLayerId, MapLayerDefinition> = {
     dataKind: 'MODEL_DERIVED',
     defaultOpacity: 0.85,
     gradientCss:
-      'linear-gradient(to right, #D97706 0%, #EAB308 32%, #10B981 66%, #0284C7 100%)',
+      'linear-gradient(to right, #D97706 0%, #EAB308 32%, #60A5FA 66%, #1D4ED8 100%)',
     stops: [
       { label: 'Dry Stress', color: '#D97706', range: '< 0.15' },
       { label: 'Moderate', color: '#EAB308', range: '0.15–0.25' },
-      { label: 'Optimal', color: '#10B981', range: '0.25–0.38' },
-      { label: 'Waterlogged', color: '#0284C7', range: '> 0.38' },
+      { label: 'Optimal', color: '#60A5FA', range: '0.25–0.38' },
+      { label: 'Waterlogged', color: '#1D4ED8', range: '> 0.38' },
     ],
   },
   marine: {
@@ -198,11 +198,11 @@ export const MAP_LAYER_REGISTRY: Record<MapLayerId, MapLayerDefinition> = {
     dataKind: 'MODEL_DERIVED',
     defaultOpacity: 0.86,
     gradientCss:
-      'linear-gradient(to right, #10B981 0%, #38BDF8 32%, #F59E0B 66%, #EF4444 100%)',
+      'linear-gradient(to right, #93C5FD 0%, #3B82F6 32%, #F97316 66%, #EF4444 100%)',
     stops: [
-      { label: 'Calm', color: '#10B981', range: '< 1.0 m' },
-      { label: 'Moderate', color: '#38BDF8', range: '1.0–2.5 m' },
-      { label: 'Rough', color: '#F59E0B', range: '2.5–4.0 m' },
+      { label: 'Calm', color: '#93C5FD', range: '< 1.0 m' },
+      { label: 'Moderate', color: '#3B82F6', range: '1.0–2.5 m' },
+      { label: 'Rough', color: '#F97316', range: '2.5–4.0 m' },
       { label: 'High / Gale', color: '#EF4444', range: '> 4.0 m' },
     ],
   },

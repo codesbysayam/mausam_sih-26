@@ -308,7 +308,7 @@ html.presentation-mode[data-theme="dark-workspace"] {
 html.presentation-mode[data-theme="paper"],
 html.presentation-mode[data-theme="light"] {
   --m-text-primary: #0b0e0d;
-  --m-text-secondary: #1f2623;
+  --m-text-secondary: #171A25;
   --m-text-muted: #3b4440;
   --m-border: rgba(15, 20, 18, 0.28);
   --m-border-strong: rgba(15, 20, 18, 0.48);

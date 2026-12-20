@@ -102,7 +102,7 @@ export const WeatherCropResponse: React.FC<WeatherCropResponseProps> = ({
           </div>
 
           {/* STEP 2: SOIL */}
-          <div className="p-4 rounded-2xl bg-[var(--m-surface-inset)] border border-[#10B981]/40 space-y-2 relative">
+          <div className="p-4 rounded-2xl bg-[var(--m-surface-inset)] border border-[#3B82F6]/40 space-y-2 relative">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-mono font-bold text-[var(--m-ok)]">02 • SOIL</span>
               <Droplets className="w-3.5 h-3.5 text-[var(--m-ok)]" />
@@ -202,7 +202,7 @@ export const WeatherCropResponse: React.FC<WeatherCropResponseProps> = ({
               onClick={() => setActiveMetric('soil')}
               className={`px-3 py-1 rounded-xl text-xs font-mono font-bold transition-colors cursor-pointer ${
                 activeMetric === 'soil'
-                  ? 'bg-[#10B981] text-[var(--m-on-accent)]'
+                  ? 'bg-[#3B82F6] text-[var(--m-on-accent)]'
                   : 'bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] border border-[var(--m-border)]'
               }`}
             >
@@ -264,7 +264,7 @@ export const WeatherCropResponse: React.FC<WeatherCropResponseProps> = ({
                   yAxisId="left"
                   dataKey="rain"
                   name="Rainfall (mm)"
-                  fill="#C5A46D"
+                  fill="#3B82F6"
                   radius={[6, 6, 0, 0]}
                   barSize={20}
                 />
@@ -275,9 +275,9 @@ export const WeatherCropResponse: React.FC<WeatherCropResponseProps> = ({
                   type="monotone"
                   dataKey="soilMoisture"
                   name="Soil Moisture (%)"
-                  stroke="#10B981"
+                  stroke="#3B82F6"
                   strokeWidth={2.5}
-                  dot={{ r: 4, fill: '#10B981' }}
+                  dot={{ r: 4, fill: '#3B82F6' }}
                 />
               )}
               {(activeMetric === 'all' || activeMetric === 'risk') && (

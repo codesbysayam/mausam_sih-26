@@ -110,6 +110,68 @@ export default defineConfig(() => {
                 url.pathname.startsWith('/api/ai/'),
               handler: 'NetworkOnly',
             },
+            // Dedicated Doppler radar frame manifests & RainViewer API (NetworkFirst with quick offline fallback)
+            {
+              urlPattern: ({ url, request }) =>
+                request.method === 'GET' &&
+                ((url.hostname.includes('rainviewer.com') && url.pathname.endsWith('.json')) ||
+                  (url.pathname === '/api/radar' &&
+                    (!url.searchParams.get('mode') ||
+                      url.searchParams.get('mode') === 'metadata' ||
+                      url.searchParams.get('mode') === 'frames' ||
+                      url.searchParams.get('mode') === 'stations'))),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'mausam-radar-frames-v1',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 120,
+                  maxAgeSeconds: 60 * 60 * 24,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            // Doppler radar image tiles (CacheFirst so viewed radar loops play smoothly offline)
+            {
+              urlPattern: ({ url, request }) =>
+                request.method === 'GET' &&
+                (url.hostname === 'tilecache.rainviewer.com' ||
+                  (url.hostname.endsWith('rainviewer.com') &&
+                    (url.pathname.includes('/v2/radar/') || url.pathname.includes('/v2/satellite/')))),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'mausam-radar-tiles-v1',
+                expiration: {
+                  maxEntries: 500,
+                  maxAgeSeconds: 60 * 60 * 24,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            // ISRO MOSDAC / IMD INSAT-3D/3DR satellite imagery tiles & status (offline-resilient)
+            {
+              urlPattern: ({ url, request }) =>
+                request.method === 'GET' &&
+                (url.hostname === 'mausam.imd.gov.in' && url.pathname.startsWith('/Satellite/') ||
+                  url.hostname.endsWith('mosdac.gov.in') &&
+                    /\.(png|jpe?g|gif|webp)$/i.test(url.pathname) ||
+                  (url.pathname === '/api/radar' && url.searchParams.get('mode') === 'satellite')),
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'mausam-mosdac-satellite-v1',
+                expiration: {
+                  maxEntries: 120,
+                  maxAgeSeconds: 60 * 60 * 24,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             // Read-only meteorological data: NetworkFirst with 5s timeout & 24h offline fallback cache
             {
               urlPattern: ({ url, request }) =>

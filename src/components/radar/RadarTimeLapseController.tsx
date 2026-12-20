@@ -18,6 +18,8 @@ import { VALID_PLAYBACK_SPEEDS, type PlaybackSpeed } from '../../hooks/useFrameP
 
 export type RadarTimeSpan = '1h' | '3h' | '6h';
 
+export const RADAR_PLAYBACK_SPEED_OPTIONS: readonly PlaybackSpeed[] = [1, 2, 4] as const;
+
 export interface RadarTimeLapseControllerProps {
   frames: RadarFrame[];
   activeFrameIndex: number;
@@ -27,6 +29,7 @@ export interface RadarTimeLapseControllerProps {
   onReset?: () => void;
   playbackSpeed: number;
   onChangeSpeed: (speed: PlaybackSpeed) => void;
+  speedOptions?: readonly PlaybackSpeed[];
   loop?: boolean;
   onToggleLoop?: () => void;
   timeSpan?: RadarTimeSpan;
@@ -73,6 +76,7 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
   onReset,
   playbackSpeed,
   onChangeSpeed,
+  speedOptions = RADAR_PLAYBACK_SPEED_OPTIONS,
   loop = true,
   onToggleLoop,
   timeSpan = '6h',
@@ -166,9 +170,9 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
             onClick={onTogglePlay}
             disabled={!canPlay}
             title={isPlaying ? 'Pause Animation [Space]' : 'Play Radar Loop [Space]'}
-            className={`min-h-[34px] px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 m-focus-ring whitespace-nowrap ${
+            className={`ms-kinetic-trigger min-h-[34px] px-2.5 py-1 rounded-md font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 m-focus-ring whitespace-nowrap ${
               isPlaying
-                ? 'bg-[#F59E0B] hover:bg-[#FBBF24] text-[#0B0D10]'
+                ? 'bg-[#F97316] hover:bg-[#FB923C] text-white'
                 : 'bg-[var(--m-accent)] hover:brightness-110 text-[var(--m-on-accent)]'
             }`}
           >
@@ -210,8 +214,8 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
             <span
               className={`text-[9px] font-bold px-1.5 py-0.5 rounded border ${
                 frameKind === 'NOWCAST'
-                  ? 'bg-[#F59E0B]/15 text-[#FCD34D] border-[#F59E0B]/35'
-                  : 'bg-[#10B981]/15 text-[#6EE7B7] border-[#10B981]/35'
+                  ? 'bg-[#F97316]/15 text-[#FDBA74] border-[#F97316]/40'
+                  : 'bg-[#3B82F6]/15 text-[#93C5FD] border-[#3B82F6]/40'
               }`}
             >
               {frameKind}
@@ -258,9 +262,9 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
           <span
             className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider whitespace-nowrap ${
               frameKind === 'NOWCAST'
-                ? 'bg-[#F59E0B]/15 text-[#FCD34D] border-[#F59E0B]/40'
+                ? 'bg-[#F97316]/15 text-[#FDBA74] border-[#F97316]/40'
                 : frameKind === 'OBSERVED'
-                ? 'bg-[#10B981]/15 text-[#6EE7B7] border-[#10B981]/35'
+                ? 'bg-[#3B82F6]/15 text-[#93C5FD] border-[#3B82F6]/40'
                 : 'bg-[var(--m-surface-1)] text-[var(--m-text-muted)] border-[var(--m-border)]'
             }`}
           >
@@ -307,10 +311,10 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
             <span
               className={`text-[9px] font-bold px-1.5 py-0.5 rounded font-mono whitespace-nowrap ${
                 frameKind === 'NOWCAST'
-                  ? 'bg-[#F59E0B]/15 text-[#FCD34D] border border-[#F59E0B]/35'
+                  ? 'bg-[#F97316]/15 text-[#FDBA74] border border-[#F97316]/40'
                   : isLatest
-                  ? 'bg-[#22C7A0]/15 text-[#6EE7B7] border border-[#22C7A0]/35'
-                  : 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border border-[var(--m-accent)]/35'
+                  ? 'bg-[#3B82F6]/20 text-[#93C5FD] border border-[#3B82F6]/40'
+                  : 'bg-[var(--m-accent-soft)] text-[#93C5FD] border border-[var(--m-accent)]/35'
               }`}
             >
               {currentFrame.relativeLabel ||
@@ -347,7 +351,7 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
               aria-label="Radar time-lapse progression timeline"
               className="w-full h-2 rounded-lg appearance-none cursor-pointer bg-[var(--m-surface-1)] border border-[var(--m-border)] accent-[var(--m-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--m-focus)] disabled:opacity-50"
               style={{
-                background: `linear-gradient(to right, #C5A46D 0%, #C5A46D ${progressPercent}%, #111314 ${progressPercent}%, #111314 100%)`,
+                background: `linear-gradient(to right, #3B82F6 0%, #3B82F6 ${progressPercent}%, #171A25 ${progressPercent}%, #171A25 100%)`,
               }}
             />
           </div>
@@ -369,7 +373,7 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
             <button
               type="button"
               onClick={() => onChangeFrame(frames.length - 1)}
-              className="text-[#6EE7B7] font-semibold hover:underline cursor-pointer truncate text-right"
+              className="text-[#93C5FD] font-semibold hover:underline cursor-pointer truncate text-right"
               title="Jump to latest available scan"
             >
               {latestLabel}
@@ -408,9 +412,9 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
             onClick={onTogglePlay}
             disabled={!canPlay}
             title={isPlaying ? 'Pause Time-Lapse [Space]' : 'Play Radar Loop [Space]'}
-            className={`h-8 px-3 rounded font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap ${
+            className={`ms-kinetic-trigger h-8 px-3 rounded font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap ${
               isPlaying
-                ? 'bg-[#F59E0B] hover:bg-[#FBBF24] text-[#0B0D10]'
+                ? 'bg-[#F97316] hover:bg-[#FB923C] text-white'
                 : 'bg-[var(--m-accent)] hover:brightness-110 text-[var(--m-on-accent)]'
             }`}
           >
@@ -447,13 +451,13 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
             aria-label="Radar playback speed"
             className="flex items-center bg-[var(--m-surface-1)] p-0.5 rounded border border-[var(--m-border)]"
           >
-            {VALID_PLAYBACK_SPEEDS.map((spd) => (
+            {(speedOptions.length > 0 ? speedOptions : VALID_PLAYBACK_SPEEDS).map((spd) => (
               <button
                 key={spd}
                 type="button"
                 onClick={() => onChangeSpeed(spd)}
                 aria-pressed={playbackSpeed === spd}
-                className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
+                className={`ms-kinetic-trigger px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
                   playbackSpeed === spd
                     ? 'bg-[var(--m-accent)] text-[var(--m-on-accent)] font-bold'
                     : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'

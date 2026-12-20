@@ -147,11 +147,11 @@ export const HomeSolarCycle: React.FC<HomeSolarCycleProps> = ({
             r="8"
             fill={isDay ? '#F59E0B' : '#898B83'}
           />
-          <circle cx={sunX} cy={sunY} r="3" fill="#111314" />
+          <circle cx={sunX} cy={sunY} r="3" fill="#090A0F" />
 
           <defs>
             <linearGradient id="solarGradientHome" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#C5A46D" />
+              <stop offset="0%" stopColor="#3B82F6" />
               <stop offset="50%" stopColor="#F59E0B" />
               <stop offset="100%" stopColor="#EF4444" />
             </linearGradient>

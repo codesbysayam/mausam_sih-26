@@ -113,7 +113,7 @@ export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
         {iconNode}
         <span className="truncate">{labelText}</span>
         {isGpsActive && locatePhase === 'idle' && (
-          <span className="w-1.5 h-1.5 rounded-full bg-[#22C7A0] ml-0.5 shrink-0" />
+          <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6] ml-0.5 shrink-0" />
         )}
       </button>
 

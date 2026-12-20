@@ -6,10 +6,13 @@
  * ============================================================================ */
 
 :root {
-  --explore-header-height: 58px;
-  --explore-hud-gap: 10px;
+  --explore-header-height: 92px;
+  --explore-left-bottom: 92px;
+  --explore-center-bottom: 84px;
+  --explore-right-bottom: 52px;
+  --explore-hud-gap: 8px;
   --explore-hud-top: calc(var(--explore-header-height) + var(--explore-hud-gap));
-  --explore-timeline-clearance: 104px;
+  --explore-timeline-clearance: 100px;
 }
 
 /* Prevent horizontal page overflow while preserving sticky positioning */
@@ -55,10 +58,41 @@ body,
  * Floating Brand Bar (Explore) — intentional multi-row wrapping, zero overlap
  * -------------------------------------------------------------------------- */
 .explore-brand-bar {
-  top: calc(10px + env(safe-area-inset-top, 0px));
-  left: calc(10px + env(safe-area-inset-left, 0px));
-  right: calc(10px + env(safe-area-inset-right, 0px));
+  top: max(10px, env(safe-area-inset-top, 0px));
+  left: max(10px, env(safe-area-inset-left, 0px));
+  right: max(10px, env(safe-area-inset-right, 0px));
   padding-top: 0;
+}
+
+/* Deterministic 3-Zone Explore Header Grid — impossible for left actions to collide with center toggle */
+.explore-obs-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, clamp(260px, 30vw, 400px)) minmax(0, 1fr);
+  grid-template-areas: 'left center right';
+  align-items: start;
+  gap: clamp(8px, 1vw, 14px);
+  width: 100%;
+  min-width: 0;
+}
+
+.explore-zone-left {
+  grid-area: left;
+  min-width: 0;
+}
+
+.explore-zone-center {
+  grid-area: center;
+  min-width: 0;
+  width: 100%;
+}
+
+.explore-zone-right {
+  grid-area: right;
+  min-width: 0;
+}
+
+.explore-map-status-anchor {
+  top: calc(var(--explore-center-bottom) + 6px);
 }
 
 .explore-brand-bar-inner {
@@ -88,16 +122,16 @@ body,
 .explore-actions-cluster {
   flex: 0 1 auto;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 /* --------------------------------------------------------------------------
- * Dynamic HUD Rail Positioning — ALWAYS anchored below measured brand bar
+ * Dynamic HUD Rail Positioning — ALWAYS anchored below its own measured zone
  * -------------------------------------------------------------------------- */
 .explore-layer-rail {
-  top: var(--explore-hud-top) !important;
-  left: calc(12px + env(safe-area-inset-left, 0px));
-  max-height: calc(100dvh - var(--explore-hud-top) - 16px);
+  top: calc(var(--explore-left-bottom) + var(--explore-hud-gap)) !important;
+  left: max(12px, env(safe-area-inset-left, 0px));
+  max-height: calc(100dvh - var(--explore-left-bottom) - var(--explore-hud-gap) - 14px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -105,42 +139,42 @@ body,
 }
 
 .explore-layer-rail-scroll {
-  max-height: min(46dvh, calc(100dvh - var(--explore-hud-top) - 240px));
+  max-height: min(46dvh, calc(100dvh - var(--explore-left-bottom) - 240px));
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 
 .explore-layer-stations-scroll {
-  max-height: calc(100dvh - var(--explore-hud-top) - 168px);
+  max-height: calc(100dvh - var(--explore-left-bottom) - 168px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 
 .explore-layer-mobile {
-  top: var(--explore-hud-top) !important;
-  left: calc(10px + env(safe-area-inset-left, 0px));
-  right: calc(10px + env(safe-area-inset-right, 0px));
+  top: calc(var(--explore-header-height) + var(--explore-hud-gap)) !important;
+  left: max(10px, env(safe-area-inset-left, 0px));
+  right: max(10px, env(safe-area-inset-right, 0px));
 }
 
 .explore-layer-mobile-drawer {
-  max-height: min(56dvh, calc(100dvh - var(--explore-hud-top) - var(--explore-timeline-clearance) - 64px));
+  max-height: min(52dvh, calc(100dvh - var(--explore-header-height) - var(--explore-timeline-clearance) - 72px));
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
 .explore-weather-hud {
-  top: var(--explore-hud-top) !important;
-  right: calc(12px + env(safe-area-inset-right, 0px));
-  max-height: calc(100dvh - var(--explore-hud-top) - 16px);
+  top: calc(var(--explore-right-bottom) + var(--explore-hud-gap)) !important;
+  right: max(12px, env(safe-area-inset-right, 0px));
+  max-height: calc(100dvh - var(--explore-right-bottom) - var(--explore-hud-gap) - 48px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 
 .explore-weather-hud-card {
-  width: clamp(268px, 24vw, 308px);
+  width: clamp(256px, 22vw, 300px);
 }
 
 .explore-weather-hud-title {
@@ -183,46 +217,52 @@ body,
 }
 
 /* --------------------------------------------------------------------------
- * Compact Laptop / Split-Screen Desktop (1024px–1365px) or Short Viewport
+ * Narrow Laptop / Tablet Landscape / Split Pane (900px–1199px)
  * -------------------------------------------------------------------------- */
-@media (max-width: 1365px) and (min-width: 1024px) {
-  .explore-weather-hud-card {
-    width: clamp(260px, 24.5vw, 294px);
+@media (max-width: 1199px) and (min-width: 900px) {
+  .explore-obs-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'left right'
+      'center center';
+    gap: 6px;
   }
-}
 
-@media (max-width: 1279px) and (min-width: 1024px) {
-  .explore-layer-rail,
-  .explore-weather-hud {
-    max-height: calc(100dvh - var(--explore-hud-top) - var(--explore-timeline-clearance) - 8px);
+  .explore-zone-center {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
   }
-}
 
-@media (min-width: 1280px) {
-  .explore-weather-hud {
-    max-height: calc(100dvh - var(--explore-hud-top) - 54px);
-  }
-}
-
-@media (max-height: 780px) and (min-width: 1024px) {
-  :root {
-    --explore-timeline-clearance: 94px;
+  .explore-zone-center > div:first-child {
+    max-width: 360px;
   }
 
   .explore-weather-hud-card {
-    padding: 0.75rem;
-    gap: 0.55rem;
-  }
-
-  .explore-layer-rail-scroll {
-    max-height: calc(100dvh - var(--explore-hud-top) - var(--explore-timeline-clearance) - 148px);
+    width: clamp(248px, 24vw, 286px);
   }
 }
 
 /* --------------------------------------------------------------------------
- * Tablet (768px–1023px): keep center India map wide open with compact bottom bar
+ * Tablet Portrait (640px–899px)
  * -------------------------------------------------------------------------- */
-@media (max-width: 1023px) and (min-width: 768px) {
+@media (max-width: 899px) and (min-width: 640px) {
+  .explore-obs-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'left right'
+      'center center';
+    gap: 8px;
+  }
+
+  .explore-zone-center {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
   .explore-weather-hud {
     display: none !important;
   }
@@ -230,7 +270,7 @@ body,
   .explore-weather-mobile {
     display: flex !important;
     left: auto;
-    right: calc(12px + env(safe-area-inset-right, 0px));
+    right: max(12px, env(safe-area-inset-right, 0px));
     width: min(360px, calc(100vw - 24px));
     bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   }
@@ -241,18 +281,70 @@ body,
 }
 
 /* --------------------------------------------------------------------------
- * Mobile Portrait (320px–767px)
+ * Short-Height Laptops & Split Panes (height <= 680px)
  * -------------------------------------------------------------------------- */
-@media (max-width: 767px) {
+@media (max-height: 680px) and (min-width: 640px) {
   :root {
-    --explore-hud-gap: 8px;
-    --explore-timeline-clearance: 108px;
+    --explore-hud-gap: 6px;
+    --explore-timeline-clearance: 84px;
   }
 
   .explore-brand-bar {
-    top: calc(8px + env(safe-area-inset-top, 0px));
-    left: calc(8px + env(safe-area-inset-left, 0px));
-    right: calc(8px + env(safe-area-inset-right, 0px));
+    top: max(6px, env(safe-area-inset-top, 0px));
+  }
+
+  .explore-weather-hud-card {
+    padding: 0.65rem 0.75rem;
+    gap: 0.45rem;
+  }
+
+  .explore-layer-rail-scroll {
+    max-height: calc(100dvh - var(--explore-left-bottom) - var(--explore-timeline-clearance) - 118px);
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Mobile Portrait (<640px: 320px–639px)
+ * -------------------------------------------------------------------------- */
+@media (max-width: 639px) {
+  :root {
+    --explore-hud-gap: 6px;
+    --explore-timeline-clearance: 108px;
+  }
+
+  .explore-obs-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'right'
+      'left'
+      'center';
+    gap: 6px;
+  }
+
+  .explore-zone-right {
+    justify-content: stretch;
+  }
+
+  .explore-zone-right .explore-mode-switcher {
+    width: 100%;
+  }
+
+  .explore-zone-right .explore-mode-switcher button {
+    flex: 1 1 0%;
+  }
+
+  .explore-zone-left {
+    width: 100%;
+  }
+
+  .explore-zone-center {
+    width: 100%;
+  }
+
+  .explore-brand-bar {
+    top: max(8px, env(safe-area-inset-top, 0px));
+    left: max(8px, env(safe-area-inset-left, 0px));
+    right: max(8px, env(safe-area-inset-right, 0px));
   }
 
   .explore-brand-bar-inner {

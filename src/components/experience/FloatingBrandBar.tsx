@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   HelpCircle,
   Globe,
+  Globe2,
   Compass,
   RotateCcw,
   Layers,
@@ -102,6 +103,9 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
   const [isSearchingGlobal, setIsSearchingGlobal] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
+  const leftZoneRef = useRef<HTMLDivElement>(null);
+  const centerZoneRef = useRef<HTMLDivElement>(null);
+  const rightZoneRef = useRef<HTMLDivElement>(null);
   const searchWrapperRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
 
@@ -225,38 +229,61 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
   const isExplore = mode === 'explore';
   const locationPlaceholder = formatLocationShort(selectedLocation);
 
-  // Measure actual rendered Explore header bottom edge (handles 1-row, 2-row, or 3-row wrapping)
-  // so LayerDock and WeatherHUD never collide with FloatingBrandBar at any viewport or zoom level.
+  // Measure actual rendered Explore header zone bottom edges so LayerDock, WeatherHUD,
+  // and map status badges anchor precisely beneath their own zone at every viewport & aspect ratio.
   useEffect(() => {
     if (typeof document === 'undefined' || !isExplore) return;
     const headerEl = headerRef.current;
     if (!headerEl) return;
 
-    const syncHeaderHeight = () => {
-      const rect = headerEl.getBoundingClientRect();
-      const bottomPx = Math.max(48, Math.ceil(rect.bottom));
-      document.documentElement.style.setProperty('--explore-header-height', `${bottomPx}px`);
+    const syncZoneHeights = () => {
+      const rootStyle = document.documentElement.style;
+      const setIfChanged = (name: string, nextValue: string) => {
+        if (rootStyle.getPropertyValue(name) !== nextValue) {
+          rootStyle.setProperty(name, nextValue);
+        }
+      };
+
+      const headerBottom = Math.max(48, Math.ceil(headerEl.getBoundingClientRect().bottom));
+      setIfChanged('--explore-header-height', `${headerBottom}px`);
+
+      const leftRect = leftZoneRef.current?.getBoundingClientRect();
+      const centerRect = centerZoneRef.current?.getBoundingClientRect();
+      const rightRect = rightZoneRef.current?.getBoundingClientRect();
+
+      if (leftRect && leftRect.height > 0) {
+        setIfChanged('--explore-left-bottom', `${Math.ceil(leftRect.bottom)}px`);
+      }
+      if (centerRect && centerRect.height > 0) {
+        setIfChanged('--explore-center-bottom', `${Math.ceil(centerRect.bottom)}px`);
+      }
+      if (rightRect && rightRect.height > 0) {
+        setIfChanged('--explore-right-bottom', `${Math.ceil(rightRect.bottom)}px`);
+      }
     };
 
-    syncHeaderHeight();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncHeaderHeight) : null;
+    syncZoneHeights();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncZoneHeights) : null;
     ro?.observe(headerEl);
-    window.addEventListener('resize', syncHeaderHeight);
-    window.addEventListener('orientationchange', syncHeaderHeight);
+    if (leftZoneRef.current) ro?.observe(leftZoneRef.current);
+    if (centerZoneRef.current) ro?.observe(centerZoneRef.current);
+    if (rightZoneRef.current) ro?.observe(rightZoneRef.current);
+    window.addEventListener('resize', syncZoneHeights);
+    window.addEventListener('orientationchange', syncZoneHeights);
 
     return () => {
       ro?.disconnect();
-      window.removeEventListener('resize', syncHeaderHeight);
-      window.removeEventListener('orientationchange', syncHeaderHeight);
+      window.removeEventListener('resize', syncZoneHeights);
+      window.removeEventListener('orientationchange', syncZoneHeights);
     };
-  }, [isExplore]);
+  }, [isExplore, mapProjection]);
 
   return (
     <header
       ref={headerRef}
       className={
         isExplore
-          ? 'explore-brand-bar fixed top-2.5 left-2.5 right-2.5 z-40 pointer-events-none flex flex-wrap items-center justify-between gap-2 safe-area-top'
+          ? 'explore-brand-bar fixed z-40 pointer-events-none safe-area-top'
           : 'sticky top-0 z-40 w-full bg-[var(--m-surface-1)]/95 backdrop-blur-md border-b border-[var(--m-border)] safe-area-top'
       }
       role="banner"
@@ -264,69 +291,79 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
       <div
         className={
           isExplore
-            ? 'explore-brand-bar-inner w-full flex flex-wrap items-center justify-between gap-2'
+            ? 'explore-obs-grid w-full'
             : 'mausam-page min-h-[64px] py-2 flex flex-wrap items-center justify-between gap-2.5'
         }
       >
-        {/* Left Cluster: Mobile Menu + Brand + Location Search & GPS */}
-        <div className="explore-brand-cluster pointer-events-auto flex items-center gap-2 sm:gap-2.5 min-w-0 max-w-full">
-          {onOpenMobileMenu && (
+        {/* Top-Left Zone: Brand Card (+ Mobile Menu) and Action Pills Row */}
+        <div
+          ref={leftZoneRef}
+          className={
+            isExplore
+              ? 'explore-zone-left pointer-events-auto flex flex-col items-start gap-1.5 min-w-0'
+              : 'explore-brand-cluster pointer-events-auto flex items-center gap-2 sm:gap-2.5 min-w-0 max-w-full'
+          }
+        >
+          <div className="flex items-center gap-2 min-w-0 max-w-full">
+            {onOpenMobileMenu && (
+              <button
+                type="button"
+                id="header-mobile-menu-button"
+                onClick={onOpenMobileMenu}
+                aria-label="Open navigation menu"
+                className={`md:hidden ${
+                  isExplore
+                    ? 'spatial-hud-surface'
+                    : 'bg-[var(--m-surface-2)] border border-[var(--m-border)]'
+                } rounded-[11px] min-h-[40px] min-w-[40px] flex items-center justify-center text-[var(--m-text-primary)] transition-colors cursor-pointer shrink-0 m-focus-ring`}
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            )}
             <button
               type="button"
-              id="header-mobile-menu-button"
-              onClick={onOpenMobileMenu}
-              aria-label="Open navigation menu"
-              className={`md:hidden ${
-                isExplore
-                  ? 'spatial-hud-surface'
-                  : 'bg-[var(--m-surface-2)] border border-[var(--m-border)]'
-              } rounded-[11px] min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--m-text-primary)] transition-colors cursor-pointer shrink-0 m-focus-ring`}
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              if (isExplore) {
-                recenterWorld();
-              } else {
-                onSwitchMode('analyze');
-                if (window.location.pathname !== '/') {
-                  window.history.pushState({ tab: 'home' }, '', '/');
-                  window.dispatchEvent(new PopStateEvent('popstate'));
+              onClick={() => {
+                if (isExplore) {
+                  recenterWorld();
+                } else {
+                  onSwitchMode('analyze');
+                  if (window.location.pathname !== '/') {
+                    window.history.pushState({ tab: 'home' }, '', '/');
+                    window.dispatchEvent(new PopStateEvent('popstate'));
+                  }
                 }
-              }
-            }}
-            className={`${
-              isExplore ? 'spatial-hud-surface rounded-[11px] px-3' : 'rounded-[7px] px-1.5 hover:bg-[var(--m-surface-2)]'
-            } min-h-[44px] sm:min-h-[40px] flex items-center gap-2.5 transition-colors cursor-pointer m-focus-ring`}
-            title={isExplore ? 'Reset Global World Map view (R)' : 'Return to MAUSAM Overview'}
-          >
-            <span className="w-7 h-7 rounded-[7px] bg-[var(--m-accent-soft)] border border-[var(--m-accent)]/35 flex items-center justify-center text-[var(--m-accent)] shrink-0">
-              <Compass className="w-4 h-4" />
-            </span>
-            <span className="flex flex-col text-left leading-none">
-              <span
-                className="text-[14px] font-bold tracking-[0.06em] text-[var(--m-text-primary)]"
-                style={{ fontFamily: 'var(--font-display)' }}
-              >
-                MAUSAM
+              }}
+              className={`${
+                isExplore ? 'spatial-hud-surface rounded-[14px] px-3' : 'rounded-[7px] px-1.5 hover:bg-[var(--m-surface-2)]'
+              } min-h-[40px] flex items-center gap-2.5 transition-colors cursor-pointer m-focus-ring shrink-0`}
+              title={isExplore ? 'Reset Global World Map view (R)' : 'Return to MAUSAM Overview'}
+            >
+              <span className="w-7 h-7 rounded-full bg-[#2563EB]/20 border-[1.5px] border-[#3B82F6] flex items-center justify-center text-[#60A5FA] shrink-0">
+                {isExplore ? <Globe className="w-4 h-4" /> : <Compass className="w-4 h-4" />}
               </span>
-              <span className="text-[10px] font-mono uppercase tracking-[0.06em] text-[var(--m-text-muted)] hidden sm:block mt-0.5">
-                Atmospheric Observatory
+              <span className="flex flex-col text-left leading-none">
+                <span
+                  className="text-[13px] font-bold tracking-[0.06em] text-[var(--m-text-primary)]"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  MAUSAM
+                </span>
+                <span className="obs-brand-sub-label text-[9.5px] font-semibold font-mono uppercase tracking-[0.08em] text-[var(--m-text-secondary)] hidden sm:block mt-0.5">
+                  Atmospheric Observatory
+                </span>
               </span>
-            </span>
-          </button>
+            </button>
+          </div>
 
-          {/* Quick Search + Location Anchor */}
+          {!isExplore && (
+          /* Quick Search + Location Anchor (inline for Analyze / Classic) */
           <div ref={searchWrapperRef} className="relative flex items-center flex-1 sm:flex-initial min-w-0">
             <div
               className={`${
                 isExplore
-                  ? 'spatial-hud-surface explore-search-box'
-                  : 'bg-[var(--m-surface-2)]/75 border border-[var(--m-border)] focus-within:border-[var(--m-accent)] focus-within:bg-[var(--m-surface-1)] explore-search-box'
-              } rounded-[11px] flex items-center min-h-[44px] sm:min-h-[40px] px-2.5 gap-1.5 transition-colors`}
+                  ? 'spatial-hud-surface explore-search-box rounded-full px-3.5'
+                  : 'bg-[var(--m-surface-2)]/75 border border-[var(--m-border)] focus-within:border-[var(--m-accent)] focus-within:bg-[var(--m-surface-1)] explore-search-box rounded-[11px] px-2.5'
+              } flex items-center min-h-[44px] sm:min-h-[38px] gap-2 transition-colors`}
             >
               <Search className="w-3.5 h-3.5 text-[var(--m-text-muted)] shrink-0" />
               <input
@@ -373,7 +410,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 }}
                 title="Detect GPS location"
                 aria-label="Detect my location via GPS"
-                className="min-w-[36px] min-h-[36px] sm:min-w-[28px] sm:min-h-[28px] flex items-center justify-center rounded-md text-[var(--m-accent)] hover:bg-[var(--m-accent-soft)] transition-colors cursor-pointer shrink-0 m-focus-ring"
+                className="min-w-[36px] min-h-[36px] sm:min-w-[28px] sm:min-h-[28px] flex items-center justify-center rounded-full text-[#60A5FA] hover:bg-[#2563EB]/20 transition-colors cursor-pointer shrink-0 m-focus-ring"
               >
                 <Navigation className={`w-3.5 h-3.5 ${isLocating ? 'animate-spin' : ''}`} />
               </button>
@@ -465,16 +502,409 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
               )}
             </AnimatePresence>
           </div>
+          )}
+
+          {isExplore && (
+            /* Explore Top-Left Quick Action Pills (always stacked neatly under brand, never colliding with center toggle) */
+            <div className="explore-actions-cluster pointer-events-auto flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={recenterWorld}
+                title="Reset Global World Map view (Shortcut: R)"
+                aria-label="Reset Global World Map view"
+                className="spatial-hud-surface rounded-full min-h-[34px] px-2.5 hidden sm:inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring whitespace-nowrap"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-[#60A5FA]" />
+                <span>World</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsAlertDrawerOpen(true)}
+                className={`explore-alert-btn rounded-full min-h-[34px] px-2.5 inline-flex items-center gap-1.5 text-[11.5px] font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 ${alertSummary.tone}`}
+                title="Open SACHET / IMD Hazard Alerts"
+              >
+                {alertSummary.kind === 'warning' ? (
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                ) : alertSummary.kind === 'offline' ? (
+                  <WifiOff className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="tabular-nums whitespace-nowrap">
+                  <span className="hidden md:inline">{alertSummary.label}</span>
+                  <span className="md:hidden">
+                    {alertSummary.kind === 'warning'
+                      ? alertSummary.label
+                      : alertSummary.kind === 'offline'
+                      ? 'Offline'
+                      : 'No Alerts'}
+                  </span>
+                </span>
+              </button>
+
+              <button
+                type="button"
+                id="header-ask-mausam-button"
+                onClick={onOpenAskMausam}
+                className="spatial-hud-surface text-[#F8FAFC] rounded-full min-h-[34px] px-2.5 inline-flex items-center gap-1.5 text-[11.5px] font-semibold transition-colors cursor-pointer m-focus-ring shrink-0"
+                title="Open Ask MAUSAM Brief"
+              >
+                <span className="text-[#60A5FA] whitespace-nowrap">Ask MAUSAM</span>
+              </button>
+
+              <div ref={settingsRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsSettingsOpen((v) => !v)}
+                  aria-expanded={isSettingsOpen}
+                  aria-label="Visual quality, theme, screen display mode, 2D map fallback, and language settings"
+                  className="spatial-hud-surface rounded-full min-h-[34px] min-w-[34px] flex items-center justify-center text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                </button>
+                <AnimatePresence>
+                  {isSettingsOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -4, scale: 0.97 }}
+                      transition={{ duration: MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
+                      className="absolute left-0 sm:left-0 top-10 w-[min(300px,calc(100vw-24px))] max-h-[calc(100dvh-130px)] overflow-y-auto spatial-hud-surface-elevated rounded-[11px] p-3.5 z-50 flex flex-col gap-3 text-xs"
+                    >
+                      <div className="flex items-center justify-between border-b border-[var(--m-border)] pb-2">
+                        <span className="font-semibold text-[var(--m-text-primary)]">
+                          Display &amp; Accessibility
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setIsSettingsOpen(false)}
+                          aria-label="Close display settings"
+                          className="min-w-[30px] min-h-[30px] flex items-center justify-center rounded-lg text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] cursor-pointer m-focus-ring"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-[11px] font-mono text-[var(--m-text-muted)] uppercase tracking-wider font-semibold">
+                          Global Map Projection
+                        </span>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRendererMode('3d');
+                              setMapProjection('globe');
+                            }}
+                            aria-pressed={rendererMode === '3d' && mapProjection === 'globe'}
+                            className={`min-h-[38px] px-2 rounded-lg font-medium border flex flex-col items-center justify-center gap-0.5 cursor-pointer m-focus-ring ${
+                              rendererMode === '3d' && mapProjection === 'globe'
+                                ? 'bg-[var(--m-accent-soft)] border-[var(--m-accent)] text-[var(--m-text-primary)] font-semibold'
+                                : 'bg-[var(--m-surface-2)] border-[var(--m-border)] text-[var(--m-text-secondary)]'
+                            }`}
+                          >
+                            <Globe className="w-3.5 h-3.5" />
+                            <span className="text-[10px]">Globe</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRendererMode('3d');
+                              setMapProjection('mercator');
+                            }}
+                            aria-pressed={rendererMode === '3d' && mapProjection === 'mercator'}
+                            className={`min-h-[38px] px-2 rounded-lg font-medium border flex flex-col items-center justify-center gap-0.5 cursor-pointer m-focus-ring ${
+                              rendererMode === '3d' && mapProjection === 'mercator'
+                                ? 'bg-[var(--m-accent-soft)] border-[var(--m-accent)] text-[var(--m-text-primary)] font-semibold'
+                                : 'bg-[var(--m-surface-2)] border-[var(--m-border)] text-[var(--m-text-secondary)]'
+                            }`}
+                          >
+                            <MapIcon className="w-3.5 h-3.5" />
+                            <span className="text-[10px]">Flat Map</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRendererMode('2d')}
+                            aria-pressed={rendererMode === '2d'}
+                            className={`min-h-[38px] px-2 rounded-lg font-medium border flex flex-col items-center justify-center gap-0.5 cursor-pointer m-focus-ring ${
+                              rendererMode === '2d'
+                                ? 'bg-[var(--m-accent-soft)] border-[var(--m-accent)] text-[var(--m-text-primary)] font-semibold'
+                                : 'bg-[var(--m-surface-2)] border-[var(--m-border)] text-[var(--m-text-secondary)]'
+                            }`}
+                          >
+                            <Layers className="w-3.5 h-3.5" />
+                            <span className="text-[10px]">2D</span>
+                          </button>
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-[11px] font-mono text-[var(--m-text-muted)] uppercase tracking-wider font-semibold">
+                          3D Quality Tier
+                        </span>
+                        <div className="grid grid-cols-4 gap-1">
+                          {(['auto', 'high', 'balanced', 'low'] as QualityTier[]).map((qt) => (
+                            <button
+                              key={qt}
+                              type="button"
+                              onClick={() => setQualityTier(qt)}
+                              className={`min-h-[32px] rounded text-[11px] capitalize font-medium border cursor-pointer m-focus-ring ${
+                                qualityTier === qt
+                                  ? 'bg-[var(--m-accent-soft)] border-[var(--m-accent)] text-[var(--m-text-primary)] font-semibold'
+                                  : 'bg-[var(--m-surface-2)] border-[var(--m-border)] text-[var(--m-text-secondary)]'
+                              }`}
+                            >
+                              {qt}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <label className="flex items-center justify-between gap-2 cursor-pointer pt-1 min-h-[34px]">
+                        <span className="text-[var(--m-text-secondary)] font-medium">Reduced Motion</span>
+                        <input
+                          type="checkbox"
+                          checked={reducedMotion}
+                          onChange={(e) => setReducedMotion(e.target.checked)}
+                          className="accent-[var(--m-accent)] w-4 h-4 cursor-pointer"
+                        />
+                      </label>
+                      <div className="flex flex-col gap-1 pt-2 border-t border-[var(--m-border)]">
+                        <label
+                          htmlFor="spatial-lang-select-explore"
+                          className="text-[11px] font-mono text-[var(--m-text-muted)] uppercase tracking-wider font-semibold"
+                        >
+                          Language
+                        </label>
+                        <select
+                          id="spatial-lang-select-explore"
+                          value={language}
+                          onChange={(e) => setLanguage(e.target.value as any)}
+                          className="bg-[var(--m-surface-inset)] border border-[var(--m-border)] rounded-lg px-2.5 min-h-[36px] text-xs text-[var(--m-text-primary)] focus:outline-none focus:border-[var(--m-accent)]"
+                        >
+                          {availableLanguages.map((lang) => (
+                            <option key={lang.code} value={lang.code}>
+                              {lang.nativeName} ({lang.name})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              <button
+                type="button"
+                onClick={openControlsGuide}
+                title="Observatory controls & guided tours (Shortcut: ?)"
+                aria-label="Open controls guide and guided tours"
+                className="spatial-hud-surface rounded-full min-h-[34px] min-w-[34px] flex items-center justify-center text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Center Segmented Mode Switcher: Explore (3D Observatory) / Analyze (Workstation) / Classic (Accessible) */}
+        {/* Top-Center Zone (Explore): Search Bar + Globe / Flat Map Segmented Toggle */}
+        {isExplore && (
+          <div
+            ref={centerZoneRef}
+            className="explore-zone-center pointer-events-auto flex flex-col items-center gap-1.5 min-w-0"
+          >
+            <div ref={searchWrapperRef} className="relative w-full min-w-0">
+              <div className="spatial-hud-surface rounded-full px-3.5 flex items-center min-h-[38px] gap-2 transition-colors w-full">
+                <Search className="w-3.5 h-3.5 text-[var(--m-text-muted)] shrink-0" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onFocus={() => setIsSearchOpen(true)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setIsSearchOpen(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown' && searchResults.length > 0) {
+                      e.preventDefault();
+                      setIsSearchOpen(true);
+                      setHighlightedIndex((prev) => (prev + 1) % searchResults.length);
+                    } else if (e.key === 'ArrowUp' && searchResults.length > 0) {
+                      e.preventDefault();
+                      setIsSearchOpen(true);
+                      setHighlightedIndex((prev) => (prev - 1 + searchResults.length) % searchResults.length);
+                    } else if (e.key === 'Enter' && searchResults.length > 0) {
+                      e.preventDefault();
+                      const picked = searchResults[highlightedIndex] || searchResults[0];
+                      if (picked) handleSelectCity(picked);
+                    } else if (e.key === 'Escape') {
+                      setIsSearchOpen(false);
+                    }
+                  }}
+                  placeholder={`${locationPlaceholder} · Search world…`}
+                  aria-label="Search any country, state, district, city, town, village, airport, hospital, landmark, or coordinates worldwide"
+                  aria-expanded={isSearchOpen}
+                  aria-autocomplete="list"
+                  className="w-full bg-transparent text-xs font-medium text-[var(--m-text-primary)] placeholder:text-[var(--m-text-secondary)] focus:outline-none truncate"
+                />
+                {isSearchingGlobal && (
+                  <Loader2 className="w-3.5 h-3.5 text-[#60A5FA] animate-spin shrink-0" />
+                )}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await onDetectLocation(true);
+                    if (res && typeof res.lat === 'number' && typeof res.lng === 'number') {
+                      flyCameraTo(res.lat, res.lng, 2.9, 10.5);
+                    }
+                  }}
+                  title="Detect GPS location"
+                  aria-label="Detect my location via GPS"
+                  className="min-w-[28px] min-h-[28px] flex items-center justify-center rounded-full text-[#60A5FA] hover:bg-[#2563EB]/20 transition-colors cursor-pointer shrink-0 m-focus-ring"
+                >
+                  <Navigation className={`w-3.5 h-3.5 ${isLocating ? 'animate-spin' : ''}`} />
+                </button>
+              </div>
+
+              <AnimatePresence>
+                {isSearchOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                    transition={{ duration: MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
+                    className="absolute top-11 left-1/2 -translate-x-1/2 w-[min(360px,calc(100vw-24px))] max-h-[min(65dvh,400px)] overflow-hidden spatial-hud-surface-elevated rounded-[11px] p-1.5 z-50"
+                  >
+                    <div className="px-2.5 py-1.5 flex items-center justify-between border-b border-[var(--m-border)]">
+                      <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-[var(--m-text-muted)]">
+                        {searchQuery.trim()
+                          ? isSearchingGlobal
+                            ? 'Searching Worldwide…'
+                            : 'Global Places & Landmarks'
+                          : 'Global Observatory Hubs'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSearchOpen(false);
+                          onOpenLocationCenter();
+                        }}
+                        className="text-[11px] font-semibold text-[#60A5FA] hover:underline cursor-pointer min-h-[30px] px-1"
+                      >
+                        Directory →
+                      </button>
+                    </div>
+                    <div role="listbox" className="max-h-72 overflow-y-auto py-1 scrollbar-thin">
+                      {searchResults.length === 0 ? (
+                        <div className="px-3 py-3 text-xs text-[var(--m-text-muted)]">
+                          {isSearchingGlobal
+                            ? 'Searching OpenStreetMap & global geocoder…'
+                            : 'No matching place found. Try a city, village, airport, landmark, or coordinates.'}
+                        </div>
+                      ) : (
+                        searchResults.map((loc, idx) => {
+                          const isActive = idx === highlightedIndex;
+                          const hierarchy = [
+                            loc.district && loc.district !== loc.city ? loc.district : '',
+                            loc.state && loc.state !== loc.city && loc.state !== loc.district ? loc.state : '',
+                            loc.country && loc.country !== loc.city && loc.country !== loc.state ? loc.country : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ');
+
+                          return (
+                            <button
+                              key={loc.id}
+                              type="button"
+                              role="option"
+                              aria-selected={isActive}
+                              onMouseEnter={() => setHighlightedIndex(idx)}
+                              onClick={() => handleSelectCity(loc)}
+                              className={`w-full text-left px-2.5 min-h-[42px] py-1.5 rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer m-focus-ring ${
+                                isActive ? 'bg-[var(--m-surface-2)]' : 'hover:bg-[var(--m-surface-2)]'
+                              }`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="text-xs font-semibold text-[var(--m-text-primary)] truncate">
+                                    {loc.city || loc.name || formatLocationShort(loc)}
+                                  </span>
+                                  {loc.category && (
+                                    <span className="text-[9px] font-mono uppercase tracking-wide text-[#93C5FD] bg-[#2563EB]/20 px-1.5 py-0.5 rounded shrink-0">
+                                      {loc.category}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-[var(--m-text-muted)] truncate mt-0.5">
+                                  {hierarchy || formatLocationTitle(loc)}
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-mono text-[var(--m-text-muted)] shrink-0 tabular-nums">
+                                {Math.abs(loc.lat).toFixed(1)}°{loc.lat >= 0 ? 'N' : 'S'},{' '}
+                                {Math.abs(loc.lng).toFixed(1)}°{loc.lng >= 0 ? 'E' : 'W'}
+                              </span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Projection Toggle anchored directly under Search pill — zero horizontal collision */}
+            <div
+              role="group"
+              aria-label="Map projection mode"
+              className="spatial-hud-surface rounded-full p-1 inline-flex items-center gap-0.5 shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setRendererMode('3d');
+                  setMapProjection('globe');
+                }}
+                aria-pressed={rendererMode === '3d' && mapProjection === 'globe'}
+                className={`min-h-[28px] px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap transition-colors ${
+                  rendererMode === '3d' && mapProjection === 'globe'
+                    ? 'bg-[#2563EB] text-[#F8FAFC] obs-glow-active'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                <Globe2 className="w-3.5 h-3.5" />
+                <span>Globe</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRendererMode('3d');
+                  setMapProjection('mercator');
+                }}
+                aria-pressed={rendererMode === '3d' && mapProjection === 'mercator'}
+                className={`min-h-[28px] px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap transition-colors ${
+                  rendererMode === '3d' && mapProjection === 'mercator'
+                    ? 'bg-[#2563EB] text-[#F8FAFC] obs-glow-active'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                }`}
+              >
+                <MapIcon className="w-3.5 h-3.5" />
+                <span>Flat Map</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Top-Right Zone: Segmented Mode Switcher: Explore / Analyze / Classic */}
+        <div
+          ref={rightZoneRef}
+          className={isExplore ? 'explore-zone-right pointer-events-auto flex justify-end' : 'contents'}
+        >
         <nav
           aria-label="MAUSAM Experience Mode"
           className={`${
             isExplore
-              ? 'spatial-hud-surface'
-              : 'bg-[var(--m-surface-2)] border border-[var(--m-border)]'
-          } explore-mode-switcher pointer-events-auto rounded-[11px] p-1 flex items-center gap-0.5`}
+              ? 'spatial-hud-surface rounded-full'
+              : 'bg-[var(--m-surface-2)] border border-[var(--m-border)] rounded-[11px]'
+          } explore-mode-switcher pointer-events-auto p-1 flex items-center gap-0.5`}
         >
           {(
             [
@@ -490,9 +920,9 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 type="button"
                 onClick={() => onSwitchMode(item.id)}
                 aria-pressed={active}
-                className={`relative px-3 min-h-[36px] sm:min-h-[32px] rounded-[7px] text-xs font-semibold transition-colors cursor-pointer m-focus-ring ${
+                className={`relative px-3.5 min-h-[36px] sm:min-h-[30px] rounded-full text-xs font-semibold transition-colors cursor-pointer m-focus-ring ${
                   active
-                    ? 'text-[var(--m-on-accent)]'
+                    ? 'text-[#F8FAFC]'
                     : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-1)]/60'
                 }`}
               >
@@ -501,7 +931,9 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                     layoutId="mausam-mode-pill"
                     transition={MOTION_SPRING.INDICATOR}
                     aria-hidden="true"
-                    className="absolute inset-0 rounded-[7px] bg-[var(--m-accent)] z-0"
+                    className={`absolute inset-0 rounded-full z-0 ${
+                      isExplore ? 'bg-[#2563EB] obs-glow-active' : 'bg-[var(--m-accent)]'
+                    }`}
                   />
                 )}
                 <span className="relative z-10">{item.label}</span>
@@ -509,8 +941,10 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
             );
           })}
         </nav>
+        </div>
 
-        {/* Right Cluster: Warnings Status, Ask MAUSAM, Settings & Help */}
+        {/* Right Cluster (Analyze / Classic modes only): Warnings Status, Ask MAUSAM, Settings & Help */}
+        {!isExplore && (
         <div className="explore-actions-cluster pointer-events-auto flex items-center gap-1.5">
           {isExplore && (
             <button
@@ -518,9 +952,9 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
               onClick={recenterWorld}
               title="Reset Global World Map view (Shortcut: R)"
               aria-label="Reset Global World Map view"
-              className="spatial-hud-surface rounded-[11px] min-h-[40px] px-2.5 hidden md:inline-flex items-center gap-1.5 text-xs text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
+              className="spatial-hud-surface rounded-full min-h-[36px] px-3 hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-[var(--m-accent)]" />
+              <RotateCcw className="w-3.5 h-3.5 text-[#60A5FA]" />
               <span>World</span>
             </button>
           )}
@@ -528,7 +962,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
           <button
             type="button"
             onClick={() => setIsAlertDrawerOpen(true)}
-            className={`explore-alert-btn rounded-[11px] min-h-[40px] px-2.5 sm:px-3 inline-flex items-center gap-1.5 text-xs font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 ${alertSummary.tone}`}
+            className={`explore-alert-btn ${isExplore ? 'rounded-full min-h-[36px]' : 'rounded-[11px] min-h-[40px]'} px-3 inline-flex items-center gap-1.5 text-xs font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 ${alertSummary.tone}`}
             title="Open SACHET / IMD Hazard Alerts"
           >
             {alertSummary.kind === 'warning' ? (
@@ -556,12 +990,12 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
             onClick={onOpenAskMausam}
             className={`${
               isExplore
-                ? 'spatial-hud-surface text-[var(--m-text-primary)]'
-                : 'bg-[var(--m-surface-1)] border border-[var(--m-border-strong)] text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)]'
-            } rounded-[11px] min-h-[40px] px-2.5 sm:px-3 inline-flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer m-focus-ring shrink-0`}
+                ? 'spatial-hud-surface text-[#F8FAFC] rounded-full min-h-[36px]'
+                : 'bg-[var(--m-surface-1)] border border-[var(--m-border-strong)] text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] rounded-[11px] min-h-[40px]'
+            } px-3 inline-flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer m-focus-ring shrink-0`}
             title="Open Ask MAUSAM Brief"
           >
-            <span className="text-[var(--m-accent)] whitespace-nowrap">Ask MAUSAM</span>
+            <span className="text-[#60A5FA] whitespace-nowrap">Ask MAUSAM</span>
           </button>
 
           <PWAInstallButton isExplore={isExplore} />
@@ -573,11 +1007,11 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
             onClick={togglePresentationMode}
             aria-pressed={displayProfile === 'projector'}
             title="Toggle Projector Presentation Mode"
-            className={`hidden lg:inline-flex items-center gap-1.5 rounded-[11px] min-h-[40px] px-2.5 text-xs font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 whitespace-nowrap ${
+            className={`hidden lg:inline-flex items-center gap-1.5 ${isExplore ? 'rounded-full min-h-[36px]' : 'rounded-[11px] min-h-[40px]'} px-3 text-xs font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 whitespace-nowrap ${
               displayProfile === 'projector'
-                ? 'bg-[var(--m-accent)] text-[#111314] border-[var(--m-accent)]'
+                ? 'bg-[#2563EB] text-[#F8FAFC] border-[#3B82F6] obs-glow-active'
                 : isExplore
-                ? 'spatial-hud-surface text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
+                ? 'spatial-hud-surface text-[#94A3B8] hover:text-[#F8FAFC]'
                 : 'bg-[var(--m-surface-1)] border-[var(--m-border)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)]'
             }`}
           >
@@ -594,9 +1028,9 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
               aria-label="Visual quality, theme, screen display mode, 2D map fallback, and language settings"
               className={`${
                 isExplore
-                  ? 'spatial-hud-surface'
-                  : 'bg-[var(--m-surface-1)] border border-[var(--m-border)] hover:border-[var(--m-border-strong)] hover:bg-[var(--m-surface-2)]'
-              } rounded-[11px] min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] flex items-center justify-center text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring`}
+                  ? 'spatial-hud-surface rounded-full min-h-[36px] min-w-[36px]'
+                  : 'bg-[var(--m-surface-1)] border border-[var(--m-border)] hover:border-[var(--m-border-strong)] hover:bg-[var(--m-surface-2)] rounded-[11px] min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px]'
+              } flex items-center justify-center text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring`}
             >
               <SlidersHorizontal className="w-4 h-4" />
             </button>
@@ -817,12 +1251,13 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
               onClick={openControlsGuide}
               title="Observatory controls & guided tours (Shortcut: ?)"
               aria-label="Open controls guide and guided tours"
-              className="spatial-hud-surface rounded-[11px] min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] flex items-center justify-center text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
+              className="spatial-hud-surface rounded-full min-h-[36px] min-w-[36px] flex items-center justify-center text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
           )}
         </div>
+        )}
       </div>
     </header>
   );

@@ -51,12 +51,12 @@ export const AgrometHero: React.FC<AgrometHeroProps> = ({
         <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <pattern id="agriGrid" width="40" height="40" patternUnits="userSpaceOnUse">
-              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#C5A46D" strokeWidth="0.5" strokeOpacity="0.3" />
-              <circle cx="20" cy="20" r="0.75" fill="#10B981" fillOpacity="0.4" />
+              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#3B82F6" strokeWidth="0.5" strokeOpacity="0.3" />
+              <circle cx="20" cy="20" r="0.75" fill="#3B82F6" fillOpacity="0.4" />
             </pattern>
             <linearGradient id="heroGlow" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#10B981" stopOpacity="0.12" />
-              <stop offset="50%" stopColor="#C5A46D" stopOpacity="0.08" />
+              <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.12" />
+              <stop offset="50%" stopColor="#3B82F6" stopOpacity="0.08" />
               <stop offset="100%" stopColor="#0B131D" stopOpacity="0" />
             </linearGradient>
           </defs>
@@ -70,7 +70,7 @@ export const AgrometHero: React.FC<AgrometHeroProps> = ({
         <div className="lg:col-span-7 space-y-5">
           {/* Top Label & Protocol Tag */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--m-ok-soft)] border border-[#10B981]/30 text-[var(--m-ok)] text-xs font-mono font-bold uppercase tracking-wider">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--m-ok-soft)] border border-[#3B82F6]/30 text-[var(--m-ok)] text-xs font-mono font-bold uppercase tracking-wider">
               <Sprout className="w-3.5 h-3.5" />
               <span>Agromet Intelligence</span>
             </div>
@@ -88,7 +88,7 @@ export const AgrometHero: React.FC<AgrometHeroProps> = ({
           <div className="space-y-2">
             <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-tight">
               Agricultural Weather <br />
-              <span className="bg-clip-text text-transparent bg-gradient-to-r from-[var(--m-accent)] via-[#2ECC71] to-[#10B981]">
+              <span className="bg-clip-text text-transparent bg-gradient-to-r from-[var(--m-accent)] via-[#3B82F6] to-[#3B82F6]">
                 Decision Intelligence
               </span>
             </h1>
@@ -134,7 +134,7 @@ export const AgrometHero: React.FC<AgrometHeroProps> = ({
                   <span className="text-[10px] font-bold text-[var(--m-accent)] block">WEATHER</span>
                   <span className="text-[9px] text-[var(--m-text-muted)]">31°C / Rain</span>
                 </div>
-                <div className="p-1.5 rounded-lg bg-[var(--m-ok-soft)] border border-[#10B981]/20">
+                <div className="p-1.5 rounded-lg bg-[var(--m-ok-soft)] border border-[#3B82F6]/20">
                   <span className="text-[10px] font-bold text-[var(--m-ok)] block">SOIL</span>
                   <span className="text-[9px] text-[var(--m-text-muted)]">{topsoil}% Moist</span>
                 </div>
@@ -166,7 +166,7 @@ export const AgrometHero: React.FC<AgrometHeroProps> = ({
                   Field Environment Cross-Section
                 </span>
               </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--m-ok-soft)] text-[var(--m-ok)] border border-[#10B981]/30">
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--m-ok-soft)] text-[var(--m-ok)] border border-[#3B82F6]/30">
                 Live Sensor Feed
               </span>
             </div>
@@ -174,7 +174,7 @@ export const AgrometHero: React.FC<AgrometHeroProps> = ({
             {/* Visual Cross-Section Graphic */}
             <div className="space-y-3">
               {/* Atmospheric Canopy Layer */}
-              <div className="p-3.5 rounded-xl bg-gradient-to-b from-[var(--m-accent)]/10 to-[#10B981]/5 border border-[var(--m-accent)]/20">
+              <div className="p-3.5 rounded-xl bg-gradient-to-b from-[var(--m-accent)]/10 to-[#3B82F6]/5 border border-[var(--m-accent)]/20">
                 <div className="flex items-center justify-between text-xs mb-2">
                   <div className="flex items-center gap-1.5 text-[var(--m-accent)] font-mono font-bold">
                     <Sun className="w-3.5 h-3.5" />
@@ -199,9 +199,9 @@ export const AgrometHero: React.FC<AgrometHeroProps> = ({
                   <div className="relative z-10 flex items-end gap-2 w-full justify-around">
                     {[1, 2, 3, 4, 5, 6, 7].map((stem) => (
                       <div key={stem} className="flex flex-col items-center">
-                        <div className="w-2 h-2 rounded-full bg-[#10B981] shadow-sm"></div>
+                        <div className="w-2 h-2 rounded-full bg-[#3B82F6] shadow-sm"></div>
                         <div
-                          className="w-1 bg-[#2ECC71] rounded-t"
+                          className="w-1 bg-[#3B82F6] rounded-t"
                           style={{ height: `${24 + (stem % 3) * 6}px` }}
                         ></div>
                       </div>
@@ -228,7 +228,7 @@ export const AgrometHero: React.FC<AgrometHeroProps> = ({
                   </div>
                   <div className="text-right">
                     <span className="text-sm font-black text-[var(--m-ok)]">{topsoil}%</span>
-                    <span className="text-[9px] text-[#2ECC71] block">Adequate Moisture</span>
+                    <span className="text-[9px] text-[#3B82F6] block">Adequate Moisture</span>
                   </div>
                 </div>
 

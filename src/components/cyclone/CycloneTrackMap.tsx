@@ -189,7 +189,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
     if (showRadarRings) {
       SURVEILLANCE_DWR_STATIONS.forEach((station) => {
         const isInland = station.sectorType === 'Inland Eastern Perimeter DWR';
-        const dotColor = isInland ? '#C5A46D' : '#A7C5C5';
+        const dotColor = isInland ? '#3B82F6' : '#93C5FD';
 
         const radarIcon = L.divIcon({
           className: 'radar-station-marker',
@@ -242,7 +242,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
         ? '#D98548'
         : activeSystem.classification === 'Deep Depression' || activeSystem.classification === 'Depression'
         ? '#D8B14F'
-        : '#5C9A79';
+        : '#3B82F6';
 
       if (showHistory && activeSystem.historicalTrack && activeSystem.historicalTrack.length > 0) {
         const histPoints: [number, number][] = activeSystem.historicalTrack.map((pt) => [
@@ -251,7 +251,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
         ]);
 
         const histLine = L.polyline(histPoints, {
-          color: isHistorical ? '#898B83' : '#A7C5C5',
+          color: isHistorical ? '#898B83' : '#93C5FD',
           weight: 2.5,
           dashArray: '3, 6',
           opacity: 0.85,
@@ -293,7 +293,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
         activeSystem.forecastTrack.forEach((pt) => {
           const ptIcon = L.divIcon({
             className: 'fc-pt-icon',
-            html: `<div style="width:11px;height:11px;border-radius:9999px;background:#111314;border:2px solid ${systemColor};"></div>`,
+            html: `<div style="width:11px;height:11px;border-radius:9999px;background:#090A0F;border:2px solid ${systemColor};"></div>`,
             iconSize: [12, 12],
             iconAnchor: [6, 6],
           });
@@ -313,7 +313,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
         className: 'cyclone-center-marker',
         html: `
           <div style="width:26px;height:26px;border-radius:9999px;display:flex;align-items:center;justify-content:center;background:${systemColor};border:2px solid #F0EEE7;box-shadow:0 4px 12px rgba(0,0,0,0.5);">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#111314" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#090A0F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M12 2a10 10 0 0 1 7.07 2.93"></path>
               <path d="M12 22a10 10 0 0 1-7.07-2.93"></path>
@@ -329,7 +329,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
       });
 
       centerMarker.bindPopup(`
-        <div style="font-family:monospace;font-size:12px;color:#111314;min-width:200px;">
+        <div style="font-family:monospace;font-size:12px;color:#090A0F;min-width:200px;">
           <strong style="color:${systemColor};">${activeSystem.classification}</strong><br/>
           <span style="font-size:11px;color:#475569;">${activeSystem.name}</span><br/>
           <hr style="margin:4px 0;border:0;border-top:1px solid #CBD5E1;"/>
@@ -374,7 +374,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
     const activeFrame = playback.currentFrame;
     const badgeColor =
       activeFrame.dataType === 'CURRENT'
-        ? '#10B981'
+        ? '#3B82F6'
         : activeFrame.dataType === 'FORECAST'
         ? '#38BDF8'
         : '#F59E0B';
@@ -401,7 +401,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
     });
 
     playheadMarker.bindPopup(`
-      <div style="font-family:monospace;font-size:12px;color:#111314;min-width:210px;">
+      <div style="font-family:monospace;font-size:12px;color:#090A0F;min-width:210px;">
         <strong style="color:#B45309;">${activeFrame.dataType} TRACK FIX</strong><br/>
         <span>${activeFrame.displayTime}</span><br/>
         <hr style="margin:4px 0;border:0;border-top:1px solid #CBD5E1;"/>
@@ -576,16 +576,16 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
 
           <div className="pt-1.5 border-t border-[var(--m-border)] flex flex-col gap-1 text-[10px] font-mono text-[var(--m-text-secondary)]">
             <div className="flex items-center gap-2">
-              <span className="w-3.5 h-3.5 rounded-full border border-dashed border-[#A7C5C5] inline-block shrink-0" />
+              <span className="w-3.5 h-3.5 rounded-full border border-dashed border-[#93C5FD] inline-block shrink-0" />
               <span>250 km DWR Coverage Geometry (Reference only — NOT live echoes)</span>
             </div>
             <div className="flex items-center gap-3 flex-wrap">
               <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-[#A7C5C5]" />
+                <span className="w-2 h-2 rounded-full bg-[#93C5FD]" />
                 Coastal Marine DWR (10)
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-[#C5A46D]" />
+                <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
                 Inland Perimeter (Agartala)
               </span>
             </div>

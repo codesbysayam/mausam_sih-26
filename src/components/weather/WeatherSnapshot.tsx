@@ -66,7 +66,7 @@ export const WeatherSnapshot: React.FC<WeatherSnapshotProps> = ({
             <div className="flex items-center gap-1.5">
               <span className="font-semibold text-xs text-white truncate">{location.city}</span>
               {isGps && (
-                <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-[var(--m-ok-soft)] text-[var(--m-ok)] border border-[#10B981]/40">
+                <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-[var(--m-ok-soft)] text-[var(--m-ok)] border border-[#3B82F6]/40">
                   GPS
                 </span>
               )}
@@ -117,8 +117,8 @@ export const WeatherSnapshot: React.FC<WeatherSnapshotProps> = ({
               Active Telemetry Snapshot
             </span>
             {isGps ? (
-              <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[var(--m-ok-soft)] text-[var(--m-ok)] border border-[#10B981]/40 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-ping" />
+              <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-[var(--m-ok-soft)] text-[var(--m-ok)] border border-[#3B82F6]/40 flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6] animate-ping" />
                 GPS ACTIVE
               </span>
             ) : (

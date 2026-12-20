@@ -302,7 +302,7 @@ export const HomeSevereWeatherStrip: React.FC<HomeSevereWeatherStripProps> = ({
       case 'green':
         return {
           badgeBg: 'bg-[var(--alert-accent-soft)] text-[var(--alert-accent)] border-[var(--alert-border)]',
-          dotColor: 'bg-[#1D6B47]',
+          dotColor: 'bg-[#1D4ED8]',
           accentColor: 'text-[var(--alert-accent)]',
         };
       case 'unknown':

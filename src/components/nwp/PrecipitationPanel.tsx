@@ -132,7 +132,7 @@ export const PrecipitationPanel: React.FC<PrecipitationPanelProps> = ({ points }
 
         <div className="flex items-center gap-3 text-[11px]">
           <span className="flex items-center gap-1.5 text-[var(--weather-rain)]">
-            <span className="w-2.5 h-2.5 rounded-xs bg-[#78AEB6]" />
+            <span className="w-2.5 h-2.5 rounded-xs bg-[#60A5FA]" />
             <span>Rain (mm)</span>
           </span>
           <span className="flex items-center gap-1.5 text-[var(--weather-sun)]">
@@ -162,7 +162,7 @@ export const PrecipitationPanel: React.FC<PrecipitationPanelProps> = ({ points }
                   stroke="rgba(226, 219, 200, 0.14)"
                   strokeDasharray="3 3"
                 />
-                <text x={paddingX - 6} y={y + 3} textAnchor="end" fill="#78AEB6" fontSize="9" fontFamily="monospace">
+                <text x={paddingX - 6} y={y + 3} textAnchor="end" fill="#60A5FA" fontSize="9" fontFamily="monospace">
                   {mmVal}
                 </text>
                 <text x={svgWidth - paddingX + 6} y={y + 3} textAnchor="start" fill="#E6B96B" fontSize="9" fontFamily="monospace">
@@ -188,7 +188,7 @@ export const PrecipitationPanel: React.FC<PrecipitationPanelProps> = ({ points }
                   width={barW}
                   height={Math.max(barH, val > 0 ? 2 : 0)}
                   rx="1.5"
-                  fill={isHovered ? '#A7C5C5' : '#78AEB6'}
+                  fill={isHovered ? '#93C5FD' : '#60A5FA'}
                   opacity={val > 0 ? (isHovered ? 1 : 0.85) : 0.12}
                 />
 

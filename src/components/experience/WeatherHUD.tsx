@@ -431,15 +431,15 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 <button
                   type="button"
                   onClick={() => onInspectInAnalyze(targetAnalyzeTab)}
-                  className="flex-1 min-h-[38px] px-3 rounded-lg bg-[var(--m-accent-soft)] border border-[var(--m-accent)]/45 text-xs font-semibold text-[var(--m-accent)] hover:bg-[var(--m-accent)]/20 flex items-center justify-center gap-1 transition-colors cursor-pointer m-focus-ring"
+                  className="flex-1 min-h-[38px] px-3 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-xs font-semibold text-[#F8FAFC] obs-glow-active flex items-center justify-center gap-1 transition-colors cursor-pointer m-focus-ring"
                 >
-                  <span>Open Analyze</span>
+                  <span>Analyze</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={onOpenAskMausam}
-                  className="min-h-[38px] px-3 rounded-lg bg-[var(--m-surface-inset)] border border-[var(--m-border)] text-xs font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
+                  className="min-h-[38px] px-3 rounded-full bg-[#070B14] border border-[var(--m-border)] text-xs font-medium text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
                 >
                   Brief
                 </button>
@@ -582,7 +582,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             <button
               type="button"
               onClick={() => onInspectInAnalyze(targetAnalyzeTab)}
-              className="px-3 min-h-[42px] rounded-[7px] bg-[var(--m-accent-soft)] border border-[var(--m-accent)]/45 text-xs font-semibold text-[var(--m-accent)] cursor-pointer m-focus-ring"
+              className="px-3.5 min-h-[38px] rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-xs font-semibold text-[#F8FAFC] obs-glow-active cursor-pointer m-focus-ring transition-colors"
             >
               Analyze
             </button>

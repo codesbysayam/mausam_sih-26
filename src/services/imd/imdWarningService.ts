@@ -45,7 +45,7 @@ class IMDWarningService {
             const colorName =
               colorCode === 4 ? 'SEVERE' : colorCode === 3 ? 'WARNING' : colorCode === 2 ? 'WATCH' : 'NORMAL';
             const colorHex =
-              colorCode === 4 ? '#E63946' : colorCode === 3 ? '#FFB703' : colorCode === 2 ? '#FFD166' : '#2A9D8F';
+              colorCode === 4 ? '#E63946' : colorCode === 3 ? '#FFB703' : colorCode === 2 ? '#FFD166' : '#2563EB';
 
             return {
               districtId: String(w.District_Id || location.stationId || ''),

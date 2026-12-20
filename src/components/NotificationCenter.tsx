@@ -71,7 +71,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
           {/* System status notification */}
           <div className="p-3.5 rounded-lg bg-[var(--m-surface-1)] card-border">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-[#2ECC71]"></span>
+              <span className="w-2 h-2 rounded-full bg-[#3B82F6]"></span>
               <span className="font-metadata text-xs font-bold text-[var(--m-text-primary)]">
                 IMD Radar Station Network
               </span>

@@ -834,10 +834,10 @@ export const AirQualityPage: React.FC<AirQualityPageProps> = ({
                     type="monotone"
                     dataKey="pollen"
                     name="Bio-Pollen Level"
-                    stroke="#0F7A5A"
+                    stroke="#1D4ED8"
                     strokeWidth={2.5}
-                    dot={{ r: 4, fill: 'var(--m-surface-1)', stroke: '#0F7A5A', strokeWidth: 2 }}
-                    activeDot={{ r: 6, fill: '#0F7A5A', stroke: 'var(--m-surface-1)', strokeWidth: 2 }}
+                    dot={{ r: 4, fill: 'var(--m-surface-1)', stroke: '#1D4ED8', strokeWidth: 2 }}
+                    activeDot={{ r: 6, fill: '#1D4ED8', stroke: 'var(--m-surface-1)', strokeWidth: 2 }}
                   />
                 )}
               </ComposedChart>

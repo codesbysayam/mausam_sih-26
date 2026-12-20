@@ -96,7 +96,7 @@ export class WeatherDecisionEngine {
     const heatIndex = temp !== null && rh !== null ? this.calculateHeatIndex(temp, rh) : temp;
 
     // Helper badges
-    const BADGE_GOOD = 'bg-[#10B981]/20 text-[#10B981] border-[#10B981]/40';
+    const BADGE_GOOD = 'bg-[#3B82F6]/20 text-[#3B82F6] border-[#3B82F6]/40';
     const BADGE_CAUTION = 'bg-[#F59E0B]/20 text-[#F59E0B] border-[#F59E0B]/40';
     const BADGE_AVOID = 'bg-[#EF4444]/20 text-[#EF4444] border-[#EF4444]/40';
 

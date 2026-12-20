@@ -30,7 +30,7 @@ export const TodaysFarmOutlook: React.FC<TodaysFarmOutlookProps> = ({ bulletin }
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 mb-6 border-b border-[var(--m-border)] gap-2">
         <div>
           <div className="flex items-center gap-2.5">
-            <span className="w-3 h-3 rounded-full bg-[#2ECC71] animate-pulse" />
+            <span className="w-3 h-3 rounded-full bg-[#3B82F6] animate-pulse" />
             <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight uppercase">
               Today on the Farm
             </h2>
@@ -44,7 +44,7 @@ export const TodaysFarmOutlook: React.FC<TodaysFarmOutlookProps> = ({ bulletin }
           <span className="px-2.5 py-1 rounded-md bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-[var(--m-accent)]">
             Synoptic Cycle: 08:30 IST
           </span>
-          <span className="text-[#2ECC71] font-semibold">● Active Advisory</span>
+          <span className="text-[#3B82F6] font-semibold">● Active Advisory</span>
         </div>
       </div>
 
@@ -86,7 +86,7 @@ export const TodaysFarmOutlook: React.FC<TodaysFarmOutlookProps> = ({ bulletin }
                 <span className="text-3xl font-black font-mono text-[var(--m-accent)]">{todayRain}</span>
                 <span className="text-xs font-bold text-[var(--m-accent)]">mm</span>
               </div>
-              <span className="text-[11px] text-[#2ECC71] font-mono font-medium">{todayProb}% Probability</span>
+              <span className="text-[11px] text-[#3B82F6] font-mono font-medium">{todayProb}% Probability</span>
             </div>
           </div>
 
@@ -122,14 +122,14 @@ export const TodaysFarmOutlook: React.FC<TodaysFarmOutlookProps> = ({ bulletin }
         <div className="lg:col-span-6 rounded-2xl bg-[var(--m-surface-inset)] border border-[var(--m-border)] p-6 flex flex-col justify-between shadow-inner">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--m-border)]">
             <div>
-              <span className="text-[11px] font-bold text-[#2ECC71] uppercase tracking-wider font-mono block">
+              <span className="text-[11px] font-bold text-[#3B82F6] uppercase tracking-wider font-mono block">
                 Field Health &amp; Agronomic Indicators
               </span>
               <h3 className="text-lg font-bold text-white mt-0.5">
                 Current Operational Suitability
               </h3>
             </div>
-            <span className="px-3 py-1 rounded-full bg-[#2ECC71]/15 text-[#2ECC71] border border-[#2ECC71]/30 text-xs font-bold font-mono">
+            <span className="px-3 py-1 rounded-full bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/30 text-xs font-bold font-mono">
               Favorable
             </span>
           </div>
@@ -139,7 +139,7 @@ export const TodaysFarmOutlook: React.FC<TodaysFarmOutlookProps> = ({ bulletin }
             {/* 1. Soil Moisture Gauge */}
             <div className="p-4 rounded-xl bg-[var(--m-surface-2)] border border-[var(--m-border)] flex flex-col justify-between">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-[#2ECC71] uppercase flex items-center gap-1.5">
+                <span className="text-[11px] font-bold text-[#3B82F6] uppercase flex items-center gap-1.5">
                   <Sprout className="w-3.5 h-3.5" />
                   Soil Moisture
                 </span>
@@ -147,12 +147,12 @@ export const TodaysFarmOutlook: React.FC<TodaysFarmOutlookProps> = ({ bulletin }
               </div>
               <div className="my-2 flex items-baseline gap-2">
                 <span className="text-3xl font-black font-mono text-white">{soil.overallPct}%</span>
-                <span className="text-xs text-[#2ECC71] font-semibold">({soil.status})</span>
+                <span className="text-xs text-[#3B82F6] font-semibold">({soil.status})</span>
               </div>
               {/* Stepped Moisture Bar */}
               <div className="w-full bg-[var(--m-surface-2)] h-2 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-[#2ECC71] to-[#10B981] rounded-full"
+                  className="h-full bg-gradient-to-r from-[#3B82F6] to-[#3B82F6] rounded-full"
                   style={{ width: `${soil.overallPct}%` }}
                 />
               </div>
@@ -204,13 +204,13 @@ export const TodaysFarmOutlook: React.FC<TodaysFarmOutlookProps> = ({ bulletin }
                   <Droplets className="w-3.5 h-3.5" />
                   Irrigation
                 </span>
-                <span className="text-[10px] text-[#2ECC71] font-mono">Water Saving</span>
+                <span className="text-[10px] text-[#3B82F6] font-mono">Water Saving</span>
               </div>
               <div className="my-2 flex items-baseline gap-2">
-                <span className="text-xl sm:text-2xl font-black text-[#2ECC71]">LOW NEED</span>
+                <span className="text-xl sm:text-2xl font-black text-[#3B82F6]">LOW NEED</span>
                 <span className="text-xs text-[var(--m-text-muted)]">Wait 24h</span>
               </div>
-              <div className="text-[11px] text-[#2ECC71] truncate font-medium">
+              <div className="text-[11px] text-[#3B82F6] truncate font-medium">
                 Hold water • Rain incoming
               </div>
             </div>

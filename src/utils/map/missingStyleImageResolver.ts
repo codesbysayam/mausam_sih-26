@@ -30,8 +30,8 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
  * Generates a crisp anti-aliased 22x22 RGBA pixel buffer representing a
  * MAUSAM champagne-gold halo beacon (11x11 logical px at pixelRatio 2):
  *  - Outer translucent gold halo (#E6B96B) with delicate perimeter ring
- *  - Dark obsidian separation ring (#15191A) for high legibility on any terrain
- *  - Luminous champagne-gold core (#F5D89E -> #C5A46D)
+ *  - Dark obsidian separation ring (#11131B) for high legibility on any terrain
+ *  - Luminous champagne-gold core (#F5D89E -> #3B82F6)
  */
 export function createGoldHaloIconData(
   size: number = GOLD_HALO_ICON_SIZE
@@ -84,13 +84,13 @@ export function createGoldHaloIconData(
         blendOver(230, 185, 107, 0.56 * ringAlpha);
       }
 
-      // 3. Crisp dark obsidian separation stroke (#15191A)
+      // 3. Crisp dark obsidian separation stroke (#11131B)
       if (dist <= strokeOuterR + 0.85 * scale) {
         const strokeAlpha = 1 - smoothstep(strokeOuterR - 0.65 * scale, strokeOuterR + 0.85 * scale, dist);
         blendOver(21, 25, 26, 0.94 * strokeAlpha);
       }
 
-      // 4. Champagne-gold center dot (#F5D89E highlight -> #C5A46D rim)
+      // 4. Champagne-gold center dot (#F5D89E highlight -> #3B82F6 rim)
       if (dist <= coreR + 0.75 * scale) {
         const coreAlpha = 1 - smoothstep(coreR - 0.65 * scale, coreR + 0.75 * scale, dist);
         const t = Math.max(0, Math.min(1, dist / Math.max(coreR, 0.001)));

@@ -283,7 +283,7 @@ export const HomeHistoricalClimateTrends: React.FC<HomeHistoricalClimateTrendsPr
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#0F1722',
-                    borderColor: '#202424',
+                    borderColor: '#171A25',
                     borderRadius: '8px',
                     boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
                     fontSize: '12px',
@@ -298,9 +298,9 @@ export const HomeHistoricalClimateTrends: React.FC<HomeHistoricalClimateTrendsPr
                   type="monotone"
                   dataKey="tempNormal"
                   name="30-Year Normal (1991–2020)"
-                  fill="#C5A46D"
+                  fill="#3B82F6"
                   fillOpacity={0.12}
-                  stroke="#C5A46D"
+                  stroke="#3B82F6"
                   strokeWidth={2}
                 />
                 <Line
@@ -328,7 +328,7 @@ export const HomeHistoricalClimateTrends: React.FC<HomeHistoricalClimateTrendsPr
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#0F1722',
-                    borderColor: '#202424',
+                    borderColor: '#171A25',
                     borderRadius: '8px',
                     boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
                     fontSize: '12px',
@@ -348,14 +348,14 @@ export const HomeHistoricalClimateTrends: React.FC<HomeHistoricalClimateTrendsPr
                 <Bar
                   dataKey={`rain${compareYear}`}
                   name={`Recorded Rain (${compareYear})`}
-                  fill="#C5A46D"
+                  fill="#3B82F6"
                   radius={[4, 4, 0, 0]}
                 />
                 <Line
                   type="monotone"
                   dataKey="rainNormal"
                   name="Normal Trendline"
-                  stroke="#22C7A0"
+                  stroke="#3B82F6"
                   strokeWidth={2}
                   dot={false}
                 />
@@ -376,7 +376,7 @@ export const HomeHistoricalClimateTrends: React.FC<HomeHistoricalClimateTrendsPr
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#0F1722',
-                    borderColor: '#202424',
+                    borderColor: '#171A25',
                     borderRadius: '8px',
                     boxShadow: '0 4px 12px rgba(0,0,0,0.5)',
                     fontSize: '12px',

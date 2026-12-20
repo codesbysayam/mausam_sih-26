@@ -73,7 +73,7 @@ export const EmergencyResponseSection: React.FC<EmergencyResponseSectionProps> =
       desc: 'Official meteorological bulletins, synoptic radar updates & cyclone inquiries.',
       Icon: CloudCog,
       accentColor: 'text-[var(--m-ok)]',
-      btnBg: 'bg-[#22C7A0] hover:bg-[#1BA885] text-[var(--m-on-accent)]',
+      btnBg: 'bg-[#3B82F6] hover:bg-[#2563EB] text-[var(--m-on-accent)]',
     },
   ];
 

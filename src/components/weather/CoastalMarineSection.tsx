@@ -30,7 +30,7 @@ interface CoastalMarineSectionProps {
 
 function getWaveColor(waveHeightMeters: number | null): string {
   if (waveHeightMeters === null) return '#64748B';
-  if (waveHeightMeters < 1.0) return '#34D399';
+  if (waveHeightMeters < 1.0) return '#60A5FA';
   if (waveHeightMeters < 2.0) return '#38BDF8';
   if (waveHeightMeters < 3.0) return '#F59E0B';
   return '#EF4444';
@@ -127,7 +127,7 @@ const CoastalMarineMiniMap: React.FC<{
       className: 'mausam-marine-buoy-marker',
       html: `
         <div style="display:flex;align-items:center;gap:6px;transform:translate(-10px,-50%);">
-          <div style="width:20px;height:20px;border-radius:9999px;background:#0B0C0D;border:2px solid ${waveColor};display:flex;align-items:center;justify-content:center;color:${waveColor};font-family:monospace;font-size:12px;font-weight:700;">
+          <div style="width:20px;height:20px;border-radius:9999px;background:#090A0F;border:2px solid ${waveColor};display:flex;align-items:center;justify-content:center;color:${waveColor};font-family:monospace;font-size:12px;font-weight:700;">
             ${
               hasCurrentBearing
                 ? `<span style="display:inline-block;transform:rotate(${marineData.currentDirectionDeg}deg);">↑</span>`
@@ -146,7 +146,7 @@ const CoastalMarineMiniMap: React.FC<{
 
     const marker = L.marker([location.lat, location.lng], { icon: stationIcon });
     marker.bindPopup(`
-      <div style="font-family:monospace;font-size:11.5px;color:#111314;min-width:205px;">
+      <div style="font-family:monospace;font-size:11.5px;color:#090A0F;min-width:205px;">
         <strong>${location.displayName || location.city} Marine Cell</strong><br/>
         <span>Coords: ${location.lat.toFixed(3)}°N, ${location.lng.toFixed(3)}°E</span><br/>
         <hr style="margin:4px 0;border:0;border-top:1px solid #CBD5E1;"/>
@@ -201,7 +201,7 @@ const CoastalMarineMiniMap: React.FC<{
       <div className="px-3 py-1.5 border-t border-[var(--m-border)] flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-[var(--m-text-muted)]">
         <div className="flex items-center gap-3 flex-wrap">
           <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-[#34D399]" /> &lt;1m Calm
+            <span className="w-2 h-2 rounded-full bg-[#60A5FA]" /> &lt;1m Calm
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="w-2 h-2 rounded-full bg-[#38BDF8]" /> 1–2m Moderate

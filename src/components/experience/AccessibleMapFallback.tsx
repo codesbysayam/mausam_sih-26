@@ -30,6 +30,7 @@ function mapLayerTo2DMetric(layer: SpatialLayerId): WeatherMapMetric {
     case 'rain':
     case 'radar':
     case 'satellite':
+    case 'mosdac':
       return 'rainfall';
     case 'aqi':
       return 'aqi';

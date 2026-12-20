@@ -41,7 +41,7 @@ export const ExploreByTopic: React.FC<ExploreByTopicProps> = ({
       query: 'monsoon',
       icon: CloudRain,
       description: 'Seasonal rainfall, synoptic troughs, ENSO teleconnections & MJO variability.',
-      accentColor: '#C5A46D',
+      accentColor: '#3B82F6',
     },
     {
       id: 'climatology',
@@ -57,7 +57,7 @@ export const ExploreByTopic: React.FC<ExploreByTopicProps> = ({
       query: 'radar',
       icon: Radio,
       description: 'Dual-polarization DWR, TITAN convective tracking & microburst warnings.',
-      accentColor: '#C5A46D',
+      accentColor: '#3B82F6',
     },
     {
       id: 'satellite',
@@ -65,7 +65,7 @@ export const ExploreByTopic: React.FC<ExploreByTopicProps> = ({
       query: 'satellite',
       icon: Satellite,
       description: 'INSAT-3D/3DR radiometry, MOSDAC ocean winds & cloud-top thermal imaging.',
-      accentColor: '#C5A46D',
+      accentColor: '#3B82F6',
     },
     {
       id: 'air-quality',
@@ -73,7 +73,7 @@ export const ExploreByTopic: React.FC<ExploreByTopicProps> = ({
       query: 'air quality',
       icon: Wind,
       description: 'NAQI ambient criteria pollutants, CAAQMS networks & bio-aeroallergens.',
-      accentColor: '#22C7A0',
+      accentColor: '#3B82F6',
     },
     {
       id: 'agromet',
@@ -81,7 +81,7 @@ export const ExploreByTopic: React.FC<ExploreByTopicProps> = ({
       query: 'agrometeorology',
       icon: Sprout,
       description: 'GKMS district farm advisories, Kharif crop protection & phenology matrices.',
-      accentColor: '#22C7A0',
+      accentColor: '#3B82F6',
     },
     {
       id: 'nwp',
@@ -89,7 +89,7 @@ export const ExploreByTopic: React.FC<ExploreByTopicProps> = ({
       query: 'ncmrwf',
       icon: Cpu,
       description: 'NCMRWF Unified Model (NCUM 12km), 4D-Var assimilation & NEPS ensembles.',
-      accentColor: '#C5A46D',
+      accentColor: '#3B82F6',
     },
     {
       id: 'standards',

@@ -168,8 +168,8 @@ export const WeatherPageHeader: React.FC<WeatherPageHeaderProps> = ({
               <h1 className="text-lg sm:text-xl font-bold text-white tracking-tight uppercase">
                 Weather &amp; Synoptic Observation
               </h1>
-              <span className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded font-bold bg-[#2ECC71]/15 text-[#2ECC71] border border-[#2ECC71]/40">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#2ECC71] animate-ping" />
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded font-bold bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/40">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6] animate-ping" />
                 {isLive ? 'LIVE TELEMETRY' : 'VERIFIED OBSERVATION'}
               </span>
             </div>
@@ -269,7 +269,7 @@ export const WeatherPageHeader: React.FC<WeatherPageHeaderProps> = ({
                         </div>
                       </div>
                       {loc.coastalStatus === 'coastal' && (
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#1ABC9C]/15 text-[#1ABC9C] border border-[#1ABC9C]/40">
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/40">
                           Coastal
                         </span>
                       )}

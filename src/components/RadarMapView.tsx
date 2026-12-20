@@ -67,7 +67,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-2 bg-[var(--m-surface-inset)] px-3 py-1.5 rounded-lg card-border text-xs text-[#2ECC71] font-mono font-semibold">
+          <div className="flex items-center gap-2 bg-[var(--m-surface-inset)] px-3 py-1.5 rounded-lg card-border text-xs text-[#3B82F6] font-mono font-semibold">
             <span>36 States &amp; UTs Mapped</span>
           </div>
           <a
@@ -119,7 +119,7 @@ export const RadarMapView: React.FC<RadarMapViewProps> = ({
                   <span className="text-[11px] text-[var(--m-accent)] font-bold">
                     {station.code}
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-[#2ECC71]/20 text-[#2ECC71] text-[10px] font-semibold">
+                  <span className="px-1.5 py-0.5 rounded bg-[#3B82F6]/20 text-[#3B82F6] text-[10px] font-semibold">
                     {station.status.toUpperCase()}
                   </span>
                 </div>

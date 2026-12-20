@@ -247,7 +247,7 @@ export function installGlobalGeographicLabels(
       'symbol-sort-key': 6,
     },
     paint: {
-      'text-color': '#8FAA8E',
+      'text-color': '#94A3B8',
       'text-halo-color': 'rgba(14, 18, 17, 0.92)',
       'text-halo-width': 1.25,
       'text-opacity': 0.9,
@@ -496,13 +496,13 @@ export function installGlobalGeographicLabels(
     },
   });
 
-  // F5. General Street-Level POIs (Markets, Shops, Public Venues, z14–18)
+  // F5. General Street-Level POIs (Markets, Shops, Public Venues, z13.5–18)
   safeAddLayer({
     id: 'mausam-geo-poi-local',
     type: 'symbol',
     source: sourceId,
     'source-layer': 'poi',
-    minzoom: 14,
+    minzoom: 13.5,
     maxzoom: 18,
     filter: [
       'all',
@@ -547,11 +547,11 @@ export function installGlobalGeographicLabels(
     layout: {
       'text-field': MULTILINGUAL_NAME_EXPRESSION as unknown as string,
       'text-font': [...MAUSAM_MAP_FONT],
-      'text-size': ['interpolate', ['linear'], ['zoom'], 14, 9.5, 16, 10.5, 18, 11.5],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 13.5, 9.5, 16, 11, 18, 12],
       'text-anchor': 'top',
       'text-offset': [0, 0.45],
       'text-max-width': 9,
-      'text-padding': 4,
+      'text-padding': 3,
       'text-allow-overlap': false,
       'text-ignore-placement': false,
       'text-optional': true,

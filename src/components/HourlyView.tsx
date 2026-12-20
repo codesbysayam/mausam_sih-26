@@ -15,12 +15,12 @@ export const HourlyView: React.FC = () => {
 
   const chartColor =
     selectedMetric === 'temp'
-      ? '#C5A46D'
+      ? '#3B82F6'
       : selectedMetric === 'aqi'
       ? '#FFB703'
       : selectedMetric === 'rainProb'
-      ? '#C5A46D'
-      : '#2ECC71';
+      ? '#3B82F6'
+      : '#3B82F6';
 
   return (
     <div className="flex flex-col gap-6 max-w-[1400px] mx-auto select-none font-sans">
@@ -99,7 +99,7 @@ export const HourlyView: React.FC = () => {
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#111314',
+                  backgroundColor: '#090A0F',
                   borderColor: 'rgba(226, 219, 200,0.12)',
                   borderRadius: 8,
                   color: '#F0EEE7',
@@ -149,7 +149,7 @@ export const HourlyView: React.FC = () => {
                 <span>AQI</span>
                 <span
                   className="font-bold"
-                  style={{ color: hasAqi ? (item.aqi > 100 ? '#FFB703' : '#2ECC71') : '#898B83' }}
+                  style={{ color: hasAqi ? (item.aqi > 100 ? '#FFB703' : '#3B82F6') : '#898B83' }}
                 >
                   {hasAqi ? item.aqi : '—'}
                 </span>

@@ -176,7 +176,7 @@ export const WarningFilterBar: React.FC<WarningFilterBarProps> = ({
             onClick={() => handleUpdate('severity', 'green')}
             className={`px-3 py-2 min-h-[38px] rounded-lg text-xs font-semibold transition-colors cursor-pointer border whitespace-nowrap ${
               filter.severity === 'green'
-                ? 'bg-[#22C7A0] text-[var(--m-on-accent)] border-[#6EE7B7]'
+                ? 'bg-[#3B82F6] text-[var(--m-on-accent)] border-[#93C5FD]'
                 : 'bg-[var(--m-surface-inset)] text-[var(--m-ok)] hover:bg-[var(--m-ok-soft)] border-[var(--m-ok)]/35'
             }`}
           >

@@ -1,0 +1,500 @@
+/* ====================================================================
+   MAUSAM — ATMOSPHERIC OBSERVATORY (Deep Space Navy / Observatory HUD)
+   Scoped so vertical scrolling in Analyze / Classic pages stays intact.
+   ==================================================================== */
+
+:root {
+  --obs-bg-void: #04070d;
+  --obs-bg-space: #05080f;
+  --obs-bg-ocean: #070b14;
+  --obs-land: #101726;
+  --obs-land-elevated: #141c2e;
+  --obs-coast: #26344f;
+
+  --obs-hud-bg: rgba(11, 16, 27, 0.88);
+  --obs-hud-elevated: rgba(14, 21, 35, 0.94);
+  --obs-hud-hover: rgba(30, 41, 59, 0.92);
+  --obs-border: rgba(148, 163, 184, 0.16);
+  --obs-border-strong: rgba(148, 163, 184, 0.28);
+
+  --obs-text-primary: #f8fafc;
+  --obs-text-secondary: #94a3b8;
+  --obs-text-muted: #64748b;
+
+  --obs-blue: #2563eb;
+  --obs-blue-bright: #3b82f6;
+  --obs-blue-sky: #60a5fa;
+  --obs-blue-glow: rgba(37, 99, 235, 0.45);
+  --obs-amber: #f59e0b;
+
+  --obs-font-sans: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --obs-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --obs-radius-pill: 999px;
+  --obs-radius-card: 14px;
+  --obs-radius-sm: 8px;
+  --obs-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  --obs-focus: 0 0 0 2px var(--obs-bg-void), 0 0 0 4px var(--obs-blue-bright);
+
+  --obs-safe-top: max(10px, env(safe-area-inset-top, 0px));
+  --obs-safe-right: max(10px, env(safe-area-inset-right, 0px));
+  --obs-safe-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  --obs-safe-left: max(10px, env(safe-area-inset-left, 0px));
+}
+
+.obs-mono {
+  font-family: var(--obs-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.obs-stage {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 48%, #0b1324 0%, #060a14 58%, #04070d 100%);
+  color: var(--obs-text-primary);
+  font-family: var(--obs-font-sans);
+  user-select: none;
+}
+
+.obs-map-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+
+.obs-map-canvas:active {
+  cursor: grabbing;
+}
+
+/* Shared Observatory HUD Surface */
+.obs-panel,
+.mausam-explore-stage .spatial-hud-surface,
+.explore-brand-bar .spatial-hud-surface {
+  background: var(--obs-hud-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--obs-border);
+  box-shadow: var(--obs-shadow);
+  color: var(--obs-text-primary);
+}
+
+.mausam-explore-stage .spatial-hud-surface-elevated,
+.explore-brand-bar .spatial-hud-surface-elevated {
+  background: var(--obs-hud-elevated);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--obs-border-strong);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72);
+  color: var(--obs-text-primary);
+}
+
+.obs-btn {
+  appearance: none;
+  border: 1px solid var(--obs-border);
+  background: var(--obs-hud-bg);
+  color: var(--obs-text-primary);
+  font-family: var(--obs-font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: var(--obs-radius-pill);
+  padding: 8px 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.obs-btn:hover {
+  background: var(--obs-hud-hover);
+  border-color: var(--obs-border-strong);
+}
+
+.obs-btn:active {
+  transform: scale(0.97);
+}
+
+.obs-btn--active {
+  background: var(--obs-blue);
+  border-color: var(--obs-blue-bright);
+  color: #f8fafc;
+  box-shadow: 0 0 18px var(--obs-blue-glow);
+}
+
+.obs-btn--active:hover {
+  background: var(--obs-blue-bright);
+}
+
+.obs-icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+  border-radius: var(--obs-radius-pill);
+}
+
+.obs-top-left {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.obs-brand-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: var(--obs-radius-card);
+}
+
+.obs-brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px solid var(--obs-blue-bright);
+  background: rgba(37, 99, 235, 0.16);
+  display: grid;
+  place-items: center;
+  color: var(--obs-blue-sky);
+  flex-shrink: 0;
+}
+
+.obs-brand-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+}
+
+.obs-brand-sub {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--obs-text-secondary);
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.obs-pill-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.obs-top-center {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(440px, calc(100vw - 320px));
+}
+
+.obs-search-bar {
+  width: 100%;
+  height: 38px;
+  border-radius: var(--obs-radius-pill);
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.obs-search-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--obs-text-primary);
+  font-family: var(--obs-font-sans);
+  font-size: 12.5px;
+}
+
+.obs-search-input::placeholder {
+  color: var(--obs-text-secondary);
+}
+
+.obs-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--obs-radius-pill);
+  gap: 2px;
+}
+
+.obs-segmented .obs-btn {
+  border: none;
+  background: transparent;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.obs-segmented .obs-btn--active {
+  background: var(--obs-blue);
+  color: #f8fafc;
+}
+
+.obs-top-right {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 20;
+}
+
+.obs-bottom-right-stack {
+  position: fixed;
+  right: 14px;
+  bottom: 78px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.obs-zoom-rail {
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.obs-zoom-btn {
+  appearance: none;
+  width: 34px;
+  height: 32px;
+  border: none;
+  border-bottom: 1px solid var(--obs-border);
+  background: var(--obs-hud-bg);
+  color: var(--obs-text-primary);
+  font-family: var(--obs-font-mono);
+  font-size: 15px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.obs-zoom-btn:last-child {
+  border-bottom: none;
+}
+
+.obs-zoom-btn:hover {
+  background: var(--obs-hud-hover);
+}
+
+.obs-station-card {
+  border-radius: var(--obs-radius-card);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 285px;
+}
+
+.obs-station-temp {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--obs-text-primary);
+}
+
+.obs-station-city {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--obs-text-primary);
+}
+
+.obs-station-meta {
+  font-size: 11px;
+  color: var(--obs-text-secondary);
+  margin-top: 2px;
+}
+
+.obs-timeline-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 20;
+  width: min(740px, calc(100vw - 120px));
+  border-radius: var(--obs-radius-card);
+  padding: 9px 14px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.obs-transport-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.obs-transport-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.obs-ctrl-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--obs-text-secondary);
+  font-family: var(--obs-font-mono);
+  font-size: 11px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.obs-ctrl-btn:hover {
+  color: var(--obs-text-primary);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.obs-ctrl-btn--active {
+  background: var(--obs-blue);
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.obs-model-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  color: #93c5fd;
+}
+
+.obs-scrubber-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10.5px;
+  color: var(--obs-text-secondary);
+}
+
+.obs-range {
+  flex: 1;
+  accent-color: var(--obs-blue-bright);
+  height: 4px;
+  cursor: pointer;
+}
+
+.obs-bottom-right-corner {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--obs-text-secondary);
+}
+
+/* Deep Space Navy Overrides inside Live Explore Stage */
+.mausam-explore-stage {
+  --m-canvas: #05080f;
+  --m-surface-1: #0b101b;
+  --m-surface-2: #141c2e;
+  --m-surface-3: #1e293b;
+  --m-surface-inset: #070b14;
+  --m-border: rgba(148, 163, 184, 0.16);
+  --m-border-strong: rgba(148, 163, 184, 0.28);
+  --m-text-primary: #f8fafc;
+  --m-text-secondary: #94a3b8;
+  --m-text-muted: #64748b;
+  --m-accent: #2563eb;
+  --m-accent-strong: #3b82f6;
+  --m-accent-soft: rgba(37, 99, 235, 0.18);
+  --m-on-accent: #f8fafc;
+  --m-watch: #f59e0b;
+  --m-watch-soft: rgba(245, 158, 11, 0.16);
+  background: radial-gradient(circle at 50% 46%, #0b1324 0%, #060a14 58%, #04070d 100%);
+}
+
+/* Scoped Royal-Blue Active Glow for Explore Mode & Projection Pills */
+.explore-brand-bar .obs-glow-active,
+.mausam-explore-stage .obs-glow-active {
+  box-shadow: 0 0 18px rgba(37, 99, 235, 0.45);
+}
+
+/* Compact Telemetry Corner Pill inside Explore Stage */
+.obs-live-corner-pill {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--obs-radius-pill);
+  font-family: var(--obs-font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--obs-text-secondary);
+}
+
+@media (max-width: 820px) {
+  .obs-top-center {
+    top: auto;
+    bottom: 138px;
+    left: 14px;
+    transform: none;
+    width: calc(100vw - 28px);
+  }
+  .obs-timeline-dock {
+    width: calc(100vw - 28px);
+    left: 14px;
+    transform: none;
+  }
+  .obs-bottom-right-stack {
+    bottom: 196px;
+  }
+}
+
+@media (max-height: 680px) {
+  .obs-brand-sub-label,
+  .obs-brand-sub,
+  .obs-station-meta {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .obs-btn,
+  .obs-ctrl-btn {
+    transition: none;
+  }
+}

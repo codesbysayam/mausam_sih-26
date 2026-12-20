@@ -103,7 +103,7 @@ export const FieldLocationSelector: React.FC<FieldLocationSelectorProps> = ({
                 onClick={() => onSelectCrop(crop)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-mono font-bold transition-all flex items-center gap-2 cursor-pointer ${
                   isSelected
-                    ? 'bg-[#10B981] text-[#07130E] shadow-lg shadow-[#10B981]/20 scale-105'
+                    ? 'bg-[#3B82F6] text-[#07130E] shadow-lg shadow-[#3B82F6]/20 scale-105'
                     : 'bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] border border-[var(--m-border)] hover:border-[var(--m-accent)]/40 hover:text-[var(--m-text-primary)]'
                 }`}
               >

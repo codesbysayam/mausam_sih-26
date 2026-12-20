@@ -170,7 +170,7 @@ export const CrowdsourceView: React.FC = () => {
             setIsModalOpen(true);
             setSubmissionSuccess(null);
           }}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[var(--m-accent)] text-[var(--m-on-accent)] font-label-caps text-xs uppercase font-bold hover:bg-[var(--m-accent-hover)] transition-all cursor-pointer shadow-lg hover:shadow-[#C5A46D]/20 shrink-0"
+          className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[var(--m-accent)] text-[var(--m-on-accent)] font-label-caps text-xs uppercase font-bold hover:bg-[var(--m-accent-hover)] transition-all cursor-pointer shadow-lg hover:shadow-[#3B82F6]/20 shrink-0"
         >
           <span className="material-symbols-outlined text-[20px]">add_circle</span>
           <span>+ Start New Observation</span>
@@ -179,13 +179,13 @@ export const CrowdsourceView: React.FC = () => {
 
       {/* Success Notification Banner */}
       {submissionSuccess && (
-        <div className="bg-[#4edea3]/15 border border-[#4edea3]/40 rounded-lg p-4 flex items-center justify-between gap-3 text-[var(--m-text-primary)]">
+        <div className="bg-[#60A5FA]/15 border border-[#60A5FA]/40 rounded-lg p-4 flex items-center justify-between gap-3 text-[var(--m-text-primary)]">
           <div className="flex items-center gap-3">
-            <span className="material-symbols-outlined text-[#4edea3] text-[24px]">
+            <span className="material-symbols-outlined text-[#60A5FA] text-[24px]">
               check_circle
             </span>
             <div>
-              <p className="font-label-caps text-xs uppercase text-[#4edea3] font-bold">
+              <p className="font-label-caps text-xs uppercase text-[#60A5FA] font-bold">
                 Report Successfully Transmitted to IMD Central Server
               </p>
               <p className="font-data-sm text-xs text-[var(--m-text-secondary)]">
@@ -228,7 +228,7 @@ export const CrowdsourceView: React.FC = () => {
         <div className="flex items-center gap-3 text-xs text-[var(--m-text-secondary)]">
           <span>{filteredReports.length} Ground Reports</span>
           <span>•</span>
-          <span className="text-[#4edea3] font-semibold">IMD Verified Feed</span>
+          <span className="text-[#60A5FA] font-semibold">IMD Verified Feed</span>
         </div>
       </div>
 
@@ -264,7 +264,7 @@ export const CrowdsourceView: React.FC = () => {
                     </div>
                   </div>
 
-                  <span className="px-2 py-0.5 rounded bg-[#4edea3]/20 text-[#4edea3] text-[9px] font-mono font-bold border border-[#4edea3]/30">
+                  <span className="px-2 py-0.5 rounded bg-[#60A5FA]/20 text-[#60A5FA] text-[9px] font-mono font-bold border border-[#60A5FA]/30">
                     {rep.status}
                   </span>
                 </div>
@@ -377,7 +377,7 @@ export const CrowdsourceView: React.FC = () => {
                     type="button"
                     onClick={handleDetectLocation}
                     disabled={isDetectingLocation}
-                    className="flex items-center gap-1 text-[10px] font-mono text-[#4edea3] hover:underline cursor-pointer"
+                    className="flex items-center gap-1 text-[10px] font-mono text-[#60A5FA] hover:underline cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[14px]">
                       {isDetectingLocation ? 'sync' : 'my_location'}
@@ -519,7 +519,7 @@ export const CrowdsourceView: React.FC = () => {
                 />
 
                 {uploadedFile && (
-                  <div className="mt-2.5 p-2 rounded bg-[var(--m-surface-1)] card-border flex items-center justify-between text-xs font-data-sm text-[#4edea3]">
+                  <div className="mt-2.5 p-2 rounded bg-[var(--m-surface-1)] card-border flex items-center justify-between text-xs font-data-sm text-[#60A5FA]">
                     <div className="flex items-center gap-2">
                       <span className="material-symbols-outlined text-[16px]">
                         {uploadedFile.type === 'photo' ? 'image' : 'videocam'}

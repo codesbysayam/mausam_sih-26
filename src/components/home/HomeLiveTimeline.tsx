@@ -66,7 +66,7 @@ export const HomeLiveTimeline: React.FC<HomeLiveTimelineProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[var(--m-text-secondary)]">
-          <span className="w-2 h-2 rounded-full bg-[#2ECC71]" />
+          <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
           <span>IMD-GFS / WRF Surface Grid</span>
           <span className="hidden md:inline text-[var(--m-text-muted)]">|</span>
           <span className="text-[var(--m-accent)]">{modelRunTime}</span>
@@ -115,7 +115,7 @@ export const HomeLiveTimeline: React.FC<HomeLiveTimelineProps> = ({
                     <span
                       className={`text-[8px] font-mono font-bold px-1 rounded uppercase ${
                         isNow
-                          ? 'text-[#2ECC71] bg-[#008000]/20'
+                          ? 'text-[#3B82F6] bg-[#1D4ED8]/20'
                           : 'text-[var(--m-accent)] bg-[var(--m-accent-soft)]'
                       }`}
                     >

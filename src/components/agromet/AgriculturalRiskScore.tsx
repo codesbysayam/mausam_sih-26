@@ -26,9 +26,9 @@ export const AgriculturalRiskScore: React.FC<AgriculturalRiskScoreProps> = ({ bu
   const farmStatus = 'Favorable Conditions';
 
   const breakdownMetrics = [
-    { name: 'Weather Index', score: 82, color: '#C5A46D' },
-    { name: 'Soil State', score: 68, color: '#2ECC71' },
-    { name: 'Rainfall Influx', score: 74, color: '#78AEB6' },
+    { name: 'Weather Index', score: 82, color: '#3B82F6' },
+    { name: 'Soil State', score: 68, color: '#3B82F6' },
+    { name: 'Rainfall Influx', score: 74, color: '#60A5FA' },
     { name: 'Disease Inoculum', score: 56, color: '#EF4444' },
     { name: 'Field Operations', score: 79, color: '#A855F7' },
   ];
@@ -75,7 +75,7 @@ export const AgriculturalRiskScore: React.FC<AgriculturalRiskScoreProps> = ({ bu
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 border-b border-[var(--m-border)] gap-3">
         <div>
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#2ECC71]/15 border border-[#2ECC71]/30 flex items-center justify-center text-[#2ECC71]">
+            <div className="w-8 h-8 rounded-xl bg-[#3B82F6]/15 border border-[#3B82F6]/30 flex items-center justify-center text-[#3B82F6]">
               <Activity className="w-4 h-4" />
             </div>
             <h2 className="text-xl sm:text-2xl font-black text-white uppercase tracking-tight">
@@ -90,7 +90,7 @@ export const AgriculturalRiskScore: React.FC<AgriculturalRiskScoreProps> = ({ bu
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs text-[var(--m-accent)] font-mono self-start sm:self-auto">
           <span>Model-Derived Ensemble</span>
           <span className="text-[var(--m-text-muted)]">•</span>
-          <span className="text-[#2ECC71]">Verified</span>
+          <span className="text-[#3B82F6]">Verified</span>
         </div>
       </div>
 
@@ -100,12 +100,12 @@ export const AgriculturalRiskScore: React.FC<AgriculturalRiskScoreProps> = ({ bu
         <div className="lg:col-span-5 rounded-2xl bg-[var(--m-surface-inset)] border border-[var(--m-border)] p-6 flex flex-col justify-between shadow-inner">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--m-border)]">
             <div>
-              <span className="text-[11px] font-bold text-[#2ECC71] uppercase font-mono tracking-wider block">
+              <span className="text-[11px] font-bold text-[#3B82F6] uppercase font-mono tracking-wider block">
                 Agronomic Index
               </span>
               <h3 className="text-lg font-bold text-white">Today&apos;s Farm Score</h3>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#2ECC71]/15 text-[#2ECC71] border border-[#2ECC71]/30 text-xs font-mono font-bold">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/30 text-xs font-mono font-bold">
               {farmStatus}
             </span>
           </div>
@@ -126,7 +126,7 @@ export const AgriculturalRiskScore: React.FC<AgriculturalRiskScoreProps> = ({ bu
                   cx="55"
                   cy="55"
                   r={radius}
-                  className="stroke-[#2ECC71] transition-all duration-700"
+                  className="stroke-[#3B82F6] transition-all duration-700"
                   strokeWidth="8"
                   strokeDasharray={circumference}
                   strokeDashoffset={strokeDashoffset}
@@ -300,7 +300,7 @@ export const AgriculturalRiskScore: React.FC<AgriculturalRiskScoreProps> = ({ bu
 
               <div className="p-3 rounded-xl bg-[var(--m-surface-1)] border border-[var(--m-border)] text-[11px] text-[var(--m-text-muted)] flex items-center justify-between">
                 <span>Data Mode:</span>
-                <span className="text-[#2ECC71] font-mono font-semibold">Live Sensor Telemetry + NWP</span>
+                <span className="text-[#3B82F6] font-mono font-semibold">Live Sensor Telemetry + NWP</span>
               </div>
             </div>
           </div>

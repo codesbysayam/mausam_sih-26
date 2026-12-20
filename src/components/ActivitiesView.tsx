@@ -37,8 +37,8 @@ export const ActivitiesView: React.FC = () => {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#2ECC71] animate-pulse"></span>
-            <span className="text-xs text-[#2ECC71] font-bold">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#3B82F6] animate-pulse"></span>
+            <span className="text-xs text-[#3B82F6] font-bold">
               Suitability: {profile.suitabilityScore}/100
             </span>
           </div>
@@ -60,7 +60,7 @@ export const ActivitiesView: React.FC = () => {
               >
                 <span
                   className="material-symbols-outlined text-[24px]"
-                  style={{ color: isSelected ? '#C5A46D' : '#898B83' }}
+                  style={{ color: isSelected ? '#3B82F6' : '#898B83' }}
                 >
                   {sport.icon}
                 </span>
@@ -75,7 +75,7 @@ export const ActivitiesView: React.FC = () => {
         {/* Actionable Windows Banner */}
         <div className="bg-[var(--m-surface-1)] card-border rounded-xl p-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
           <div>
-            <span className="text-xs uppercase text-[#2ECC71] font-bold">
+            <span className="text-xs uppercase text-[#3B82F6] font-bold">
               Recommended Training Window
             </span>
             <h3 className="font-h3 text-2xl md:text-3xl font-bold text-[var(--m-text-primary)] mt-1">
@@ -89,7 +89,7 @@ export const ActivitiesView: React.FC = () => {
             <span className="text-[10px] uppercase text-[var(--m-text-secondary)]">
               Thermal Stress
             </span>
-            <p className="text-lg text-[#2ECC71] font-bold">
+            <p className="text-lg text-[#3B82F6] font-bold">
               {profile.thermalStress}
             </p>
           </div>
@@ -117,7 +117,7 @@ export const ActivitiesView: React.FC = () => {
                   <span className="text-[11px] text-[var(--m-text-secondary)]">{h.time}</span>
                   <span
                     className="text-sm font-bold"
-                    style={{ color: isGood ? '#2ECC71' : isFair ? '#FFB703' : '#E74C3C' }}
+                    style={{ color: isGood ? '#3B82F6' : isFair ? '#FFB703' : '#E74C3C' }}
                   >
                     {score}
                   </span>

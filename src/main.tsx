@@ -7,6 +7,7 @@ import { ProviderStoreProvider } from './store/providerStore';
 import { ExperienceMode, ExperienceProvider } from './context/ExperienceContext';
 import { MotionProvider } from './motion';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { clearAppCachesAndReload } from './utils/cacheRecovery';
 import './index.css';
 
 export const REACT_MOUNTED_EVENT = 'mausam:react-mounted';
@@ -22,7 +23,7 @@ declare global {
 
 /**
  * Unregisters active Service Workers, purges CacheStorage entries, and forces
- * a cache-busted reload to recover cleanly from stale chunk or module failures.
+ * a guarded cache-busted reload to recover cleanly from stale chunk failures.
  */
 export async function clearObservatoryCacheAndReload(): Promise<void> {
   if (typeof window === 'undefined') return;
@@ -30,32 +31,7 @@ export async function clearObservatoryCacheAndReload(): Promise<void> {
     await window.__mausamClearCacheAndReload();
     return;
   }
-
-  try {
-    if ('serviceWorker' in navigator) {
-      const registrations = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(registrations.map((reg) => reg.unregister().catch(() => false)));
-    }
-  } catch {
-    // Ignore restricted iframe SW errors
-  }
-
-  try {
-    if ('caches' in window) {
-      const cacheNames = await window.caches.keys();
-      await Promise.all(cacheNames.map((name) => window.caches.delete(name).catch(() => false)));
-    }
-  } catch {
-    // Ignore restricted CacheStorage errors
-  }
-
-  try {
-    const nextUrl = new URL(window.location.href);
-    nextUrl.searchParams.set('_mausam_reload', String(Date.now()));
-    window.location.replace(nextUrl.toString());
-  } catch {
-    window.location.reload();
-  }
+  await clearAppCachesAndReload();
 }
 
 /**
@@ -85,7 +61,7 @@ export function renderStartupRecoveryMessage(reason?: string): void {
     clearBtn.id = 'mausam-boot-clear-cache-btn';
     clearBtn.textContent = 'Clear Cache & Reload';
     clearBtn.style.cssText =
-      'min-height:42px;padding:10px 18px;border-radius:8px;border:none;background:#C5A46D;color:#0B0C0D;font-weight:700;font-size:12px;cursor:pointer;';
+      'min-height:42px;padding:10px 18px;border-radius:8px;border:none;background:#3B82F6;color:#090A0F;font-weight:700;font-size:12px;cursor:pointer;';
     clearBtn.onclick = () => {
       void clearObservatoryCacheAndReload();
     };

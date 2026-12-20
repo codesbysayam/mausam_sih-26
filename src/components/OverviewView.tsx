@@ -109,7 +109,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="md:col-span-4 bg-[var(--m-surface-2)] card-border rounded-xl p-3.5 flex items-center justify-between shadow-md">
           <div className="flex flex-col">
             <span className="text-[12px] text-[var(--m-accent)] font-semibold flex items-center gap-1.5">
-              <span className={`w-2 h-2 rounded-full ${weather.isLive ? 'bg-[#2ECC71] animate-pulse' : 'bg-[#E67E22]'}`}></span>
+              <span className={`w-2 h-2 rounded-full ${weather.isLive ? 'bg-[#3B82F6] animate-pulse' : 'bg-[#E67E22]'}`}></span>
               {weather.isLive ? `Live ${weather.source || 'Operational'} Telemetry Feed` : 'Local Sensor Model'}
             </span>
             <span className="text-xs text-[var(--m-text-secondary)] mt-0.5">
@@ -184,7 +184,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
 
               {/* Station Status Pill */}
-              <span className="px-2.5 py-1 rounded bg-[#2ECC71]/20 text-[#2ECC71] text-[11px] font-semibold border border-[#2ECC71]/30 shrink-0">
+              <span className="px-2.5 py-1 rounded bg-[#3B82F6]/20 text-[#3B82F6] text-[11px] font-semibold border border-[#3B82F6]/30 shrink-0">
                 {weather.isLive ? 'Active Transmission' : 'Synchronized'}
               </span>
             </div>
@@ -379,7 +379,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <span className="text-base font-bold text-[var(--m-text-primary)] my-0.5">
                 {hasHum ? `${weather.humidity}%` : '—'}
               </span>
-              <span className="text-[10px] text-[#2ECC71] block truncate">
+              <span className="text-[10px] text-[#3B82F6] block truncate">
                 Dew Pt: {isNum(weather.dewPoint) ? `${weather.dewPoint}°C` : '—'}
               </span>
             </div>
@@ -426,7 +426,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <span className="text-[10px] font-normal text-[var(--m-text-secondary)]">grains/m³</span>
                 )}
               </span>
-              <span className="text-[10px] text-[#2ECC71] block truncate">
+              <span className="text-[10px] text-[#3B82F6] block truncate">
                 Risk: {weather.pollen || 'Unavailable'}
               </span>
             </div>
@@ -509,7 +509,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 {selectedPersona === 'fitness' && (
                   <div>
                     <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="text-[#2ECC71] font-semibold flex items-center gap-1">
+                      <span className="text-[#3B82F6] font-semibold flex items-center gap-1">
                         <span className="material-symbols-outlined text-[16px]">check_circle</span>
                         {hasTemp ? 'Outdoor Activity Guidance' : 'Awaiting Telemetry'}
                       </span>
@@ -564,7 +564,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 {selectedPersona === 'agriculture' && (
                   <div>
                     <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="text-[#2ECC71] font-semibold flex items-center gap-1">
+                      <span className="text-[#3B82F6] font-semibold flex items-center gap-1">
                         <span className="material-symbols-outlined text-[16px]">agriculture</span>
                         Field &amp; Crop Advisory
                       </span>
@@ -580,7 +580,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 {selectedPersona === 'health' && (
                   <div>
                     <div className="flex items-center justify-between text-xs mb-1">
-                      <span className="text-[#2ECC71] font-semibold flex items-center gap-1">
+                      <span className="text-[#3B82F6] font-semibold flex items-center gap-1">
                         <span className="material-symbols-outlined text-[16px]">air</span>
                         Air Quality: {isNum(weather.aqi) ? `AQI ${weather.aqi}` : isNum(weather.aqiPm25) ? `${weather.aqiPm25} µg/m³` : '—'} ({weather.aqiStatus || 'Unavailable'})
                       </span>
@@ -631,10 +631,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             {/* Agromet Shortcut */}
             <div
               onClick={() => onNavigateTab && onNavigateTab('agromet')}
-              className="p-4 rounded-xl card-border bg-[var(--m-surface-2)] hover:border-[#2ECC71] shadow-md transition-all cursor-pointer flex flex-col justify-between"
+              className="p-4 rounded-xl card-border bg-[var(--m-surface-2)] hover:border-[#3B82F6] shadow-md transition-all cursor-pointer flex flex-col justify-between"
             >
               <div className="flex items-center gap-2 mb-1.5">
-                <span className="material-symbols-outlined text-[#2ECC71] text-[20px]">
+                <span className="material-symbols-outlined text-[#3B82F6] text-[20px]">
                   agriculture
                 </span>
                 <span className="text-xs font-bold text-[var(--m-text-primary)]">Agromet Bulletins</span>
@@ -642,7 +642,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <p className="text-[11px] text-[var(--m-text-secondary)] leading-snug">
                 Crop-specific farming weather advisories.
               </p>
-              <span className="text-[11px] text-[#2ECC71] font-semibold mt-2 block">
+              <span className="text-[11px] text-[#3B82F6] font-semibold mt-2 block">
                 Read Meghdoot &rarr;
               </span>
             </div>
@@ -694,7 +694,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               onClick={() => setChartMode('humidity')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                 chartMode === 'humidity'
-                  ? 'bg-[#2ECC71] text-[var(--m-on-accent)]'
+                  ? 'bg-[#3B82F6] text-[var(--m-on-accent)]'
                   : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
               }`}
             >
@@ -724,7 +724,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div className="bg-[var(--m-surface-1)] p-3 rounded-lg border border-[rgba(226, 219, 200,0.12)]">
             <span className="text-[11px] text-[var(--m-text-secondary)] block">Mean Humidity</span>
             <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-lg font-bold text-[#2ECC71]">{avgHumidity !== null ? `${avgHumidity}%` : '—'}</span>
+              <span className="text-lg font-bold text-[#3B82F6]">{avgHumidity !== null ? `${avgHumidity}%` : '—'}</span>
               <span className="text-[10px] text-[var(--m-text-secondary)]">(Relative avg)</span>
             </div>
           </div>
@@ -751,8 +751,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <stop offset="95%" stopColor="#FFB703" stopOpacity={0.0} />
                 </linearGradient>
                 <linearGradient id="humidityGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#2ECC71" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#2ECC71" stopOpacity={0.0} />
+                  <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.35} />
+                  <stop offset="95%" stopColor="#3B82F6" stopOpacity={0.0} />
                 </linearGradient>
               </defs>
 
@@ -784,8 +784,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 yAxisId="right"
                 orientation="right"
                 domain={[30, 100]}
-                stroke="#2ECC71"
-                tick={{ fill: '#2ECC71', fontSize: 11, fontFamily: 'Noto Sans, sans-serif' }}
+                stroke="#3B82F6"
+                tick={{ fill: '#3B82F6', fontSize: 11, fontFamily: 'Noto Sans, sans-serif' }}
                 tickLine={{ stroke: 'rgba(226, 219, 200,0.12)' }}
                 unit="%"
                 hide={chartMode === 'temp'}
@@ -805,7 +805,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             <span>Temperature:</span>
                             <span className="font-bold">{data.temp} °C</span>
                           </div>
-                          <div className="flex justify-between gap-4 text-[#2ECC71]">
+                          <div className="flex justify-between gap-4 text-[#3B82F6]">
                             <span>Relative Humidity:</span>
                             <span className="font-bold">{data.humidity} %</span>
                           </div>
@@ -852,7 +852,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   type="monotone"
                   dataKey="humidity"
                   name="Relative Humidity (%)"
-                  stroke="#2ECC71"
+                  stroke="#3B82F6"
                   strokeWidth={2.5}
                   fillOpacity={1}
                   fill="url(#humidityGradient)"

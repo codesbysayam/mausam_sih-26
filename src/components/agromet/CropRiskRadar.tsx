@@ -49,7 +49,7 @@ export const CropRiskRadar: React.FC<CropRiskRadarProps> = ({
       name: 'Waterlogging & Root Asphyxiation',
       level: 'LOW RISK',
       score: 28,
-      color: '#10B981',
+      color: '#3B82F6',
       icon: Droplets,
       driver: 'Normal field drainage channels operational',
       recommendation: 'Ensure perimeter bunds have unblocked spillway outlets.',
@@ -59,7 +59,7 @@ export const CropRiskRadar: React.FC<CropRiskRadarProps> = ({
       name: 'Heat Shock & Scorching',
       level: 'LOW RISK',
       score: 22,
-      color: '#10B981',
+      color: '#3B82F6',
       icon: ThermometerSnowflake,
       driver: 'Max temperature 31-33°C remains within safety margin',
       recommendation: 'No thermal mitigation required for current crop stage.',
@@ -69,7 +69,7 @@ export const CropRiskRadar: React.FC<CropRiskRadarProps> = ({
       name: 'Lodging & Mechanical Wind Drag',
       level: 'LOW RISK',
       score: 18,
-      color: '#10B981',
+      color: '#3B82F6',
       icon: Wind,
       driver: 'Surface wind gusts <15 km/h',
       recommendation: 'Safe conditions; no propping needed for current crop height.',
@@ -192,7 +192,7 @@ export const CropRiskRadar: React.FC<CropRiskRadarProps> = ({
             </div>
 
             {/* Organic Remedy */}
-            <div className="p-3.5 rounded-2xl bg-[var(--m-surface-inset)] border border-[#10B981]/30 space-y-1.5 text-xs">
+            <div className="p-3.5 rounded-2xl bg-[var(--m-surface-inset)] border border-[#3B82F6]/30 space-y-1.5 text-xs">
               <div className="flex items-center gap-1.5 text-[var(--m-ok)] font-mono font-bold">
                 <Leaf className="w-3.5 h-3.5" />
                 <span>Organic &amp; Biological Defense</span>

@@ -127,7 +127,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
         }
 
         // 1. Dark Theme Background Fill
-        ctx.fillStyle = '#111314';
+        ctx.fillStyle = '#090A0F';
         ctx.fillRect(0, 0, width, height);
 
         // 2. Subtle Grid overlay
@@ -147,7 +147,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
         }
 
         // 3. Draw Header Bar
-        ctx.fillStyle = '#202424';
+        ctx.fillStyle = '#171A25';
         ctx.fillRect(0, 0, width, 80);
         ctx.strokeStyle = 'rgba(226, 219, 200, 0.15)';
         ctx.beginPath();
@@ -156,7 +156,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
         ctx.stroke();
 
         // MAUSAM Logo / Header text
-        ctx.fillStyle = '#C5A46D';
+        ctx.fillStyle = '#3B82F6';
         ctx.font = 'bold 22px "Noto Sans", sans-serif';
         ctx.fillText('MAUSAM', 32, 45);
 
@@ -165,7 +165,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
         ctx.fillText('• Doppler Weather Radar (DWR) Live Mosaic', 135, 45);
 
         // Layer and Timestamp Badges
-        ctx.fillStyle = '#C5A46D';
+        ctx.fillStyle = '#3B82F6';
         ctx.font = '500 14px "Noto Sans", sans-serif';
         const layerTitle = activeLayer === 'radar' 
           ? 'Doppler Echoes' 
@@ -194,7 +194,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
         ctx.drawImage(image, mapX, mapY, 800, 820);
 
         // 5. Draw Footer Bar & Attribution
-        ctx.fillStyle = '#202424';
+        ctx.fillStyle = '#171A25';
         ctx.fillRect(0, height - 60, width, 60);
         ctx.strokeStyle = 'rgba(226, 219, 200, 0.15)';
         ctx.beginPath();
@@ -258,7 +258,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
           <div>
             <h3 className="text-sm text-[var(--m-text-primary)] font-bold flex items-center gap-2">
               Pan-India Dynamic Doppler Weather Radar (DWR)
-              <span className="px-2 py-0.5 rounded bg-[#2ECC71]/20 text-[#2ECC71] text-[11px] border border-[#2ECC71]/30 font-semibold">
+              <span className="px-2 py-0.5 rounded bg-[#3B82F6]/20 text-[#3B82F6] text-[11px] border border-[#3B82F6]/30 font-semibold">
                 Live Mosaic
               </span>
             </h3>
@@ -313,7 +313,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
 
       {/* Snapshot Toast Confirmation */}
       {captureMessage && (
-        <div className="absolute top-18 right-6 z-40 bg-[#2ECC71] text-[var(--m-on-accent)] px-4 py-2 rounded-lg font-semibold text-xs shadow-2xl flex items-center gap-2 animate-bounce">
+        <div className="absolute top-18 right-6 z-40 bg-[#3B82F6] text-[var(--m-on-accent)] px-4 py-2 rounded-lg font-semibold text-xs shadow-2xl flex items-center gap-2 animate-bounce">
           <span className="material-symbols-outlined text-[18px]">check_circle</span>
           {captureMessage}
         </div>
@@ -377,7 +377,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
             <span className="text-[11px] font-bold text-[var(--m-accent)]">
               {selectedStation.code}
             </span>
-            <span className="px-2 py-0.5 rounded bg-[#2ECC71]/20 text-[#2ECC71] text-[10px] font-semibold">
+            <span className="px-2 py-0.5 rounded bg-[#3B82F6]/20 text-[#3B82F6] text-[10px] font-semibold">
               {selectedStation.radarType || 'S-Band'}
             </span>
           </div>
@@ -406,7 +406,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
               <span
                 className="text-sm font-bold"
                 style={{
-                  color: selectedStation.pm25 > 100 ? '#F1C40F' : '#2ECC71',
+                  color: selectedStation.pm25 > 100 ? '#F1C40F' : '#3B82F6',
                 }}
               >
                 {selectedStation.pm25}
@@ -432,21 +432,21 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
             <defs>
               {/* Radial gradient for Radar Station Echoes */}
               <radialGradient id="radarSweepGradient" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#C5A46D" stopOpacity="0.85" />
-                <stop offset="40%" stopColor="#2ECC71" stopOpacity="0.55" />
+                <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.85" />
+                <stop offset="40%" stopColor="#3B82F6" stopOpacity="0.55" />
                 <stop offset="75%" stopColor="#F1C40F" stopOpacity="0.45" />
                 <stop offset="100%" stopColor="#E74C3C" stopOpacity="0" />
               </radialGradient>
 
               <linearGradient id="indiaLandGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#202424" />
+                <stop offset="0%" stopColor="#171A25" />
                 <stop offset="50%" stopColor="#18202B" />
                 <stop offset="100%" stopColor="#121820" />
               </linearGradient>
 
               <linearGradient id="monsoonPlume" x1="0%" y1="100%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#C5A46D" stopOpacity="0.5" />
-                <stop offset="50%" stopColor="#C5A46D" stopOpacity="0.35" />
+                <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.5" />
+                <stop offset="50%" stopColor="#3B82F6" stopOpacity="0.35" />
                 <stop offset="100%" stopColor="#2C2A38" stopOpacity="0.1" />
               </linearGradient>
             </defs>
@@ -479,8 +479,8 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
             {/* Gujarat Kathiawar Peninsula */}
             <path
               d="M 100 370 Q 70 410 110 430 Q 150 435 170 400"
-              fill="#202424"
-              stroke="#C5A46D"
+              fill="#171A25"
+              stroke="#3B82F6"
               strokeWidth="1.5"
               strokeOpacity="0.5"
             />
@@ -494,14 +494,14 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
             />
 
             {/* Andaman & Nicobar Islands */}
-            <g stroke="#C5A46D" strokeWidth="1.5" fill="#18202B" opacity="0.8">
+            <g stroke="#3B82F6" strokeWidth="1.5" fill="#18202B" opacity="0.8">
               <ellipse cx="680" cy="680" rx="6" ry="18" />
               <ellipse cx="690" cy="730" rx="5" ry="15" />
               <ellipse cx="700" cy="780" rx="7" ry="20" />
             </g>
 
             {/* Lakshadweep Archipelago */}
-            <g stroke="#C5A46D" strokeWidth="1.5" fill="#18202B" opacity="0.8">
+            <g stroke="#3B82F6" strokeWidth="1.5" fill="#18202B" opacity="0.8">
               <circle cx="210" cy="740" r="4" />
               <circle cx="215" cy="760" r="3" />
               <circle cx="220" cy="790" r="4" />
@@ -565,7 +565,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
                   cx="220"
                   cy="520"
                   r="90"
-                  fill="#C5A46D"
+                  fill="#3B82F6"
                   opacity="0.35"
                   filter="blur(20px)"
                 />
@@ -574,7 +574,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
 
             {/* 3. Wind Streamlines */}
             {activeLayer === 'wind' && (
-              <g stroke="#C5A46D" strokeWidth="2" strokeDasharray="6,6" opacity="0.8" fill="none">
+              <g stroke="#3B82F6" strokeWidth="2" strokeDasharray="6,6" opacity="0.8" fill="none">
                 <path d="M 100 600 Q 250 520 400 480 T 600 380" />
                 <path d="M 80 500 Q 220 440 380 390 T 580 300" />
                 <path d="M 120 700 Q 280 620 440 560 T 650 480" />
@@ -591,7 +591,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
                 {/* Deccan Warm Zone */}
                 <circle cx="340" cy="540" r="110" fill="#FFB703" filter="blur(35px)" />
                 {/* Himalayan Cool Zone */}
-                <ellipse cx="320" cy="110" rx="140" ry="40" fill="#C5A46D" filter="blur(25px)" />
+                <ellipse cx="320" cy="110" rx="140" ry="40" fill="#3B82F6" filter="blur(25px)" />
               </g>
             )}
 
@@ -601,7 +601,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
                 {/* Indo-Gangetic Plains Inversion Belt */}
                 <ellipse cx="330" cy="270" rx="160" ry="50" fill="#E74C3C" filter="blur(25px)" />
                 <circle cx="210" cy="490" r="70" fill="#F1C40F" filter="blur(25px)" />
-                <circle cx="370" cy="680" r="60" fill="#2ECC71" filter="blur(25px)" />
+                <circle cx="370" cy="680" r="60" fill="#3B82F6" filter="blur(25px)" />
               </g>
             )}
 
@@ -624,7 +624,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
                   <circle
                     r="45"
                     fill="none"
-                    stroke={isSelected ? '#C5A46D' : '#4A5568'}
+                    stroke={isSelected ? '#3B82F6' : '#4A5568'}
                     strokeWidth={isSelected ? '1.5' : '1'}
                     strokeDasharray={isSelected ? '3,3' : '2,2'}
                     opacity={isSelected ? '0.95' : '0.4'}
@@ -634,7 +634,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
                   {isSelected && (
                     <circle
                       r="45"
-                      fill="#C5A46D"
+                      fill="#3B82F6"
                       opacity="0.2"
                       className="animate-ping duration-1000"
                     />
@@ -643,8 +643,8 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
                   {/* Station Marker Node */}
                   <circle
                     r={isSelected || isHovered ? '7' : '5'}
-                    fill={isSelected ? '#C5A46D' : '#2ECC71'}
-                    stroke="#111314"
+                    fill={isSelected ? '#3B82F6' : '#3B82F6'}
+                    stroke="#090A0F"
                     strokeWidth="2"
                     className="transition-all"
                   />
@@ -653,7 +653,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
                   <text
                     x="12"
                     y="4"
-                    fill={isSelected ? '#C5A46D' : '#FFFFFF'}
+                    fill={isSelected ? '#3B82F6' : '#FFFFFF'}
                     fontSize={isSelected ? '12' : '10'}
                     fontWeight={isSelected ? 'bold' : 'normal'}
                     fontFamily="Noto Sans, system-ui, sans-serif"
@@ -675,7 +675,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
           <div className="flex items-center gap-1">
             <div className="w-4 h-2.5 rounded-xs bg-[var(--m-accent)]" title="Light Rain (15-25 dBZ)"></div>
             <span className="text-[9px] text-[var(--m-text-secondary)]">15</span>
-            <div className="w-4 h-2.5 rounded-xs bg-[#2ECC71]" title="Moderate Rain (25-35 dBZ)"></div>
+            <div className="w-4 h-2.5 rounded-xs bg-[#3B82F6]" title="Moderate Rain (25-35 dBZ)"></div>
             <span className="text-[9px] text-[var(--m-text-secondary)]">30</span>
             <div className="w-4 h-2.5 rounded-xs bg-[#F1C40F]" title="Heavy Rain (35-45 dBZ)"></div>
             <span className="text-[9px] text-[var(--m-text-secondary)]">45</span>

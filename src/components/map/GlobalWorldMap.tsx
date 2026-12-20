@@ -64,6 +64,16 @@ import {
   type ResolvedMapPlace,
 } from '../../services/map/reverseGeocodeService';
 import {
+  fetchMosdacSatelliteStatus,
+  MOSDAC_SECTOR_COORDS,
+  type MosdacChannelId,
+  type MosdacSatelliteStatus,
+} from '../../services/mosdacService';
+import {
+  fetchZoomDetailsInBbox,
+  type MapPoiItem,
+} from '../../services/locationAndPoi';
+import {
   extractClickedFeatureInfo,
   installGlobalGeographicLabels,
 } from './layers/installGlobalGeographicLabels';
@@ -74,17 +84,28 @@ import type {
   InspectedSpatialFeature,
   SpatialLayerId,
 } from '../../context/ExperienceContext';
-import { AlertTriangle, Compass, Globe2, Loader2, Map as MapIcon, RefreshCw } from 'lucide-react';
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  Compass,
+  Globe2,
+  Loader2,
+  Map as MapIcon,
+  MapPin,
+  RefreshCw,
+} from 'lucide-react';
 
 export interface GlobalWorldMapProps {
   selectedLocation: LocationRecord;
   weatherBundle: WeatherDataBundle;
   radarData?: RadarApiResponse | null;
   activeLayer: SpatialLayerId;
+  mosdacChannel?: MosdacChannelId;
   projection: GlobalMapProjection;
   onProjectionChange?: (projection: GlobalMapProjection) => void;
   timelineIndex: number;
-  playbackSpeed: 0.5 | 1 | 1.5 | 2;
+  playbackSpeed: 0.5 | 1 | 1.5 | 2 | 4;
   reducedMotion: boolean;
   windFlowPaused: boolean;
   cameraFlyTarget: { lat: number; lng: number; zoom?: number; distance?: number; nonce: number } | null;
@@ -197,6 +218,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   selectedLocation,
   radarData,
   activeLayer,
+  mosdacChannel = 'ir1',
   projection,
   onProjectionChange,
   timelineIndex,
@@ -232,7 +254,11 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const lastAppliedGridStyleRevRef = useRef<number>(-1);
   const geocodeControllerRef = useRef<AbortController | null>(null);
   const geocodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const poiControllerRef = useRef<AbortController | null>(null);
+  const poiTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastGeocodedCenterRef = useRef<{ lat: number; lng: number } | null>(null);
+  const lastMosdacImageUrlRef = useRef<string | null>(null);
+  const failedMosdacUrlsRef = useRef<Set<string>>(new Set());
 
   activeLayerRef.current = activeLayer;
   projectionRef.current = projection;
@@ -248,10 +274,13 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const [overlayNotice, setOverlayNotice] = useState<string | null>(null);
   const [styleProviderLabel, setStyleProviderLabel] = useState<string>('OpenFreeMap Dark Vector');
   const [globalField, setGlobalField] = useState<GlobalAtmosphericField | null>(null);
+  const [mosdacStatus, setMosdacStatus] = useState<MosdacSatelliteStatus | null>(null);
   const [styleRevision, setStyleRevision] = useState(0);
   const [resolvedMapPlace, setResolvedMapPlace] = useState<ResolvedMapPlace | null>(null);
   const [cameraZoom, setCameraZoom] = useState<number>(GLOBAL_MAP_CONFIG.zoom ?? 2.1);
   const [syncedRadarTimestamp, setSyncedRadarTimestamp] = useState<number | null>(null);
+  const [nearbyPois, setNearbyPois] = useState<MapPoiItem[]>([]);
+  const [poiListExpanded, setPoiListExpanded] = useState(false);
 
   // Resolve active RainViewer global radar frame synced to ForecastTimeline
   const activeRadarFrame = useMemo(() => {
@@ -299,15 +328,15 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
             ['linear'],
             ['get', 'temp'],
             -15,
-            '#6086B8',
+            '#1D4ED8',
             5,
-            '#78AEB6',
+            '#3B82F6',
             20,
-            '#89977B',
+            '#60A5FA',
             30,
-            '#E6B96B',
+            '#F59E0B',
             40,
-            '#E27B55',
+            '#EF4444',
           ],
         },
       });
@@ -338,7 +367,38 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       });
     }
 
-    // 2. Global Gold Observatory Anchors & Selected Location Beacon
+    // 1b. ISRO MOSDAC INSAT-3D/3DR Sector Coverage Footprint Outline
+    if (!map.getSource('mausam-mosdac-footprint-src')) {
+      const [tl, tr, br, bl] = MOSDAC_SECTOR_COORDS;
+      map.addSource('mausam-mosdac-footprint-src', {
+        type: 'geojson',
+        data: {
+          type: 'Feature',
+          properties: { name: 'ISRO MOSDAC INSAT-3D/3DR Sector' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [[tl, tr, br, bl, tl]],
+          },
+        },
+      });
+    }
+
+    if (!map.getLayer('mausam-mosdac-footprint-line')) {
+      map.addLayer({
+        id: 'mausam-mosdac-footprint-line',
+        type: 'line',
+        source: 'mausam-mosdac-footprint-src',
+        layout: { visibility: 'none' },
+        paint: {
+          'line-color': '#60A5FA',
+          'line-width': 1.5,
+          'line-dasharray': [3, 2],
+          'line-opacity': 0.85,
+        },
+      });
+    }
+
+    // 2. Global Royal-Blue & Amber Observatory Anchors & Selected Location Beacon
     if (!map.getSource('mausam-global-anchors')) {
       map.addSource('mausam-global-anchors', {
         type: 'geojson',
@@ -363,12 +423,17 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
             7,
             ['case', ['boolean', ['get', 'isSelected'], false], 15.5, 8.5],
           ],
-          'circle-color': '#E6B96B',
+          'circle-color': [
+            'case',
+            ['boolean', ['get', 'isSelected'], false],
+            '#F59E0B',
+            '#3B82F6',
+          ],
           'circle-opacity': [
             'case',
             ['boolean', ['get', 'isSelected'], false],
             0.28,
-            0.12,
+            0.16,
           ],
           'circle-stroke-width': [
             'case',
@@ -376,7 +441,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
             1.5,
             0,
           ],
-          'circle-stroke-color': '#E6B96B',
+          'circle-stroke-color': '#F59E0B',
         },
       });
     }
@@ -401,11 +466,11 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
           'circle-color': [
             'case',
             ['boolean', ['get', 'isSelected'], false],
-            '#F5D89E',
-            '#C5A46D',
+            '#F59E0B',
+            '#3B82F6',
           ],
           'circle-stroke-width': 1.25,
-          'circle-stroke-color': '#15191A',
+          'circle-stroke-color': '#05080F',
         },
       });
     }
@@ -443,8 +508,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         'text-optional': true,
       },
       paint: {
-        'text-color': '#D4CFC0',
-        'text-halo-color': 'rgba(15, 18, 18, 0.92)',
+        'text-color': '#CBD5E1',
+        'text-halo-color': 'rgba(5, 8, 15, 0.94)',
         'text-halo-width': 1.3,
       },
     });
@@ -467,9 +532,80 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         'text-optional': true,
       },
       paint: {
-        'text-color': '#F5D89E',
-        'text-halo-color': 'rgba(15, 18, 18, 0.95)',
+        'text-color': '#F8FAFC',
+        'text-halo-color': 'rgba(5, 8, 15, 0.95)',
         'text-halo-width': 1.5,
+      },
+    });
+
+    // Dynamic OpenStreetMap Overpass POIs (roads z14+, shops/landmarks/amenities z15.5+)
+    if (!map.getSource('mausam-overpass-pois')) {
+      map.addSource('mausam-overpass-pois', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: [] },
+      });
+    }
+
+    if (!map.getLayer('mausam-overpass-poi-dots')) {
+      map.addLayer(
+        {
+          id: 'mausam-overpass-poi-dots',
+          type: 'circle',
+          source: 'mausam-overpass-pois',
+          minzoom: 14,
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 2.5, 16, 4, 18, 5],
+            'circle-color': [
+              'match',
+              ['get', 'category'],
+              'landmark',
+              '#F59E0B',
+              'road',
+              '#60A5FA',
+              'shop',
+              '#93C5FD',
+              '#CBD5E1',
+            ],
+            'circle-stroke-width': 1,
+            'circle-stroke-color': '#05080F',
+            'circle-opacity': 0.9,
+          },
+        },
+        map.getLayer('mausam-anchor-halo') ? 'mausam-anchor-halo' : undefined
+      );
+    }
+
+    addMausamMapLayer({
+      id: 'mausam-overpass-poi-labels',
+      type: 'symbol',
+      source: 'mausam-overpass-pois',
+      minzoom: 14,
+      layout: {
+        'text-field': ['get', 'name'],
+        'text-font': [...MAUSAM_MAP_FONT],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10, 16, 11.2, 18, 12.2],
+        'text-offset': [0, 0.85],
+        'text-anchor': 'top',
+        'text-max-width': 10,
+        'text-padding': 4,
+        'text-allow-overlap': false,
+        'text-ignore-placement': false,
+        'text-optional': true,
+      },
+      paint: {
+        'text-color': [
+          'match',
+          ['get', 'category'],
+          'landmark',
+          '#FCD34D',
+          'road',
+          '#93C5FD',
+          'shop',
+          '#E2E8F0',
+          '#CBD5E1',
+        ],
+        'text-halo-color': 'rgba(5, 8, 15, 0.96)',
+        'text-halo-width': 1.4,
       },
     });
 
@@ -518,6 +654,64 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         }
       }
     }, 650);
+
+    // Fetch live OpenStreetMap Overpass roads (z14+) & shops/landmarks/amenities (z15.5+)
+    if (poiTimerRef.current) {
+      clearTimeout(poiTimerRef.current);
+    }
+    const z = map.getZoom();
+    if (z < 14) {
+      poiControllerRef.current?.abort();
+      setNearbyPois([]);
+      const poiSrc = map.getSource('mausam-overpass-pois') as GeoJSONSource | undefined;
+      if (poiSrc) {
+        poiSrc.setData({ type: 'FeatureCollection', features: [] });
+      }
+      return;
+    }
+
+    poiTimerRef.current = setTimeout(async () => {
+      const currentZoom = map.getZoom();
+      if (currentZoom < 14) return;
+      const bounds = map.getBounds();
+      poiControllerRef.current?.abort();
+      const controller = new AbortController();
+      poiControllerRef.current = controller;
+
+      try {
+        const items = await fetchZoomDetailsInBbox(
+          bounds.getSouth(),
+          bounds.getWest(),
+          bounds.getNorth(),
+          bounds.getEast(),
+          currentZoom,
+          controller.signal
+        );
+        if (controller.signal.aborted) return;
+        setNearbyPois(items);
+        const poiSrc = map.getSource('mausam-overpass-pois') as GeoJSONSource | undefined;
+        if (poiSrc) {
+          poiSrc.setData({
+            type: 'FeatureCollection',
+            features: items.map((item) => ({
+              type: 'Feature',
+              properties: {
+                id: item.id,
+                name: item.name,
+                category: item.category,
+                kind: item.kind,
+              },
+              geometry: {
+                type: 'Point',
+                coordinates: [item.lon, item.lat],
+              },
+            })),
+          });
+        }
+      } catch {
+        // Ignore aborted or offline Overpass requests cleanly
+      }
+    }, 520);
   }, []);
 
   // Initialize MapLibre GL JS once (strict single-mount, full cleanup)
@@ -581,6 +775,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       styleLoadedOnceRef.current = true;
       radarCrossfadeRef.current?.resetStyleBuffers();
       lastAppliedGridStyleRevRef.current = -1;
+      lastMosdacImageUrlRef.current = null;
       ensureNormalizedGlyphFonts();
       try {
         if (typeof map.setProjection === 'function') {
@@ -614,9 +809,24 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       const normalized = msg.toLowerCase();
       const category = classifyMapError(status, msg);
 
-      // Optional weather overlay errors (e.g., RainViewer radar tiles) must NEVER affect the basemap
+      // Optional weather overlay errors (e.g., RainViewer radar tiles or CORS-blocked MOSDAC imagery)
+      // must NEVER affect or reload the basemap.
       if (sourceId.includes('radar') || normalized.includes('rainviewer')) {
         setOverlayNotice(formatMapErrorMessage(category, 'Radar overlay'));
+        return;
+      }
+
+      if (sourceId.includes('mosdac') || normalized.includes('mausam.imd.gov.in')) {
+        if (lastMosdacImageUrlRef.current) {
+          failedMosdacUrlsRef.current.add(lastMosdacImageUrlRef.current);
+        }
+        if (map.getLayer('mausam-mosdac-image-layer')) {
+          map.setLayoutProperty('mausam-mosdac-image-layer', 'visibility', 'none');
+        }
+        if (activeLayerRef.current === 'mosdac' && map.getLayer('mausam-cloud-veil')) {
+          map.setLayoutProperty('mausam-cloud-veil', 'visibility', 'visible');
+        }
+        setOverlayNotice('ISRO MOSDAC direct image blocked by browser CORS · showing cloud cover grid');
         return;
       }
 
@@ -748,7 +958,11 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         reverseGeocodeGlobalPoint(lat, lng, hintName),
       ]);
 
-      const primaryTitle = clickedVectorFeature?.name || geoPlace?.name || fallbackLocation.city;
+      const primaryTitle =
+        clickedVectorFeature?.name ||
+        geoPlace?.locality ||
+        geoPlace?.name ||
+        fallbackLocation.city;
       const locality = geoPlace?.locality || (fallbackLocation.city !== primaryTitle ? fallbackLocation.city : undefined);
       const district = geoPlace?.district || (fallbackLocation.district !== primaryTitle ? fallbackLocation.district : undefined);
       const stateRegion = geoPlace?.state || fallbackLocation.state;
@@ -849,8 +1063,18 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     map.on('mouseleave', 'mausam-anchor-dots', handleMouseLeaveAnchor);
 
     const stopObservingResize = observeElementResize(container, () => {
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
       map.resize();
       resizeWindCanvasRef.current?.();
+      // Keep world globe aspect-balanced across resizes/rotations without overriding manual zoom
+      if (projectionRef.current === 'globe' && !map.isMoving() && map.getZoom() < 2.55) {
+        const nextZoom = computeInitialGlobeZoom(w, h);
+        if (Math.abs(map.getZoom() - nextZoom) > 0.16) {
+          map.easeTo({ zoom: nextZoom, duration: 240, essential: true });
+        }
+      }
     });
 
     return () => {
@@ -858,8 +1082,14 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         clearTimeout(geocodeTimerRef.current);
         geocodeTimerRef.current = null;
       }
+      if (poiTimerRef.current) {
+        clearTimeout(poiTimerRef.current);
+        poiTimerRef.current = null;
+      }
       geocodeControllerRef.current?.abort();
       geocodeControllerRef.current = null;
+      poiControllerRef.current?.abort();
+      poiControllerRef.current = null;
       detachViewportSync();
       unregisterMissingImageResolver();
       stopObservingResize();
@@ -933,8 +1163,66 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       }
     };
 
+    const mosdacUrl =
+      mosdacStatus?.ok && mosdacStatus.imageUrl && !failedMosdacUrlsRef.current.has(mosdacStatus.imageUrl)
+        ? mosdacStatus.imageUrl
+        : null;
+
     setVis('mausam-thermal-glow', activeLayer === 'conditions' || activeLayer === 'agromet' || activeLayer === 'aqi');
-    setVis('mausam-cloud-veil', activeLayer === 'satellite');
+    setVis(
+      'mausam-cloud-veil',
+      activeLayer === 'satellite' || (activeLayer === 'mosdac' && !mosdacUrl)
+    );
+    setVis('mausam-mosdac-footprint-line', activeLayer === 'mosdac');
+
+    const mosdacSourceId = 'mausam-mosdac-image-src';
+    const mosdacLayerId = 'mausam-mosdac-image-layer';
+    if (activeLayer === 'mosdac' && mosdacUrl) {
+      const existingImgSrc = map.getSource(mosdacSourceId) as
+        | { updateImage?: (opts: { url: string; coordinates: typeof MOSDAC_SECTOR_COORDS }) => void }
+        | undefined;
+      if (existingImgSrc && typeof existingImgSrc.updateImage === 'function') {
+        if (lastMosdacImageUrlRef.current !== mosdacUrl) {
+          try {
+            existingImgSrc.updateImage({
+              url: mosdacUrl,
+              coordinates: MOSDAC_SECTOR_COORDS,
+            });
+            lastMosdacImageUrlRef.current = mosdacUrl;
+          } catch {
+            failedMosdacUrlsRef.current.add(mosdacUrl);
+          }
+        }
+      } else if (!existingImgSrc) {
+        try {
+          map.addSource(mosdacSourceId, {
+            type: 'image',
+            url: mosdacUrl,
+            coordinates: MOSDAC_SECTOR_COORDS,
+          });
+          lastMosdacImageUrlRef.current = mosdacUrl;
+        } catch {
+          failedMosdacUrlsRef.current.add(mosdacUrl);
+        }
+      }
+      if (!map.getLayer(mosdacLayerId) && map.getSource(mosdacSourceId)) {
+        const beforeAnchor = map.getLayer('mausam-anchor-halo') ? 'mausam-anchor-halo' : undefined;
+        map.addLayer(
+          {
+            id: mosdacLayerId,
+            type: 'raster',
+            source: mosdacSourceId,
+            layout: { visibility: 'visible' },
+            paint: { 'raster-opacity': 0.72, 'raster-fade-duration': 200 },
+          },
+          beforeAnchor
+        );
+      } else if (map.getLayer(mosdacLayerId)) {
+        map.setLayoutProperty(mosdacLayerId, 'visibility', 'visible');
+      }
+    } else if (map.getLayer(mosdacLayerId)) {
+      map.setLayoutProperty(mosdacLayerId, 'visibility', 'none');
+    }
 
     const wantsRadar = activeLayer === 'radar' || activeLayer === 'rain';
     const frameTimestamp = activeRadarFrame?.frame?.time ?? null;
@@ -953,12 +1241,33 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     });
   }, [
     activeLayer,
+    mosdacStatus,
     activeRadarTileUrl,
     activeRadarFrame?.frame?.time,
     playbackSpeed,
     reducedMotion,
     styleRevision,
   ]);
+
+  // Fetch truthful ISRO MOSDAC / INSAT-3D/3DR status when MOSDAC layer is selected
+  useEffect(() => {
+    if (activeLayer !== 'mosdac') return;
+    const controller = new AbortController();
+    let cancelled = false;
+
+    fetchMosdacSatelliteStatus(mosdacChannel, controller.signal)
+      .then((status) => {
+        if (!cancelled) setMosdacStatus(status);
+      })
+      .catch(() => {
+        // Ignore abort errors cleanly
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [activeLayer, mosdacChannel]);
 
   // Respond to external camera flyTo commands (global search, station click, recenter World)
   useEffect(() => {
@@ -1172,9 +1481,9 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
           ctx.lineTo(nextPt.x, nextPt.y);
           ctx.strokeStyle =
             speedRatio > 0.68
-              ? `rgba(230, 185, 107, ${alpha.toFixed(3)})`
-              : `rgba(244, 242, 235, ${alpha.toFixed(3)})`;
-          ctx.lineWidth = speedRatio > 0.68 ? 1.55 : 1.15;
+              ? `rgba(245, 158, 11, ${(alpha * 0.92).toFixed(3)})`
+              : `rgba(96, 165, 250, ${(alpha * 0.9).toFixed(3)})`;
+          ctx.lineWidth = speedRatio > 0.68 ? 1.55 : 1.25;
           ctx.lineCap = 'round';
           ctx.stroke();
         }
@@ -1293,13 +1602,29 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         ? `RainViewer Global Radar (${activeRadarFrame.kind}) · ${activeRadarFrame.frame.formattedTime || activeRadarFrame.frame.relativeLabel || 'Live'}${isTimestampLocked ? ' · Synced' : ''}`
         : 'RainViewer Global Radar · Regional precipitation coverage where radar stations operate';
     }
+    if (activeLayer === 'mosdac') {
+      const bandLabel = mosdacChannel.toUpperCase();
+      if (mosdacStatus?.ok) {
+        return `ISRO MOSDAC · ${mosdacStatus.satellite} (${bandLabel}) · Live Sector Overlay`;
+      }
+      return `ISRO MOSDAC (${bandLabel}) · Direct feed offline · showing cloud cover grid`;
+    }
     if (activeLayer === 'wind') {
       return globalField?.status === 'LIVE'
         ? 'Global 10m Wind Streamlines · Open-Meteo Global Model Grid'
         : 'Syncing Open-Meteo Global 10m Wind Vectors…';
     }
     return `Global Coverage · ${styleProviderLabel}`;
-  }, [activeLayer, activeRadarFrame, globalField, overlayNotice, styleProviderLabel, syncedRadarTimestamp]);
+  }, [
+    activeLayer,
+    mosdacChannel,
+    mosdacStatus,
+    activeRadarFrame,
+    globalField,
+    overlayNotice,
+    styleProviderLabel,
+    syncedRadarTimestamp,
+  ]);
 
   return (
     <div
@@ -1315,23 +1640,27 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       {/* Real Global Wind Streamlines Overlay Canvas */}
       <canvas ref={windCanvasRef} className="global-wind-canvas" aria-hidden="true" />
 
-      {/* Top-Center Compact Projection Switcher (Globe / Flat Map), Live Map Centre Location & Attribution */}
-      <div className="pointer-events-none absolute top-[72px] left-1/2 -translate-x-1/2 z-20 hidden md:flex flex-col items-center gap-1.5 max-w-[calc(100vw-580px)]">
+      {/* Top-Center Projection Switcher (embedded mode only; Explore mode renders inside FloatingBrandBar center column to prevent collisions) */}
+      <div
+        className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 max-w-[calc(100vw-32px)] ${
+          embedded ? 'top-3' : 'explore-map-status-anchor hidden min-[1200px]:flex'
+        }`}
+      >
         <div className="flex items-center gap-2 max-w-full">
-          {onProjectionChange && (
+          {embedded && onProjectionChange && (
             <div
               role="group"
               aria-label="Map projection mode"
-              className="pointer-events-auto spatial-hud-surface rounded-[10px] p-1 flex items-center gap-0.5 shrink-0"
+              className="pointer-events-auto spatial-hud-surface rounded-full p-1 flex items-center gap-0.5 shrink-0"
             >
               <button
                 type="button"
                 onClick={() => onProjectionChange('globe')}
                 aria-pressed={projection === 'globe'}
-                className={`min-h-[30px] px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap ${
+                className={`min-h-[30px] px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap transition-colors ${
                   projection === 'globe'
-                    ? 'bg-[var(--m-accent)] text-[#111314]'
-                    : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
+                    ? 'bg-[#2563EB] text-[#F8FAFC] obs-glow-active'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                 }`}
               >
                 <Globe2 className="w-3.5 h-3.5" />
@@ -1341,10 +1670,10 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
                 type="button"
                 onClick={() => onProjectionChange('mercator')}
                 aria-pressed={projection === 'mercator'}
-                className={`min-h-[30px] px-2.5 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap ${
+                className={`min-h-[30px] px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap transition-colors ${
                   projection === 'mercator'
-                    ? 'bg-[var(--m-accent)] text-[#111314]'
-                    : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
+                    ? 'bg-[#2563EB] text-[#F8FAFC] obs-glow-active'
+                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
                 }`}
               >
                 <MapIcon className="w-3.5 h-3.5" />
@@ -1353,20 +1682,22 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
             </div>
           )}
 
-          <div className="spatial-hud-surface rounded-[10px] px-2.5 min-h-[32px] hidden xl:flex items-center gap-2 text-[10px] font-mono text-[var(--m-text-secondary)] truncate">
-            <span className="truncate">{layerCoverageNotice}</span>
-            <span className="opacity-40 shrink-0">·</span>
-            <span className="text-[var(--m-text-muted)] tabular-nums shrink-0">
-              Z{cameraZoom.toFixed(1)}
-            </span>
-          </div>
+          {!embedded && (activeLayer === 'mosdac' || activeLayer === 'radar' || overlayNotice) && (
+            <div className="spatial-hud-surface rounded-full px-3 min-h-[28px] hidden xl:flex items-center gap-2 text-[10px] font-mono text-[var(--m-text-secondary)] max-w-[440px] truncate">
+              <span className="truncate">{layerCoverageNotice}</span>
+              <span className="opacity-40 shrink-0">·</span>
+              <span className="text-[var(--m-text-muted)] tabular-nums shrink-0">
+                Z{cameraZoom.toFixed(1)}
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Settled Map Centre Geographic Readout (resolved on moveend) */}
         {resolvedMapPlace && (
           <div
             aria-live="polite"
-            className="pointer-events-auto spatial-hud-surface rounded-lg px-2.5 py-1 flex items-center gap-2 text-[10px] font-mono text-[var(--m-text-secondary)] max-w-full"
+            className="pointer-events-auto spatial-hud-surface rounded-full px-3 py-1 flex items-center gap-2 text-[10px] font-mono text-[var(--m-text-secondary)] max-w-full"
             title={
               [
                 resolvedMapPlace.displayName,
@@ -1378,7 +1709,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
                 .join(' · ')
             }
           >
-            <Compass className="w-3 h-3 text-[var(--m-accent)] shrink-0" />
+            <Compass className="w-3 h-3 text-[#60A5FA] shrink-0" />
             <span className="text-[var(--m-text-primary)] font-semibold truncate">
               {resolvedMapPlace.displayName}
             </span>
@@ -1397,12 +1728,58 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       {isStyleLoading && (
         <div
           role="status"
-          className="absolute inset-0 z-20 flex items-center justify-center bg-[#15191A]/75 backdrop-blur-xs pointer-events-none"
+          className="absolute inset-0 z-20 flex items-center justify-center bg-[#05080F]/75 backdrop-blur-xs pointer-events-none"
         >
-          <div className="spatial-hud-surface-elevated rounded-xl px-4 py-3 flex items-center gap-2.5 text-xs font-mono text-[var(--m-text-primary)]">
-            <Loader2 className="w-4 h-4 text-[var(--m-accent)] animate-spin" />
+          <div className="spatial-hud-surface-elevated rounded-xl px-4 py-3 flex items-center gap-2.5 text-xs font-mono text-[#F8FAFC]">
+            <Loader2 className="w-4 h-4 text-[#3B82F6] animate-spin" />
             <span>Loading Global Atmospheric World Map…</span>
           </div>
+        </div>
+      )}
+
+      {/* Street-Level Nearby Roads, Landmarks & Shops Directory (visible at zoom >= 14) */}
+      {cameraZoom >= 14 && nearbyPois.length > 0 && (
+        <div
+          className="spatial-hud-surface-elevated absolute left-3 bottom-28 z-20 rounded-xl overflow-hidden text-xs max-w-[min(300px,calc(100vw-24px))]"
+          aria-label="Nearby roads, landmarks, and shops"
+        >
+          <button
+            type="button"
+            onClick={() => setPoiListExpanded((prev) => !prev)}
+            aria-expanded={poiListExpanded}
+            className="w-full px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#93C5FD] hover:bg-[#1E293B]/60 cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-1.5 truncate">
+              <MapPin className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
+              <span className="truncate">
+                Roads, Landmarks &amp; Shops ({nearbyPois.length})
+              </span>
+            </span>
+            {poiListExpanded ? (
+              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+            )}
+          </button>
+          {poiListExpanded && (
+            <div className="max-h-48 overflow-y-auto px-3 pb-2 divide-y divide-slate-700/40">
+              {nearbyPois.slice(0, 25).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    mapRef.current?.flyTo({ center: [item.lon, item.lat], zoom: 17 });
+                  }}
+                  className="w-full py-1.5 flex items-center justify-between gap-2 text-left text-[11px] text-[#F8FAFC] hover:text-[#93C5FD] cursor-pointer"
+                >
+                  <span className="truncate">{item.name}</span>
+                  <span className="text-[10px] font-mono uppercase text-[#94A3B8] shrink-0">
+                    {item.category}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1412,12 +1789,12 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
           role="alert"
           className="absolute bottom-24 left-1/2 -translate-x-1/2 z-30 spatial-hud-surface-elevated rounded-xl px-4 py-3 flex items-center gap-3 text-xs max-w-[min(460px,calc(100vw-24px))]"
         >
-          <AlertTriangle className="w-4 h-4 text-[var(--m-watch)] shrink-0" />
-          <span className="text-[var(--m-text-secondary)]">{mapError}</span>
+          <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0" />
+          <span className="text-[#94A3B8]">{mapError}</span>
           <button
             type="button"
             onClick={handleRetryBasemap}
-            className="min-h-[34px] px-3 rounded-lg bg-[var(--m-accent)] text-[#111314] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+            className="min-h-[34px] px-3 rounded-full bg-[#2563EB] text-[#F8FAFC] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap hover:bg-[#3B82F6]"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Retry</span>

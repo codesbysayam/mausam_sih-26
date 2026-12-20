@@ -406,7 +406,7 @@ function TacticalOverlaysController({
     if (showCoverageMask) {
       const coverageCircle = L.circle([centerLat, centerLng], {
         radius: maxRange * 1000,
-        color: '#C5A46D',
+        color: '#3B82F6',
         weight: 1.8,
         opacity: 0.85,
         dashArray: '6, 4',
@@ -421,7 +421,7 @@ function TacticalOverlaysController({
       for (let r = step; r <= maxRange; r += step) {
         const ring = L.circle([centerLat, centerLng], {
           radius: r * 1000,
-          color: r === maxRange ? '#C5A46D' : 'rgba(197, 164, 109, 0.45)',
+          color: r === maxRange ? '#3B82F6' : 'rgba(59, 130, 246, 0.45)',
           weight: r === maxRange ? 1.5 : 1.0,
           dashArray: r === maxRange ? undefined : '3, 4',
           fill: false,
@@ -434,7 +434,7 @@ function TacticalOverlaysController({
         const labelMarker = L.marker([labelLat, labelLng], {
           icon: L.divIcon({
             className: 'radar-leaflet-label',
-            html: `<div style="color:#C5A46D; font-family:monospace; font-size:10px; font-weight:700; text-shadow:0 1px 3px #000; background:rgba(17, 19, 20,0.85); padding:1px 4px; border-radius:3px; border:1px solid rgba(197, 164, 109,0.3); transform:translate(-50%,-50%); white-space:nowrap;">${r} km</div>`,
+            html: `<div style="color:#3B82F6; font-family:monospace; font-size:10px; font-weight:700; text-shadow:0 1px 3px #000; background:rgba(9, 10, 15, 0.85); padding:1px 4px; border-radius:3px; border:1px solid rgba(59, 130, 246, 0.3); transform:translate(-50%,-50%); white-space:nowrap;">${r} km</div>`,
           }),
           interactive: false,
         });
@@ -452,7 +452,7 @@ function TacticalOverlaysController({
             [endLat, endLng],
           ],
           {
-            color: az % 90 === 0 ? 'rgba(197, 164, 109, 0.5)' : 'rgba(197, 164, 109, 0.22)',
+            color: az % 90 === 0 ? 'rgba(59, 130, 246, 0.5)' : 'rgba(59, 130, 246, 0.22)',
             weight: az % 90 === 0 ? 1.2 : 0.8,
             dashArray: az % 90 === 0 ? undefined : '2, 4',
             interactive: false,
@@ -477,8 +477,8 @@ function TacticalOverlaysController({
           icon: L.divIcon({
             className: 'radar-azimuth-label',
             html: `<div style="color:${
-              az % 90 === 0 ? '#C5A46D' : '#898B83'
-            }; font-family:monospace; font-size:9px; font-weight:700; text-shadow:0 1px 2px #000; background:rgba(17, 19, 20,0.85); padding:1px 3px; border-radius:2px; border:1px solid rgba(25, 28, 29,0.9); transform:translate(-50%,-50%); white-space:nowrap;">${cardinalName}</div>`,
+              az % 90 === 0 ? '#3B82F6' : '#898B83'
+            }; font-family:monospace; font-size:9px; font-weight:700; text-shadow:0 1px 2px #000; background:rgba(9, 10, 15, 0.85); padding:1px 3px; border-radius:2px; border:1px solid rgba(17, 19, 27, 0.9); transform:translate(-50%,-50%); white-space:nowrap;">${cardinalName}</div>`,
           }),
           interactive: false,
         });
@@ -541,11 +541,11 @@ function TacticalOverlaysController({
               className: 'radar-city-label',
               html: `<div style="display:flex; align-items:center; gap:3px; transform:translate(-50%,-50%);">
                 <span style="width:4px; height:4px; border-radius:50%; background:${
-                  place.isWater ? '#00D9FF' : '#FFC857'
-                }; box-shadow:0 0 4px ${place.isWater ? '#00D9FF' : '#FFC857'};"></span>
+                  place.isWater ? '#60A5FA' : '#FFC857'
+                }; box-shadow:0 0 4px ${place.isWater ? '#60A5FA' : '#FFC857'};"></span>
                 <span style="color:${
-                  place.isWater ? '#A5F3FC' : '#E2E8F0'
-                }; font-size:9px; font-weight:600; text-shadow:0 1px 2px #000; background:rgba(17, 19, 20,0.7); padding:1px 3px; border-radius:2px; white-space:nowrap;">${
+                  place.isWater ? '#BFDBFE' : '#E2E8F0'
+                }; font-size:9px; font-weight:600; text-shadow:0 1px 2px #000; background:rgba(9, 10, 15, 0.7); padding:1px 3px; border-radius:2px; white-space:nowrap;">${
                 place.name
               }</span>
               </div>`,
@@ -562,22 +562,22 @@ function TacticalOverlaysController({
       className: 'radar-center-marker',
       html: `
         <div style="position:relative; width:22px; height:22px; transform:translate(-50%,-50%);">
-          <div style="position:absolute; inset:0; border:2px solid #22C7A0; border-radius:50%; animation:pulse 2s infinite; opacity:0.8;"></div>
-          <div style="position:absolute; inset:3px; border:1px solid #C5A46D; border-radius:50%;"></div>
-          <div style="position:absolute; top:50%; left:0; width:100%; height:1px; background:#22C7A0;"></div>
-          <div style="position:absolute; left:50%; top:0; height:100%; width:1px; background:#22C7A0;"></div>
-          <div style="position:absolute; top:50%; left:50%; width:4px; height:4px; background:#FFFFFF; border-radius:50%; transform:translate(-50%,-50%); box-shadow:0 0 6px #22C7A0;"></div>
+          <div style="position:absolute; inset:0; border:2px solid #3B82F6; border-radius:50%; animation:pulse 2s infinite; opacity:0.8;"></div>
+          <div style="position:absolute; inset:3px; border:1px solid #3B82F6; border-radius:50%;"></div>
+          <div style="position:absolute; top:50%; left:0; width:100%; height:1px; background:#3B82F6;"></div>
+          <div style="position:absolute; left:50%; top:0; height:100%; width:1px; background:#3B82F6;"></div>
+          <div style="position:absolute; top:50%; left:50%; width:4px; height:4px; background:#FFFFFF; border-radius:50%; transform:translate(-50%,-50%); box-shadow:0 0 6px #3B82F6;"></div>
         </div>
       `,
     });
 
     const centerMarker = L.marker([centerLat, centerLng], { icon: centerIcon, zIndexOffset: 1000 });
     centerMarker.bindPopup(`
-      <div style="font-family:sans-serif; color:#111314; padding:4px;">
+      <div style="font-family:sans-serif; color:#090A0F; padding:4px;">
         <h4 style="margin:0; font-weight:bold; font-size:13px;">${station.name}</h4>
         <div style="font-size:11px; color:#898B83; margin-top:2px;">Station Code: <strong>${station.code}</strong> • Band: ${station.band}</div>
         <div style="font-size:10px; color:#898B83; margin-top:4px;">Coordinates: ${formatCoordinatePair(station.lat, station.lng, 4)}</div>
-        <div style="font-size:10px; color:#C5A46D; margin-top:2px;">Surveillance Baseline: ${station.range}</div>
+        <div style="font-size:10px; color:#3B82F6; margin-top:2px;">Surveillance Baseline: ${station.range}</div>
       </div>
     `);
     group.addLayer(centerMarker);
@@ -798,8 +798,8 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
 
   const statusConfig = {
     LIVE: {
-      dot: 'bg-[#22C7A0] animate-pulse',
-      badge: 'bg-[#22C7A0]/15 text-[#22C7A0] border-[#22C7A0]/30',
+      dot: 'bg-[#3B82F6] animate-pulse',
+      badge: 'bg-[#3B82F6]/15 text-[#3B82F6] border-[#3B82F6]/30',
       label: 'LIVE',
     },
     RECENT: {
@@ -852,7 +852,7 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded font-bold bg-[var(--m-accent-soft)] text-[var(--m-accent)] border border-[var(--m-accent)]/30">
                 {station.code}
               </span>
-              <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-[#22C7A0]/20 text-[#22C7A0]">
+              <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-[#3B82F6]/20 text-[#3B82F6]">
                 {station.state}
               </span>
             </div>
@@ -952,7 +952,7 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
           <span
             className={`font-semibold ${
               currentStatus === 'LIVE'
-                ? 'text-[#22C7A0]'
+                ? 'text-[#3B82F6]'
                 : currentStatus === 'RECENT'
                 ? 'text-[var(--m-accent)]'
                 : currentStatus === 'UNAVAILABLE'
@@ -1351,14 +1351,14 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
             <span>Surveillance Scope:</span>
             <span className="font-mono text-[var(--m-accent)]">{selectedRangeKm} km</span>
             <span>Active Product:</span>
-            <span className="font-mono text-[#22C7A0]">{activeProduct}</span>
+            <span className="font-mono text-[#3B82F6]">{activeProduct}</span>
             <span>Azimuth Radials:</span>
             <span className="font-mono text-[var(--m-text-secondary)]">30° Geodesic</span>
           </div>
           <div className="flex items-center justify-between mt-1 pt-1.5 border-t border-[var(--m-border-strong)]/80">
             <div className="radar-live-badge">
               <span className="radar-live-pulse-dot" />
-              <span className="text-[10px] font-mono font-bold tracking-wider text-[#22C7A0]">LIVE SWEEP ACTIVE</span>
+              <span className="text-[10px] font-mono font-bold tracking-wider text-[#3B82F6]">LIVE SWEEP ACTIVE</span>
             </div>
             <span className="text-[10px] font-mono text-[var(--m-text-muted)]">4s CYCLE</span>
           </div>
@@ -1386,7 +1386,7 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
               <span className="text-[11px] font-semibold text-white tracking-wide">
                 Loading radar imagery…
               </span>
-              <span className="text-[9px] font-mono text-[#22C7A0] bg-[#22C7A0]/15 px-1.5 py-0.5 rounded font-bold">
+              <span className="text-[9px] font-mono text-[#3B82F6] bg-[#3B82F6]/15 px-1.5 py-0.5 rounded font-bold">
                 IMD RADAR
               </span>
             </div>
@@ -1462,10 +1462,10 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
             // Radial Doppler Velocity scale (-48 to +48 m/s, Cool/Green inbound vs Warm/Red outbound)
             <div>
               <div className="flex h-3 w-full rounded overflow-hidden shadow-inner">
-                <div style={{ backgroundColor: '#003300' }} className="flex-1" title="< -32 m/s: Extreme Inbound" />
-                <div style={{ backgroundColor: '#006600' }} className="flex-1" title="-24 m/s: Strong Inbound" />
-                <div style={{ backgroundColor: '#00CC00' }} className="flex-1" title="-16 m/s: Moderate Inbound" />
-                <div style={{ backgroundColor: '#66FF66' }} className="flex-1" title="-8 m/s: Light Inbound" />
+                <div style={{ backgroundColor: '#172554' }} className="flex-1" title="< -32 m/s: Extreme Inbound" />
+                <div style={{ backgroundColor: '#1D4ED8' }} className="flex-1" title="-24 m/s: Strong Inbound" />
+                <div style={{ backgroundColor: '#3B82F6' }} className="flex-1" title="-16 m/s: Moderate Inbound" />
+                <div style={{ backgroundColor: '#93C5FD' }} className="flex-1" title="-8 m/s: Light Inbound" />
                 <div style={{ backgroundColor: '#999999' }} className="flex-1" title="0 m/s: Cross-beam / Neutral" />
                 <div style={{ backgroundColor: '#FFCC66' }} className="flex-1" title="+8 m/s: Light Outbound" />
                 <div style={{ backgroundColor: '#FF9900' }} className="flex-1" title="+16 m/s: Moderate Outbound" />
@@ -1473,8 +1473,8 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
                 <div style={{ backgroundColor: '#990000' }} className="flex-1" title="> +32 m/s: Extreme Outbound" />
               </div>
               <div className="flex justify-between text-[9px] font-mono text-[var(--m-text-muted)] mt-1 px-0.5">
-                <span className="text-[#22C7A0]">-48 Inbound</span>
-                <span className="text-[#22C7A0]">-24</span>
+                <span className="text-[#3B82F6]">-48 Inbound</span>
+                <span className="text-[#3B82F6]">-24</span>
                 <span className="text-[#FFFFFF]">0</span>
                 <span className="text-[#FF8C42]">+24</span>
                 <span className="text-[#FF4D4D]">+48 Outbound</span>
@@ -1484,10 +1484,10 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
             // Surface Rainfall Intensity (0 - 100+ mm/hr)
             <div>
               <div className="flex h-3 w-full rounded overflow-hidden shadow-inner">
-                <div style={{ backgroundColor: '#7FE5FF' }} className="flex-1" title="0.1–1 mm/hr: Very Light" />
-                <div style={{ backgroundColor: '#00B4D8' }} className="flex-1" title="1–4 mm/hr: Light Rain" />
+                <div style={{ backgroundColor: '#BFDBFE' }} className="flex-1" title="0.1–1 mm/hr: Very Light" />
+                <div style={{ backgroundColor: '#3B82F6' }} className="flex-1" title="1–4 mm/hr: Light Rain" />
                 <div style={{ backgroundColor: '#0077B6' }} className="flex-1" title="4–10 mm/hr: Moderate" />
-                <div style={{ backgroundColor: '#2EC4B6' }} className="flex-1" title="10–25 mm/hr: Heavy" />
+                <div style={{ backgroundColor: '#3B82F6' }} className="flex-1" title="10–25 mm/hr: Heavy" />
                 <div style={{ backgroundColor: '#FFBF69' }} className="flex-1" title="25–50 mm/hr: Very Heavy" />
                 <div style={{ backgroundColor: '#FF6B6B' }} className="flex-1" title="50–100 mm/hr: Intense" />
                 <div style={{ backgroundColor: '#D90429' }} className="flex-1" title="> 100 mm/hr: Torrential" />
@@ -1506,10 +1506,10 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
             // Precipitation Accumulation (0 - 150+ mm)
             <div>
               <div className="flex h-3 w-full rounded overflow-hidden shadow-inner">
-                <div style={{ backgroundColor: '#CCFBF1' }} className="flex-1" title="1–5 mm" />
-                <div style={{ backgroundColor: '#5EEAD4' }} className="flex-1" title="5–15 mm" />
-                <div style={{ backgroundColor: '#14B8A6' }} className="flex-1" title="15–30 mm" />
-                <div style={{ backgroundColor: '#0F766E' }} className="flex-1" title="30–60 mm" />
+                <div style={{ backgroundColor: '#DBEAFE' }} className="flex-1" title="1–5 mm" />
+                <div style={{ backgroundColor: '#93C5FD' }} className="flex-1" title="5–15 mm" />
+                <div style={{ backgroundColor: '#3B82F6' }} className="flex-1" title="15–30 mm" />
+                <div style={{ backgroundColor: '#1D4ED8' }} className="flex-1" title="30–60 mm" />
                 <div style={{ backgroundColor: '#FDE047' }} className="flex-1" title="60–100 mm" />
                 <div style={{ backgroundColor: '#EA580C' }} className="flex-1" title="100–150 mm" />
                 <div style={{ backgroundColor: '#991B1B' }} className="flex-1" title="> 150 mm" />
@@ -1528,8 +1528,8 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
             // Volume Velocity Processing Wind Profile
             <div>
               <div className="flex h-3 w-full rounded overflow-hidden shadow-inner">
-                <div style={{ backgroundColor: '#C5A46D' }} className="flex-1" title="0–5 m/s: Light" />
-                <div style={{ backgroundColor: '#34D399' }} className="flex-1" title="5–15 m/s: Moderate" />
+                <div style={{ backgroundColor: '#3B82F6' }} className="flex-1" title="0–5 m/s: Light" />
+                <div style={{ backgroundColor: '#60A5FA' }} className="flex-1" title="5–15 m/s: Moderate" />
                 <div style={{ backgroundColor: '#FBBF24' }} className="flex-1" title="15–25 m/s: Strong" />
                 <div style={{ backgroundColor: '#F97316' }} className="flex-1" title="25–35 m/s: Gale" />
                 <div style={{ backgroundColor: '#EF4444' }} className="flex-1" title="35–50 m/s: Storm" />
@@ -1548,10 +1548,10 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
             // Default MAXZ and PPZ Reflectivity (dBZ)
             <div>
               <div className="flex h-3 w-full rounded overflow-hidden shadow-inner">
-                <div style={{ backgroundColor: '#00ECEC' }} className="flex-1" title="10-20 dBZ: Light Rain" />
+                <div style={{ backgroundColor: '#60A5FA' }} className="flex-1" title="10-20 dBZ: Light Rain" />
                 <div style={{ backgroundColor: '#01A0F6' }} className="flex-1" title="20-30 dBZ: Moderate Rain" />
-                <div style={{ backgroundColor: '#00FF00' }} className="flex-1" title="30-35 dBZ: Steady Rain" />
-                <div style={{ backgroundColor: '#00C800' }} className="flex-1" title="35-40 dBZ: Heavy Rain" />
+                <div style={{ backgroundColor: '#60A5FA' }} className="flex-1" title="30-35 dBZ: Steady Rain" />
+                <div style={{ backgroundColor: '#3B82F6' }} className="flex-1" title="35-40 dBZ: Heavy Rain" />
                 <div style={{ backgroundColor: '#FFFF00' }} className="flex-1" title="40-45 dBZ: Very Heavy Rain" />
                 <div style={{ backgroundColor: '#FF9000' }} className="flex-1" title="45-50 dBZ: Intense Downpour" />
                 <div style={{ backgroundColor: '#FF0000' }} className="flex-1" title="50-55 dBZ: Severe Convection" />
@@ -1588,7 +1588,7 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
           <span className="text-xs font-bold text-[var(--m-text-primary)]">
             {productMetadata?.source || 'IMD DWR Network'}
           </span>
-          <span className="text-[10px] text-[#22C7A0] block mt-0.5">
+          <span className="text-[10px] text-[#3B82F6] block mt-0.5">
             {productMetadata?.available ? 'Active Meteorological Stream' : 'Feed Offline / Scheduled Maintenance'}
           </span>
         </div>
@@ -1667,7 +1667,7 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
             {/* Modal Footer */}
             <div className="bg-[var(--m-surface-inset)] px-5 py-3 border-t border-[var(--m-border-strong)] flex flex-wrap items-center justify-between text-xs text-[var(--m-text-muted)]">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#22C7A0]" />
+                <ShieldCheck className="w-4 h-4 text-[#3B82F6]" />
                 <span>Verified Official India Meteorological Department Radar Feed</span>
               </div>
               <div className="font-mono text-[11px]">

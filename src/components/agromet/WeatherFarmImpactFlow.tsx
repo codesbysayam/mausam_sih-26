@@ -14,7 +14,7 @@ export const WeatherFarmImpactFlow: React.FC<WeatherFarmImpactFlowProps> = ({ bu
       case 0:
         return <CloudRain className="w-5 h-5 text-[var(--m-accent)]" />;
       case 1:
-        return <Sprout className="w-5 h-5 text-[#2ECC71]" />;
+        return <Sprout className="w-5 h-5 text-[#3B82F6]" />;
       case 2:
         return <Bug className="w-5 h-5 text-[var(--m-danger)]" />;
       case 3:
@@ -33,7 +33,7 @@ export const WeatherFarmImpactFlow: React.FC<WeatherFarmImpactFlowProps> = ({ bu
         return 'border-[var(--m-danger)]/50 bg-[var(--m-danger-soft)] text-[var(--m-danger)]';
       case 'favorable':
       default:
-        return 'border-[#2ECC71]/50 bg-[#2ECC71]/10 text-[#2ECC71]';
+        return 'border-[#3B82F6]/50 bg-[#3B82F6]/10 text-[#3B82F6]';
     }
   };
 

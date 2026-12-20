@@ -243,16 +243,16 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
   <meta charset="UTF-8">
   <title>${publication.title} - IMD Publication</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.6; color: #202424; max-width: 900px; margin: 40px auto; padding: 0 24px; }
-    .header { text-align: center; border-bottom: 2px solid #C5A46D; padding-bottom: 20px; margin-bottom: 24px; }
-    .header h1 { font-size: 20px; text-transform: uppercase; margin: 0; color: #C5A46D; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.6; color: #171A25; max-width: 900px; margin: 40px auto; padding: 0 24px; }
+    .header { text-align: center; border-bottom: 2px solid #3B82F6; padding-bottom: 20px; margin-bottom: 24px; }
+    .header h1 { font-size: 20px; text-transform: uppercase; margin: 0; color: #3B82F6; }
     .header h2 { font-size: 15px; color: #898B83; margin: 4px 0 0 0; font-weight: normal; }
     .title-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 20px; margin-bottom: 24px; }
-    .title-box h3 { margin: 0 0 10px 0; color: #111314; font-size: 20px; }
+    .title-box h3 { margin: 0 0 10px 0; color: #090A0F; font-size: 20px; }
     .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; font-size: 13px; color: #898B83; }
-    .meta-grid strong { color: #202424; }
+    .meta-grid strong { color: #171A25; }
     .section { margin-bottom: 24px; }
-    .section h4 { font-size: 16px; color: #C5A46D; border-bottom: 1px solid #CBD5E1; padding-bottom: 6px; margin: 20px 0 10px 0; }
+    .section h4 { font-size: 16px; color: #3B82F6; border-bottom: 1px solid #CBD5E1; padding-bottom: 6px; margin: 20px 0 10px 0; }
     table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
     th, td { border: 1px solid #CBD5E1; padding: 8px 12px; text-align: left; }
     th { background: #F1F5F9; font-weight: bold; color: #2F3534; }
@@ -816,7 +816,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
         {/* Modal Bottom Footer */}
         <div className="bg-[var(--m-surface-inset)] px-5 py-3 border-t border-[var(--m-border)] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--m-text-muted)]">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#22C7A0]" />
+            <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
             <span>Document Status: Official Open Data Publication (MAUSAM Registry)</span>
           </div>
 

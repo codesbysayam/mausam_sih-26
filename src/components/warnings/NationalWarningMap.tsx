@@ -36,15 +36,15 @@ interface NationalWarningMapProps {
 
 const SEVERITY_COLORS: Record<AlertSeverity, { bg: string; border: string; text: string; label: string }> = {
   red: { bg: '#C94F4B', border: '#F0EEE7', text: '#F0EEE7', label: 'RED ALERT' },
-  orange: { bg: '#D98548', border: '#F0EEE7', text: '#0B0C0D', label: 'ORANGE ALERT' },
-  yellow: { bg: '#D8B14F', border: '#0B0C0D', text: '#0B0C0D', label: 'YELLOW WATCH' },
-  purple: { bg: '#A7C5C5', border: '#0B0C0D', text: '#0B0C0D', label: 'ADVISORY' },
-  green: { bg: '#5C9A79', border: '#111314', text: '#0B0C0D', label: 'NORMAL' },
+  orange: { bg: '#D98548', border: '#F0EEE7', text: '#090A0F', label: 'ORANGE ALERT' },
+  yellow: { bg: '#D8B14F', border: '#090A0F', text: '#090A0F', label: 'YELLOW WATCH' },
+  purple: { bg: '#93C5FD', border: '#090A0F', text: '#090A0F', label: 'ADVISORY' },
+  green: { bg: '#3B82F6', border: '#090A0F', text: '#090A0F', label: 'NORMAL' },
 };
 
 const UNAVAILABLE_STYLE = {
   bg: '#52575B',
-  border: '#191C1D',
+  border: '#11131B',
   text: '#E6E4DD',
   label: 'UNVERIFIED',
 };
@@ -130,11 +130,11 @@ function createGeographicStateIcon(
         ? '0 0 0 5px rgba(217,133,72,0.28)'
         : severity === 'yellow'
         ? '0 0 0 5px rgba(216,177,79,0.26)'
-        : '0 0 0 4px rgba(197,164,109,0.28)';
+        : '0 0 0 4px rgba(59, 130, 246, 0.28)';
 
     const countBadge =
       activeCount > 0
-        ? `<span style="margin-left:5px;padding:0 5px;border-radius:9999px;background:#0B0C0D;color:#F0EEE7;font-size:9px;font-weight:700;line-height:15px;">${activeCount}</span>`
+        ? `<span style="margin-left:5px;padding:0 5px;border-radius:9999px;background:#090A0F;color:#F0EEE7;font-size:9px;font-weight:700;line-height:15px;">${activeCount}</span>`
         : '';
 
     return L.divIcon({
@@ -160,7 +160,7 @@ function createGeographicStateIcon(
         height: 11px;
         border-radius: 9999px;
         background: ${palette.bg};
-        border: 1.5px solid #0B0C0D;
+        border: 1.5px solid #090A0F;
         box-shadow: 0 1px 4px rgba(0,0,0,0.6);
         opacity: ${isUnavailable ? '0.65' : '0.88'};
       "></div>
@@ -609,7 +609,7 @@ export const NationalWarningMap: React.FC<NationalWarningMapProps> = ({
           </div>
 
           <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--m-ok-soft)] border border-[var(--m-ok)]/35">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#5C9A79] shrink-0" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#3B82F6] shrink-0" />
             <div className="flex flex-col leading-tight min-w-0">
               <span className="font-bold text-[var(--m-ok)] text-[10px] uppercase">
                 {isUnavailable ? 'Unverified' : 'Green Normal'}

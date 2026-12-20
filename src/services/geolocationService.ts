@@ -233,58 +233,14 @@ class GeolocationService {
    * Uses BigDataCloud client reverse geocode + OSM fallback with local Indian station dataset fallback
    */
   async reverseGeocode(lat: number, lng: number): Promise<GeocodedAddress> {
-    // 1. Try BigDataCloud reverse geocode client API (fast, free, CORS-friendly client endpoint)
+    // 1. Primary: OpenStreetMap Nominatim zoom=18 (returns exact suburb/town/village instead of broad metro city)
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const timeoutId = setTimeout(() => controller.abort(), 4500);
       const res = await fetch(
-        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`,
-        { signal: controller.signal }
-      );
-      clearTimeout(timeoutId);
-
-      if (res.ok) {
-        const data = await res.json();
-        const countryCode = (data.countryCode || '').toUpperCase() || 'IN';
-        const country = data.countryName || (countryCode === 'IN' ? 'India' : 'Unknown');
-        const rawState = data.principalSubdivision || data.region || '';
-        const state = countryCode === 'IN' ? normalizeIndianState(rawState) : rawState;
-        const district =
-          data.localityInfo?.administrative?.[2]?.name?.replace(/\b(district|division)\b/gi, '').trim() ||
-          data.locality ||
-          data.city ||
-          '';
-        const city = data.city || data.locality || district || 'Local Station';
-        const pincode = data.postcode || '';
-
-        const formattedAddress = [city, district !== city ? district : '', state, country]
-          .filter(Boolean)
-          .join(', ');
-
-        return {
-          country,
-          countryCode,
-          state,
-          stateCode: data.principalSubdivisionCode || '',
-          district: district || city,
-          city,
-          locality: data.locality || city,
-          pincode,
-          formattedAddress,
-        };
-      }
-    } catch (err) {
-      console.warn('[GeolocationService] BigDataCloud geocoding failed, trying OpenStreetMap Nominatim:', err);
-    }
-
-    // 2. Try OpenStreetMap Nominatim reverse geocode
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=14&addressdetails=1`,
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
         {
-          headers: { 'Accept-Language': 'en' },
+          headers: { Accept: 'application/json', 'Accept-Language': 'en' },
           signal: controller.signal,
         }
       );
@@ -300,10 +256,36 @@ class GeolocationService {
         const district = (addr.state_district || addr.county || addr.district || addr.city || '')
           .replace(/\b(district|division)\b/gi, '')
           .trim();
-        const city = addr.city || addr.town || addr.village || addr.suburb || district || 'Local Station';
+        const locality = (
+          addr.suburb ||
+          addr.neighbourhood ||
+          addr.quarter ||
+          addr.town ||
+          addr.village ||
+          addr.city ||
+          district ||
+          'Local Station'
+        ).trim();
+        const city = (
+          addr.town ||
+          addr.village ||
+          addr.suburb ||
+          addr.neighbourhood ||
+          addr.quarter ||
+          addr.city ||
+          district ||
+          'Local Station'
+        ).trim();
         const pincode = addr.postcode || '';
 
-        const formattedAddress = [city, district !== city ? district : '', state, country]
+        const formattedAddress = [
+          city,
+          district && district.toLowerCase() !== city.toLowerCase() ? district : '',
+          state && state.toLowerCase() !== city.toLowerCase() && state.toLowerCase() !== district.toLowerCase()
+            ? state
+            : '',
+          country,
+        ]
           .filter(Boolean)
           .join(', ');
 
@@ -313,13 +295,75 @@ class GeolocationService {
           state,
           district: district || city,
           city,
-          locality: addr.suburb || addr.neighbourhood || city,
+          locality,
           pincode,
           formattedAddress,
         };
       }
     } catch (err) {
-      console.warn('[GeolocationService] Nominatim geocoding failed, falling back to local station spatial database:', err);
+      console.warn('[GeolocationService] Nominatim geocoding failed, trying BigDataCloud:', err);
+    }
+
+    // 2. Secondary fallback: BigDataCloud (prefer specific locality over broad metro city like "Kolkata")
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=en`,
+        { signal: controller.signal }
+      );
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        const data = await res.json();
+        const countryCode = (data.countryCode || '').toUpperCase() || 'IN';
+        const country = data.countryName || (countryCode === 'IN' ? 'India' : 'Unknown');
+        const rawState = data.principalSubdivision || data.region || '';
+        const state = countryCode === 'IN' ? normalizeIndianState(rawState) : rawState;
+        const adminList = Array.isArray(data.localityInfo?.administrative)
+          ? data.localityInfo.administrative
+          : [];
+        const districtEntry = adminList.find(
+          (a: { adminLevel?: number; name?: string }) => a.adminLevel === 5 || a.adminLevel === 6
+        );
+        const district = String(
+          districtEntry?.name ||
+            data.localityInfo?.administrative?.[2]?.name ||
+            data.city ||
+            data.locality ||
+            ''
+        )
+          .replace(/\b(district|division)\b/gi, '')
+          .trim();
+        const locality = String(data.locality || '').trim();
+        const city = locality || String(data.city || '').trim() || district || 'Local Station';
+        const pincode = data.postcode || '';
+
+        const formattedAddress = [
+          city,
+          district && district.toLowerCase() !== city.toLowerCase() ? district : '',
+          state && state.toLowerCase() !== city.toLowerCase() && state.toLowerCase() !== district.toLowerCase()
+            ? state
+            : '',
+          country,
+        ]
+          .filter(Boolean)
+          .join(', ');
+
+        return {
+          country,
+          countryCode,
+          state,
+          stateCode: data.principalSubdivisionCode || '',
+          district: district || city,
+          city,
+          locality: locality || city,
+          pincode,
+          formattedAddress,
+        };
+      }
+    } catch (err) {
+      console.warn('[GeolocationService] BigDataCloud geocoding failed, falling back to local station spatial database:', err);
     }
 
     // 3. Fallback: Find nearest station in local database only if within India domain (~250km)

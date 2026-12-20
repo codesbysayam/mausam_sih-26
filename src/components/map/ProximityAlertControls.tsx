@@ -135,7 +135,7 @@ export const ProximityAlertControls: React.FC<ProximityAlertControlsProps> = ({
                   aria-pressed={enabled}
                   className={`px-3 min-h-[32px] rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                     enabled
-                      ? 'bg-[var(--m-accent)] text-[#111314] border-[var(--m-accent)]'
+                      ? 'bg-[var(--m-accent)] text-[#090A0F] border-[var(--m-accent)]'
                       : 'bg-white/5 text-[#D1D5DB] border-white/15 hover:border-white/30'
                   }`}
                 >
@@ -196,7 +196,7 @@ export const ProximityAlertControls: React.FC<ProximityAlertControlsProps> = ({
                   aria-pressed={isDrawMode}
                   className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-semibold border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     isDrawMode
-                      ? 'bg-[var(--m-accent)] text-[#111314] border-[var(--m-accent)]'
+                      ? 'bg-[var(--m-accent)] text-[#090A0F] border-[var(--m-accent)]'
                       : 'bg-white/5 text-[#E5E7EB] border-white/15 hover:border-[var(--m-accent)]/60'
                   }`}
                 >
@@ -253,7 +253,7 @@ export const ProximityAlertControls: React.FC<ProximityAlertControlsProps> = ({
                     ) : scanResult?.status === 'UNAVAILABLE' ? (
                       <span className="font-mono text-[#FCD34D]">Awaiting tile scan</span>
                     ) : (
-                      <span className="font-mono text-[#6EE7B7] inline-flex items-center gap-1">
+                      <span className="font-mono text-[#93C5FD] inline-flex items-center gap-1">
                         <ShieldCheck className="w-3 h-3" />
                         Clear ({scanResult?.peakDbz ?? 0} dBZ peak)
                       </span>

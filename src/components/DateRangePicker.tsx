@@ -315,7 +315,7 @@ export const DateRangePicker: React.FC<DateRangePickerProps> = ({
               cellStyle += ' text-[var(--m-text-muted)] opacity-40 cursor-not-allowed';
             } else if (cell.isRangeStart || cell.isRangeEnd) {
               cellStyle +=
-                ' bg-[var(--m-accent)] text-[var(--m-on-accent)] font-bold shadow-[0_0_10px_rgba(197, 164, 109,0.6)] z-10';
+                ' bg-[var(--m-accent)] text-[var(--m-on-accent)] font-bold shadow-[0_0_10px_rgba(59, 130, 246, 0.6)] z-10';
             } else if (cell.isInRange) {
               cellStyle += ' bg-[var(--m-accent-soft)] text-[var(--m-accent)] rounded-none';
             } else if (cell.isToday) {

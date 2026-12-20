@@ -28,7 +28,7 @@ export const ForecastingToolsView: React.FC = () => {
           </p>
         </div>
 
-        <div className="bg-[var(--m-surface-1)] px-4 py-2 rounded-lg card-border text-xs text-[#2ECC71] font-semibold border border-[#2ECC71]/20">
+        <div className="bg-[var(--m-surface-1)] px-4 py-2 rounded-lg card-border text-xs text-[#3B82F6] font-semibold border border-[#3B82F6]/20">
           6 Core Planetary Instruments
         </div>
       </div>
@@ -84,7 +84,7 @@ export const ForecastingToolsView: React.FC = () => {
                 </span>
               </div>
 
-              <span className="px-3 py-1 rounded bg-[#2ECC71]/20 text-[#2ECC71] text-xs font-semibold border border-[#2ECC71]/30">
+              <span className="px-3 py-1 rounded bg-[#3B82F6]/20 text-[#3B82F6] text-xs font-semibold border border-[#3B82F6]/30">
                 {selectedTool.liveStatus}
               </span>
             </div>
@@ -101,7 +101,7 @@ export const ForecastingToolsView: React.FC = () => {
 
             {/* Role in Forecasting */}
             <div className="bg-[var(--m-surface-1)] p-4 rounded-lg card-border mb-4">
-              <span className="text-xs text-[#2ECC71] font-semibold block mb-1">
+              <span className="text-xs text-[#3B82F6] font-semibold block mb-1">
                 Role in Weather Forecasting &amp; Early Warning
               </span>
               <p className="text-xs text-[var(--m-text-secondary)] leading-relaxed">
@@ -170,7 +170,7 @@ export const ForecastingToolsView: React.FC = () => {
                   </div>
                   {/* Center Hub */}
                   <div className="absolute w-8 h-8 rounded-full bg-[var(--m-surface-1)] border-2 border-[var(--m-accent)] flex items-center justify-center">
-                    <span className="w-2 h-2 rounded-full bg-[#2ECC71]"></span>
+                    <span className="w-2 h-2 rounded-full bg-[#3B82F6]"></span>
                   </div>
                 </div>
 
@@ -205,7 +205,7 @@ export const ForecastingToolsView: React.FC = () => {
                   <span className="absolute top-2 text-[10px] text-[var(--m-text-secondary)]">1013 hPa</span>
                   <span className="absolute bottom-2 text-[10px] text-[var(--m-text-secondary)]">Standard</span>
                   <span className="absolute left-2 text-[10px] text-[#E74C3C]">Storm 980</span>
-                  <span className="absolute right-2 text-[10px] text-[#2ECC71]">Clear 1040</span>
+                  <span className="absolute right-2 text-[10px] text-[#3B82F6]">Clear 1040</span>
 
                   {/* Needle Pointer */}
                   <div
@@ -284,7 +284,7 @@ export const ForecastingToolsView: React.FC = () => {
                   <span className="material-symbols-outlined text-[64px] text-[var(--m-accent)] drop-shadow-xl animate-bounce">
                     {selectedTool.icon}
                   </span>
-                  <div className="absolute bottom-2 right-2 text-xs text-[#2ECC71] bg-black/60 px-2 py-0.5 rounded font-semibold border border-[#2ECC71]/30">
+                  <div className="absolute bottom-2 right-2 text-xs text-[#3B82F6] bg-black/60 px-2 py-0.5 rounded font-semibold border border-[#3B82F6]/30">
                     Live Active Telemetry
                   </div>
                 </div>
@@ -299,7 +299,7 @@ export const ForecastingToolsView: React.FC = () => {
             <span className="text-[11px] text-[var(--m-text-secondary)] font-semibold block mb-0.5">
               Instrument Compliance
             </span>
-            <p className="text-xs text-[#2ECC71] font-semibold">
+            <p className="text-xs text-[#3B82F6] font-semibold">
               WMO (World Meteorological Organization) Standard Certified
             </p>
           </div>

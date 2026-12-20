@@ -26,7 +26,7 @@ export const WeatherAnswer: React.FC<WeatherAnswerProps> = ({ weather, locationN
           <h3 className="text-sm font-semibold text-white mt-0.5">{locationName}</h3>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
+          <span className="w-2 h-2 rounded-full bg-[#3B82F6] animate-pulse" />
           <span className="text-[10px] font-mono font-medium text-[var(--m-ok)] uppercase tracking-wide">
             {source?.status || 'LIVE'}
           </span>

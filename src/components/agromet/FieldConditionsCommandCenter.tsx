@@ -33,7 +33,7 @@ export const FieldConditionsCommandCenter: React.FC<FieldConditionsCommandCenter
       value: '31.2',
       unit: '°C',
       status: 'Optimal Range',
-      statusColor: '#10B981',
+      statusColor: '#3B82F6',
       icon: Thermometer,
       explanation: 'Optimal thermal accumulation for vegetative growth without heat shock.',
     },
@@ -43,7 +43,7 @@ export const FieldConditionsCommandCenter: React.FC<FieldConditionsCommandCenter
       value: `${rainToday}`,
       unit: 'mm',
       status: rainToday > 10 ? 'Convective Showers' : 'Dry / Light',
-      statusColor: '#C5A46D',
+      statusColor: '#3B82F6',
       icon: CloudRain,
       explanation: rainToday > 10 ? 'Shallow surface runoff expected; recharge in progress.' : 'Low rain probability today.',
     },
@@ -53,7 +53,7 @@ export const FieldConditionsCommandCenter: React.FC<FieldConditionsCommandCenter
       value: `${soilMoisture}`,
       unit: '%',
       status: soilStatus,
-      statusColor: soilMoisture > 75 ? '#C5A46D' : '#10B981',
+      statusColor: soilMoisture > 75 ? '#3B82F6' : '#3B82F6',
       icon: Droplets,
       explanation: 'Root-zone moisture meets evapotranspirative crop water demand.',
     },
@@ -73,7 +73,7 @@ export const FieldConditionsCommandCenter: React.FC<FieldConditionsCommandCenter
       value: '12',
       unit: 'km/h',
       status: 'Safe Spraying Window',
-      statusColor: '#10B981',
+      statusColor: '#3B82F6',
       icon: Wind,
       explanation: 'Gentle breeze within threshold (<15 km/h) for uniform spray droplet drift.',
     },
@@ -93,7 +93,7 @@ export const FieldConditionsCommandCenter: React.FC<FieldConditionsCommandCenter
       value: 'Moderate',
       unit: 'Index',
       status: 'Normal Transpiration',
-      statusColor: '#C5A46D',
+      statusColor: '#3B82F6',
       icon: Activity,
       explanation: 'Vapor pressure deficit within safe stomatal conductance range.',
     },
@@ -113,7 +113,7 @@ export const FieldConditionsCommandCenter: React.FC<FieldConditionsCommandCenter
     <section id="field-conditions-command-center" className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2">
         <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-[#10B981] animate-pulse"></div>
+          <div className="w-2.5 h-2.5 rounded-full bg-[#3B82F6] animate-pulse"></div>
           <h2 className="text-lg sm:text-xl font-black text-white tracking-tight uppercase">
             Current Field Conditions
           </h2>

@@ -616,8 +616,8 @@ export function getAqiCategory(aqi: number | null): {
   color: string;
 } {
   if (aqi === null) return { label: "Unavailable", color: "#898B83" };
-  if (aqi <= 50) return { label: "Good", color: "#10B981" };
-  if (aqi <= 100) return { label: "Satisfactory", color: "#84CC16" };
+  if (aqi <= 50) return { label: "Good", color: "#3B82F6" };
+  if (aqi <= 100) return { label: "Satisfactory", color: "#60A5FA" };
   if (aqi <= 200) return { label: "Moderate", color: "#EAB308" };
   if (aqi <= 300) return { label: "Poor", color: "#F97316" };
   if (aqi <= 400) return { label: "Very Poor", color: "#EF4444" };

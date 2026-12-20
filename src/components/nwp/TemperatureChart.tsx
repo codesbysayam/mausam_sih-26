@@ -205,7 +205,7 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
 
           {coords[maxIdx] && (
             <g transform={`translate(${coords[maxIdx].x}, ${coords[maxIdx].y})`}>
-              <circle r="4.5" fill="#E27B55" stroke="#0B0C0D" strokeWidth="2" />
+              <circle r="4.5" fill="#E27B55" stroke="#090A0F" strokeWidth="2" />
               <text y="-8" textAnchor="middle" fill="#E6B96B" fontSize="10" fontWeight="bold" fontFamily="monospace">
                 MAX {coords[maxIdx].pt.temperature2m}°
               </text>
@@ -214,8 +214,8 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
 
           {coords[minIdx] && minIdx !== maxIdx && (
             <g transform={`translate(${coords[minIdx].x}, ${coords[minIdx].y})`}>
-              <circle r="4.5" fill="#91B6CC" stroke="#0B0C0D" strokeWidth="2" />
-              <text y="16" textAnchor="middle" fill="#A7C5C5" fontSize="10" fontWeight="bold" fontFamily="monospace">
+              <circle r="4.5" fill="#91B6CC" stroke="#090A0F" strokeWidth="2" />
+              <text y="16" textAnchor="middle" fill="#93C5FD" fontSize="10" fontWeight="bold" fontFamily="monospace">
                 MIN {coords[minIdx].pt.temperature2m}°
               </text>
             </g>
@@ -258,7 +258,7 @@ export const TemperatureChart: React.FC<TemperatureChartProps> = ({
                       y1={paddingY}
                       x2={c.x}
                       y2={svgHeight - paddingY}
-                      stroke="#C5A46D"
+                      stroke="#3B82F6"
                       strokeWidth="1.5"
                       strokeDasharray="3 3"
                     />

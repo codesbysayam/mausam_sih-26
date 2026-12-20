@@ -56,7 +56,7 @@ export const CropStageTimeline: React.FC<CropStageTimelineProps> = ({
               aria-pressed={isSelected}
               className={`rounded-xl p-3 min-h-[76px] text-left transition-colors border flex flex-col justify-between space-y-2 cursor-pointer m-focus-ring ${
                 isSelected
-                  ? 'bg-[var(--m-surface-2)] border-[#22C7A0]'
+                  ? 'bg-[var(--m-surface-2)] border-[#3B82F6]'
                   : isPassed
                   ? 'bg-[var(--m-surface-inset)] border-[var(--m-border)] hover:border-[var(--m-border-strong)]'
                   : 'bg-[var(--m-surface-inset)]/70 border-[var(--m-border)] hover:border-[var(--m-border-strong)] opacity-80'
@@ -66,7 +66,7 @@ export const CropStageTimeline: React.FC<CropStageTimelineProps> = ({
                 <span
                   className={`text-[10px] font-mono tabular-nums font-bold w-5 h-5 rounded-md flex items-center justify-center ${
                     isSelected
-                      ? 'bg-[#22C7A0] text-[var(--m-on-accent)]'
+                      ? 'bg-[#3B82F6] text-[var(--m-on-accent)]'
                       : isPassed
                       ? 'bg-[var(--m-ok-soft)] text-[var(--m-ok)]'
                       : 'bg-[var(--m-surface-2)] text-[var(--m-text-muted)]'

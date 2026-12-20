@@ -40,7 +40,7 @@ export const LocationContextBar: React.FC<LocationContextBarProps> = ({
         <span
           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold uppercase tracking-wider ${
             isGps
-              ? 'bg-[#00E676]/15 border border-[#00E676]/40 text-[#00E676]'
+              ? 'bg-[#60A5FA]/15 border border-[#60A5FA]/40 text-[#60A5FA]'
               : 'bg-[var(--m-accent-soft)] border border-[var(--m-accent)]/40 text-[var(--m-accent)]'
           }`}
         >

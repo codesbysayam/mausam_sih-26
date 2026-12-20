@@ -54,14 +54,14 @@ export const CropHealthOverview: React.FC<CropHealthOverviewProps> = ({
           const isModerateRisk = crop.riskLevel === 'Moderate';
 
           const healthStatus = isHighRisk ? 'Vulnerable' : isModerateRisk ? 'Fair / Stable' : 'Good Vigour';
-          const healthColor = isHighRisk ? '#EF4444' : isModerateRisk ? '#F59E0B' : '#10B981';
+          const healthColor = isHighRisk ? '#EF4444' : isModerateRisk ? '#F59E0B' : '#3B82F6';
 
           return (
             <div
               key={crop.cropName}
               className={`p-5 rounded-3xl transition-all flex flex-col justify-between space-y-4 border ${
                 isSelected
-                  ? 'bg-[var(--m-surface-1)] border-[#10B981] shadow-2xl ring-1 ring-[#10B981]/50'
+                  ? 'bg-[var(--m-surface-1)] border-[#3B82F6] shadow-2xl ring-1 ring-[#3B82F6]/50'
                   : 'bg-[var(--m-surface-1)] border-[var(--m-border)] hover:border-[var(--m-accent)]/50'
               }`}
             >
@@ -128,7 +128,7 @@ export const CropHealthOverview: React.FC<CropHealthOverviewProps> = ({
                 }}
                 className={`w-full py-2.5 px-4 rounded-xl text-xs font-mono font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                   isSelected
-                    ? 'bg-[#10B981] text-[#07130E] hover:bg-[#0EA271]'
+                    ? 'bg-[#3B82F6] text-[#07130E] hover:bg-[#2563EB]'
                     : 'bg-[var(--m-surface-2)] text-[var(--m-accent)] border border-[var(--m-accent)]/30 hover:bg-[var(--m-accent-hover)] hover:text-[var(--m-on-accent)]'
                 }`}
               >

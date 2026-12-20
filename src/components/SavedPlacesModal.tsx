@@ -271,7 +271,7 @@ export const SavedPlacesModal: React.FC<SavedPlacesModalProps> = ({
                     <span className="font-mono text-xs font-bold text-[var(--m-accent)]">
                       {loc.imdStation || `AWS-${loc.district.substring(0, 3).toUpperCase()}`}
                     </span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#4edea3]"></span>
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#60A5FA]"></span>
                     <span className="font-h3 text-sm font-semibold text-[var(--m-text-primary)]">
                       {loc.displayName}
                     </span>
@@ -281,7 +281,7 @@ export const SavedPlacesModal: React.FC<SavedPlacesModalProps> = ({
                       </span>
                     )}
                     {loc.coastalStatus === 'coastal' && (
-                      <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#4edea3]/15 text-[#4edea3] font-medium border border-[#4edea3]/30">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] bg-[#60A5FA]/15 text-[#60A5FA] font-medium border border-[#60A5FA]/30">
                         Coastal
                       </span>
                     )}

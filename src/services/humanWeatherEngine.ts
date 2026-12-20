@@ -310,9 +310,9 @@ export function getAqiMeaning(aqi: number): {
       category: 'Good',
       description: 'Air quality is satisfactory and poses little or no health risk.',
       healthImpact: 'Ideal for all outdoor activities and exercise.',
-      badgeBg: 'bg-[#22C7A0]/15 border-[#22C7A0]/40',
-      badgeText: 'text-[#22C7A0]',
-      severityColor: '#22C7A0',
+      badgeBg: 'bg-[#3B82F6]/15 border-[#3B82F6]/40',
+      badgeText: 'text-[#3B82F6]',
+      severityColor: '#3B82F6',
     };
   }
   if (aqi <= 100) {
@@ -321,9 +321,9 @@ export function getAqiMeaning(aqi: number): {
       category: 'Satisfactory',
       description: 'Minor breathing discomfort possible for sensitive individuals.',
       healthImpact: 'Safe for the vast majority of citizens.',
-      badgeBg: 'bg-[#22C7A0]/15 border-[#22C7A0]/40',
-      badgeText: 'text-[#22C7A0]',
-      severityColor: '#22C7A0',
+      badgeBg: 'bg-[#3B82F6]/15 border-[#3B82F6]/40',
+      badgeText: 'text-[#3B82F6]',
+      severityColor: '#3B82F6',
     };
   }
   if (aqi <= 200) {
@@ -529,7 +529,7 @@ export function buildHumanWeatherStory(
           ? 'High apparent temperature. Hydrate well and schedule workouts in the early morning.'
           : 'Good outdoor running conditions. Keep hydration steady.',
         badge: 'Fitness Priority',
-        badgeColor: 'bg-[#22C7A0]/15 text-[#22C7A0] border-[#22C7A0]/30',
+        badgeColor: 'bg-[#3B82F6]/15 text-[#3B82F6] border-[#3B82F6]/30',
       };
       break;
     }
@@ -566,7 +566,7 @@ export function buildHumanWeatherStory(
           ? 'Rain expected. You can pause non-urgent irrigation and postpone foliar chemical spraying.'
           : 'Dry conditions favor regular irrigation and field tillage activities.',
         badge: 'Agro Guidance',
-        badgeColor: 'bg-[#22C7A0]/15 text-[#22C7A0] border-[#22C7A0]/30',
+        badgeColor: 'bg-[#3B82F6]/15 text-[#3B82F6] border-[#3B82F6]/30',
       };
       break;
 

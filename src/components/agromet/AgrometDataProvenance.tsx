@@ -47,7 +47,7 @@ export const AgrometDataProvenance: React.FC<AgrometDataProvenanceProps> = ({ bu
       {/* 1. Data Integrity & Provenance Tagging */}
       <div>
         <div className="flex items-center gap-2 mb-3">
-          <ShieldCheck className="w-4 h-4 text-[#2ECC71]" />
+          <ShieldCheck className="w-4 h-4 text-[#3B82F6]" />
           <h4 className="text-xs font-bold text-white uppercase tracking-wider">
             Authoritative Data Provenance &amp; Verification Protocol
           </h4>
@@ -61,7 +61,7 @@ export const AgrometDataProvenance: React.FC<AgrometDataProvenanceProps> = ({ bu
           </div>
 
           <div className="p-3 rounded-xl bg-[var(--m-surface-1)] border border-[var(--m-border)]">
-            <span className="text-[#2ECC71] font-bold block mb-0.5">AGROMET RESEARCH NODE</span>
+            <span className="text-[#3B82F6] font-bold block mb-0.5">AGROMET RESEARCH NODE</span>
             <span className="text-white font-medium">{bulletin.amfuUnit.split('•')[1]?.trim() || 'State Agricultural University (SAU)'}</span>
             <span className="text-[var(--m-text-muted)] block mt-0.5">ICAR Co-ordinated Research</span>
           </div>
@@ -88,7 +88,7 @@ export const AgrometDataProvenance: React.FC<AgrometDataProvenanceProps> = ({ bu
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-[#2ECC71]/15 text-[#2ECC71] border border-[#2ECC71]/30 font-medium">
+          <span className="px-2 py-0.5 rounded bg-[#3B82F6]/15 text-[#3B82F6] border border-[#3B82F6]/30 font-medium">
             ● Live Observation: Synoptic Stations
           </span>
           <span className="px-2 py-0.5 rounded bg-[var(--m-accent-soft)] text-[var(--m-accent)] border border-[var(--m-accent)]/30 font-medium">
@@ -123,7 +123,7 @@ export const AgrometDataProvenance: React.FC<AgrometDataProvenanceProps> = ({ bu
               <div key={item.term} className="p-3 rounded-lg bg-[var(--m-surface-1)] border border-[var(--m-border)]">
                 <div className="flex items-center justify-between mb-1">
                   <span className="font-bold text-white font-mono">{item.term}</span>
-                  <span className="text-[10px] text-[#2ECC71] font-semibold">{item.title}</span>
+                  <span className="text-[10px] text-[#3B82F6] font-semibold">{item.title}</span>
                 </div>
                 <p className="text-[11px] text-[var(--m-text-secondary)] leading-relaxed">
                   {item.desc}

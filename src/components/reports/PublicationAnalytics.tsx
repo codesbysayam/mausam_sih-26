@@ -76,10 +76,10 @@ export const PublicationAnalytics: React.FC<PublicationAnalyticsProps> = ({ publ
     );
 
     const categories = [
-      { name: 'Research Monographs', count: researchMonographs, color: '#C5A46D' },
-      { name: 'Official Bulletins', count: officialBulletins, color: '#22C7A0' },
+      { name: 'Research Monographs', count: researchMonographs, color: '#3B82F6' },
+      { name: 'Official Bulletins', count: officialBulletins, color: '#3B82F6' },
       { name: 'Climatological Studies', count: climatologicalStudies, color: '#F59E0B' },
-      { name: 'Environmental & Technical', count: environmentalAndCyclone, color: '#C5A46D' },
+      { name: 'Environmental & Technical', count: environmentalAndCyclone, color: '#3B82F6' },
     ];
 
     return {
@@ -153,10 +153,10 @@ export const PublicationAnalytics: React.FC<PublicationAnalyticsProps> = ({ publ
                       key={`cell-${index}`}
                       fill={
                         entry.month === peakMonth.month && entry.count > 0
-                          ? '#C5A46D'
+                          ? '#3B82F6'
                           : entry.count > 0
-                          ? '#C5A46D'
-                          : '#202424'
+                          ? '#3B82F6'
+                          : '#171A25'
                       }
                     />
                   ))}

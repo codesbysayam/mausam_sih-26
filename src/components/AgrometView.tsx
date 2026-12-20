@@ -107,9 +107,9 @@ export const AgrometView: React.FC = () => {
 
       {/* Chapter 02: Today's Farm Decisions */}
       <section id="chapter-farm-decisions" className="space-y-3">
-        <div className="flex items-center gap-2.5 text-xs font-mono font-bold text-[#2ECC71] uppercase tracking-widest px-1">
+        <div className="flex items-center gap-2.5 text-xs font-mono font-bold text-[#3B82F6] uppercase tracking-widest px-1">
           <span>02</span>
-          <span className="w-8 h-[1px] bg-[#2ECC71]/40" />
+          <span className="w-8 h-[1px] bg-[#3B82F6]/40" />
           <span>Priority Action Plan</span>
         </div>
         <FarmActionPlan bulletin={bulletin} selectedCrop={selectedCrop} />
@@ -137,9 +137,9 @@ export const AgrometView: React.FC = () => {
 
       {/* Chapter 05: Your Crop Intelligence (Single Deep Crop Profile) */}
       <section id="chapter-crop-intelligence" className="space-y-3">
-        <div className="flex items-center gap-2.5 text-xs font-mono font-bold text-[#2ECC71] uppercase tracking-widest px-1">
+        <div className="flex items-center gap-2.5 text-xs font-mono font-bold text-[#3B82F6] uppercase tracking-widest px-1">
           <span>05</span>
-          <span className="w-8 h-[1px] bg-[#2ECC71]/40" />
+          <span className="w-8 h-[1px] bg-[#3B82F6]/40" />
           <span>Your Crop Intelligence &amp; Phenology</span>
         </div>
         <CropSelectorAndHealth
@@ -188,9 +188,9 @@ export const AgrometView: React.FC = () => {
 
       {/* Chapter 09: Official Agromet Field Briefing */}
       <section id="chapter-official-bulletin" className="space-y-3">
-        <div className="flex items-center gap-2.5 text-xs font-mono font-bold text-[#2ECC71] uppercase tracking-widest px-1">
+        <div className="flex items-center gap-2.5 text-xs font-mono font-bold text-[#3B82F6] uppercase tracking-widest px-1">
           <span>09</span>
-          <span className="w-8 h-[1px] bg-[#2ECC71]/40" />
+          <span className="w-8 h-[1px] bg-[#3B82F6]/40" />
           <span>Official AAS Field Briefing</span>
         </div>
         <DistrictAgrometBulletin bulletin={bulletin} />

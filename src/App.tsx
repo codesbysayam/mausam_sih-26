@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { Suspense, useState, useEffect, useCallback, useRef } from 'react';
 import { LocationRecord, WeatherStation } from './types';
 import type { CyclonePayload } from './types/cyclone';
 import { locationService } from './services/locationService';
@@ -6,30 +6,63 @@ import { weatherService, WeatherDataBundle } from './services/weatherService';
 import { cycloneService } from './services/cycloneService';
 import { MainNavTab } from './components/layout/MainNavigation';
 import { FooterNavigation, FooterView } from './components/layout/FooterNavigation';
-import { StateWeatherData } from './components/map/IndiaWeatherMap';
-import { AskMausamDrawer } from './components/AskMausamDrawer';
-import { ReportDetailModal } from './components/ReportDetailModal';
+import type { StateWeatherData } from './components/map/IndiaWeatherMap';
 import { OFFICIAL_PUBLICATIONS, MeteorologicalPublication } from './data/reportsAndArticles';
 import { useLanguage } from './i18n/LanguageContext';
 import { useLocation } from './context/LocationContext';
 import { ExperienceMode, useExperience } from './context/ExperienceContext';
-import { LocationCenterModal } from './components/location/LocationCenterModal';
-import { LocationPrivacyModal } from './components/location/LocationPrivacyModal';
 import { NetworkStatusBanner } from './components/common/NetworkStatusBanner';
 import { PWAUpdatePrompt } from './components/common/PWAUpdatePrompt';
 import { FloatingBrandBar } from './components/experience/FloatingBrandBar';
-import { ExploreWorkspace } from './components/experience/ExploreWorkspace';
-import { AnalyzeWorkspace } from './components/experience/AnalyzeWorkspace';
-import { ClassicWorkspace } from './components/experience/ClassicWorkspace';
-import { AlertCenterModal } from './components/experience/AlertCenterModal';
-import { PresentationModeOverlay } from './components/experience/PresentationModeOverlay';
-import { MobileNavigationDrawer } from './components/layout/MobileNavigationDrawer';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { ObservatoryErrorBoundary, StartupTimeoutWatcher } from './components/mausam/StartupGuard';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { useAlertAudio } from './hooks/useAlertAudio';
 import { useTvSpatialNavigation } from './hooks/useTvSpatialNavigation';
 import { registerOfflineServiceWorker, refreshCachedMeteorologyCount } from './services/offlineCacheService';
 import { AnimatePresence, motion } from 'motion/react';
+
+const ExploreWorkspace = lazyWithRetry(
+  () => import('./components/experience/ExploreWorkspace'),
+  'ExploreWorkspace'
+);
+const AnalyzeWorkspace = lazyWithRetry(
+  () => import('./components/experience/AnalyzeWorkspace'),
+  'AnalyzeWorkspace'
+);
+const ClassicWorkspace = lazyWithRetry(
+  () => import('./components/experience/ClassicWorkspace'),
+  'ClassicWorkspace'
+);
+const AskMausamDrawer = lazyWithRetry(
+  () => import('./components/AskMausamDrawer'),
+  'AskMausamDrawer'
+);
+const ReportDetailModal = lazyWithRetry(
+  () => import('./components/ReportDetailModal'),
+  'ReportDetailModal'
+);
+const LocationCenterModal = lazyWithRetry(
+  () => import('./components/location/LocationCenterModal'),
+  'LocationCenterModal'
+);
+const LocationPrivacyModal = lazyWithRetry(
+  () => import('./components/location/LocationPrivacyModal'),
+  'LocationPrivacyModal'
+);
+const AlertCenterModal = lazyWithRetry(
+  () => import('./components/experience/AlertCenterModal'),
+  'AlertCenterModal'
+);
+const PresentationModeOverlay = lazyWithRetry(
+  () => import('./components/experience/PresentationModeOverlay'),
+  'PresentationModeOverlay'
+);
+const MobileNavigationDrawer = lazyWithRetry(
+  () => import('./components/layout/MobileNavigationDrawer'),
+  'MobileNavigationDrawer'
+);
 import {
   ScrollProgress,
   MOTION_DURATION,
@@ -109,6 +142,13 @@ function getPathForView(view: AppView): string {
 
 export default function App() {
   const { t } = useLanguage();
+  const [appReady, setAppReady] = useState(false);
+
+  useEffect(() => {
+    // Mark observatory shell ready immediately on mount; never block initial render on external APIs
+    setAppReady(true);
+  }, []);
+
   const {
     mode,
     setMode,
@@ -117,6 +157,7 @@ export default function App() {
     setDisplayProfile,
     isPresentationMode,
     isTvMode,
+    isAlertDrawerOpen,
   } = useExperience();
   const weatherRequestIdRef = useRef(0);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -147,7 +188,7 @@ export default function App() {
     if (metaTheme) {
       metaTheme.setAttribute(
         'content',
-        activeTheme === 'paper' ? '#F1F0EA' : '#0B0C0D'
+        activeTheme === 'paper' ? '#F1F0EA' : '#090A0F'
       );
     }
   }, [activeTheme]);
@@ -196,22 +237,30 @@ export default function App() {
     useState<MeteorologicalPublication | null>(null);
   const [globalAlertSurge, setGlobalAlertSurge] = useState<{ newCount: number; oldCount: number } | null>(null);
 
-  // Sync cyclone payload for real-time 3D cyclone/basin markers
+  // Sync cyclone payload asynchronously after first paint for real-time 3D cyclone/basin markers
   useEffect(() => {
     let active = true;
     const unsub = cycloneService.subscribe((data) => {
       if (active) setCyclonePayload(data);
     });
-    cycloneService.fetchCycloneData(false).catch(() => {});
+    const timer = window.setTimeout(() => {
+      if (active) {
+        cycloneService.fetchCycloneData(false).catch(() => {});
+      }
+    }, 0);
     return () => {
       active = false;
+      window.clearTimeout(timer);
       unsub();
     };
   }, []);
 
-  // Register Workbox Service Worker for read-only offline meteorological caching
+  // Register Workbox Service Worker off the critical mount path
   useEffect(() => {
-    registerOfflineServiceWorker().catch(() => {});
+    const timer = window.setTimeout(() => {
+      registerOfflineServiceWorker().catch(() => {});
+    }, 500);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const { isAudioAlertEnabled } = useAlertAudio({
@@ -339,7 +388,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    loadWeatherData(selectedLocation);
+    const timer = window.setTimeout(() => {
+      void loadWeatherData(selectedLocation);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [selectedLocation, loadWeatherData]);
 
   const handleStateSelect = useCallback(
@@ -376,7 +428,20 @@ export default function App() {
     isCoastal: selectedLocation.coastalStatus === 'coastal',
   };
 
+  const workspaceFallback = (
+    <div
+      role="status"
+      aria-live="polite"
+      className="min-h-[70dvh] w-full flex flex-col items-center justify-center gap-3 bg-[#05080F] text-[#94A3B8]"
+    >
+      <div className="w-7 h-7 rounded-full border-2 border-[#3B82F6]/25 border-t-[#3B82F6] animate-spin" />
+      <span className="text-xs font-mono tracking-wider uppercase">Loading workspace…</span>
+    </div>
+  );
+
   return (
+    <ObservatoryErrorBoundary>
+      <StartupTimeoutWatcher isReady={appReady} timeoutMs={6000}>
     <div
       data-theme={activeTheme}
       className="mausam-app min-h-[100dvh] bg-[var(--m-canvas)] text-[var(--m-text-primary)] flex flex-col font-sans w-full overflow-x-clip transition-colors duration-200"
@@ -444,14 +509,16 @@ export default function App() {
                 fallbackTitle="3D Atmospheric Observatory"
                 onNavigateHome={() => handleSwitchMode('classic')}
               >
-                <ExploreWorkspace
-                  selectedLocation={selectedLocation}
-                  weatherBundle={weatherBundle}
-                  cyclonePayload={cyclonePayload}
-                  onSelectLocation={handleSelectLocation}
-                  onOpenAnalyzeTab={(tab) => navigateToTab(tab)}
-                  onOpenAskMausam={() => setIsAskMausamOpen(true)}
-                />
+                <Suspense fallback={workspaceFallback}>
+                  <ExploreWorkspace
+                    selectedLocation={selectedLocation}
+                    weatherBundle={weatherBundle}
+                    cyclonePayload={cyclonePayload}
+                    onSelectLocation={handleSelectLocation}
+                    onOpenAnalyzeTab={(tab) => navigateToTab(tab)}
+                    onOpenAskMausam={() => setIsAskMausamOpen(true)}
+                  />
+                </Suspense>
               </ErrorBoundary>
             </RouteTransition>
           )}
@@ -470,26 +537,28 @@ export default function App() {
                 fallbackTitle="Analyze Workstation"
                 onNavigateHome={() => navigateToTab('home')}
               >
-                <AnalyzeWorkspace
-                  activeTab={activeTab}
-                  onNavigateTab={(tab) => navigateToTab(tab)}
-                  weatherBundle={weatherBundle}
-                  selectedLocation={selectedLocation}
-                  isLoadingWeather={isLoadingWeather}
-                  onRefreshWeather={() => loadWeatherData(selectedLocation, true)}
-                  onSelectLocation={handleSelectLocation}
-                  onStateSelect={handleStateSelect}
-                  onDetectLocation={detectLocation}
-                  isLocating={isLocating}
-                  locatePhase={locatePhase}
-                  locateError={locateError}
-                  locationSource={locationSource}
-                  accuracyMeters={accuracyMeters}
-                  nearestStationInfo={nearestStationInfo}
-                  onOpenLocationCenter={() => setIsLocationCenterOpen(true)}
-                  onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
-                  onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
-                />
+                <Suspense fallback={workspaceFallback}>
+                  <AnalyzeWorkspace
+                    activeTab={activeTab}
+                    onNavigateTab={(tab) => navigateToTab(tab)}
+                    weatherBundle={weatherBundle}
+                    selectedLocation={selectedLocation}
+                    isLoadingWeather={isLoadingWeather}
+                    onRefreshWeather={() => loadWeatherData(selectedLocation, true)}
+                    onSelectLocation={handleSelectLocation}
+                    onStateSelect={handleStateSelect}
+                    onDetectLocation={detectLocation}
+                    isLocating={isLocating}
+                    locatePhase={locatePhase}
+                    locateError={locateError}
+                    locationSource={locationSource}
+                    accuracyMeters={accuracyMeters}
+                    nearestStationInfo={nearestStationInfo}
+                    onOpenLocationCenter={() => setIsLocationCenterOpen(true)}
+                    onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
+                    onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+                  />
+                </Suspense>
               </ErrorBoundary>
             </RouteTransition>
           )}
@@ -508,18 +577,20 @@ export default function App() {
                 fallbackTitle="Classic Weather View"
                 onNavigateHome={() => handleSwitchMode('analyze')}
               >
-                <ClassicWorkspace
-                  weatherBundle={weatherBundle}
-                  selectedLocation={selectedLocation}
-                  onNavigateToAnalyze={(tab) => navigateToTab(tab)}
-                  onSelectLocation={handleSelectLocation}
-                  onStateSelect={handleStateSelect}
-                  onDetectLocation={detectLocation}
-                  isLocating={isLocating}
-                  locatePhase={locatePhase}
-                  locationSource={locationSource}
-                  onOpenLocationCenter={() => setIsLocationCenterOpen(true)}
-                />
+                <Suspense fallback={workspaceFallback}>
+                  <ClassicWorkspace
+                    weatherBundle={weatherBundle}
+                    selectedLocation={selectedLocation}
+                    onNavigateToAnalyze={(tab) => navigateToTab(tab)}
+                    onSelectLocation={handleSelectLocation}
+                    onStateSelect={handleStateSelect}
+                    onDetectLocation={detectLocation}
+                    isLocating={isLocating}
+                    locatePhase={locatePhase}
+                    locationSource={locationSource}
+                    onOpenLocationCenter={() => setIsLocationCenterOpen(true)}
+                  />
+                </Suspense>
               </ErrorBoundary>
             </RouteTransition>
           )}
@@ -671,43 +742,61 @@ export default function App() {
         </footer>
       )}
 
-      {/* Global Publication / Article Modal */}
-      <ReportDetailModal
-        publication={selectedFooterPublication}
-        isOpen={Boolean(selectedFooterPublication)}
-        onClose={() => setSelectedFooterPublication(null)}
-      />
+      {/* Global Publication / Article Modal (mounted on demand) */}
+      {selectedFooterPublication && (
+        <ErrorBoundary scope="widget" fallbackTitle="Publication Viewer">
+          <Suspense fallback={null}>
+            <ReportDetailModal
+              publication={selectedFooterPublication}
+              isOpen={Boolean(selectedFooterPublication)}
+              onClose={() => setSelectedFooterPublication(null)}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
-      {/* Centralized Location Switching & Geolocation Modal */}
-      <LocationCenterModal
-        isOpen={isLocationCenterOpen}
-        onClose={() => setIsLocationCenterOpen(false)}
-        selectedLocation={selectedLocation}
-        onSelectLocation={(loc) => {
-          handleSelectLocation(loc);
-          flyCameraTo(loc.lat, loc.lng, 2.95, 5.8);
-        }}
-        onDetectLocation={detectLocation}
-        isLocating={isLocating}
-        locatePhase={locatePhase}
-        locateError={locateError}
-        locationSource={locationSource}
-        accuracyMeters={accuracyMeters}
-        lastDetectedAt={lastDetectedAt}
-        nearestStationInfo={nearestStationInfo}
-        onOpenPrivacyModal={() => {
-          setIsLocationCenterOpen(false);
-          setIsPrivacyModalOpen(true);
-        }}
-        onClearSavedLocation={clearSavedLocation}
-      />
+      {/* Centralized Location Switching & Geolocation Modal (mounted on demand) */}
+      {isLocationCenterOpen && (
+        <ErrorBoundary scope="widget" fallbackTitle="Location Switcher">
+          <Suspense fallback={null}>
+            <LocationCenterModal
+              isOpen={isLocationCenterOpen}
+              onClose={() => setIsLocationCenterOpen(false)}
+              selectedLocation={selectedLocation}
+              onSelectLocation={(loc) => {
+                handleSelectLocation(loc);
+                flyCameraTo(loc.lat, loc.lng, 2.95, 5.8);
+              }}
+              onDetectLocation={detectLocation}
+              isLocating={isLocating}
+              locatePhase={locatePhase}
+              locateError={locateError}
+              locationSource={locationSource}
+              accuracyMeters={accuracyMeters}
+              lastDetectedAt={lastDetectedAt}
+              nearestStationInfo={nearestStationInfo}
+              onOpenPrivacyModal={() => {
+                setIsLocationCenterOpen(false);
+                setIsPrivacyModalOpen(true);
+              }}
+              onClearSavedLocation={clearSavedLocation}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
-      {/* Privacy Policy & Geolocation Transparency Modal */}
-      <LocationPrivacyModal
-        isOpen={isPrivacyModalOpen}
-        onClose={() => setIsPrivacyModalOpen(false)}
-        onClearSavedLocation={clearSavedLocation}
-      />
+      {/* Privacy Policy & Geolocation Transparency Modal (mounted on demand) */}
+      {isPrivacyModalOpen && (
+        <ErrorBoundary scope="widget" fallbackTitle="Privacy Details">
+          <Suspense fallback={null}>
+            <LocationPrivacyModal
+              isOpen={isPrivacyModalOpen}
+              onClose={() => setIsPrivacyModalOpen(false)}
+              onClearSavedLocation={clearSavedLocation}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
       {/* Severe Weather Alert Surge Floating Toast */}
       <AnimatePresence>
@@ -765,51 +854,77 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Global SACHET / IMD Hazard Alert Center Drawer (works in Analyze, Explore & Classic) */}
-      <AlertCenterModal
-        selectedLocation={selectedLocation}
-        alerts={weatherBundle.alerts || []}
-        onOpenFullWarningsPage={() => navigateToTab('warnings')}
-      />
+      {/* Global SACHET / IMD Hazard Alert Center Drawer (mounted on demand) */}
+      {isAlertDrawerOpen && (
+        <ErrorBoundary scope="widget" fallbackTitle="Alert Center">
+          <Suspense fallback={null}>
+            <AlertCenterModal
+              selectedLocation={selectedLocation}
+              alerts={weatherBundle.alerts || []}
+              onOpenFullWarningsPage={() => navigateToTab('warnings')}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
-      {/* Ask MAUSAM Atmospheric Intelligence Drawer */}
-      <AskMausamDrawer
-        isOpen={isAskMausamOpen}
-        onClose={() => setIsAskMausamOpen(false)}
-        weather={weatherBundle.current}
-        weatherBundle={weatherBundle}
-        selectedLocation={selectedLocation}
-        currentStation={currentStationForAi}
-        onSelectLocation={(loc) => {
-          handleSelectLocation(loc);
-          flyCameraTo(loc.lat, loc.lng, 2.95, 5.8);
-        }}
-        onNavigateTab={(tab) => navigateToTab(tab as AppView)}
-      />
+      {/* Ask MAUSAM Atmospheric Intelligence Drawer (mounted on demand) */}
+      {isAskMausamOpen && (
+        <ErrorBoundary scope="widget" fallbackTitle="Ask MAUSAM">
+          <Suspense fallback={null}>
+            <AskMausamDrawer
+              isOpen={isAskMausamOpen}
+              onClose={() => setIsAskMausamOpen(false)}
+              weather={weatherBundle.current}
+              weatherBundle={weatherBundle}
+              selectedLocation={selectedLocation}
+              currentStation={currentStationForAi}
+              onSelectLocation={(loc) => {
+                handleSelectLocation(loc);
+                flyCameraTo(loc.lat, loc.lng, 2.95, 5.8);
+              }}
+              onNavigateTab={(tab) => navigateToTab(tab as AppView)}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
-      {/* Accessible Mobile & Tablet Navigation Drawer */}
-      <MobileNavigationDrawer
-        isOpen={isMobileMenuOpen}
-        onClose={() => setIsMobileMenuOpen(false)}
-        activeTab={activeTab}
-        onSelectTab={(tab) => navigateToTab(tab)}
-        activeAlertCount={weatherBundle.alerts?.length || 0}
-        locationLabel={selectedLocation.displayName || selectedLocation.name || 'Global'}
-        onOpenLocationCenter={() => setIsLocationCenterOpen(true)}
-        onOpenAskMausam={() => setIsAskMausamOpen(true)}
-      />
+      {/* Accessible Mobile & Tablet Navigation Drawer (mounted on demand) */}
+      {isMobileMenuOpen && (
+        <ErrorBoundary scope="widget" fallbackTitle="Navigation Drawer">
+          <Suspense fallback={null}>
+            <MobileNavigationDrawer
+              isOpen={isMobileMenuOpen}
+              onClose={() => setIsMobileMenuOpen(false)}
+              activeTab={activeTab}
+              onSelectTab={(tab) => navigateToTab(tab)}
+              activeAlertCount={weatherBundle.alerts?.length || 0}
+              locationLabel={selectedLocation.displayName || selectedLocation.name || 'Global'}
+              onOpenLocationCenter={() => setIsLocationCenterOpen(true)}
+              onOpenAskMausam={() => setIsAskMausamOpen(true)}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
-      {/* Dedicated Projector Presentation Board & Smart TV Remote Mode Bar */}
-      <PresentationModeOverlay
-        weatherBundle={weatherBundle}
-        selectedLocation={selectedLocation}
-        activeAlerts={weatherBundle.alerts || []}
-        onRefresh={() => loadWeatherData(selectedLocation, true)}
-        onOpenMapView={() => navigateToTab('radar')}
-      />
+      {/* Dedicated Projector Presentation Board & Smart TV Remote Mode Bar (mounted on demand) */}
+      {(isPresentationMode || isTvMode) && (
+        <ErrorBoundary scope="widget" fallbackTitle="Presentation Mode">
+          <Suspense fallback={null}>
+            <PresentationModeOverlay
+              weatherBundle={weatherBundle}
+              selectedLocation={selectedLocation}
+              activeAlerts={weatherBundle.alerts || []}
+              onRefresh={() => loadWeatherData(selectedLocation, true)}
+              onOpenMapView={() => navigateToTab('radar')}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
       {/* Production PWA Update Prompt (waits for user confirmation before reloading) */}
       <PWAUpdatePrompt />
     </div>
+      </StartupTimeoutWatcher>
+    </ObservatoryErrorBoundary>
   );
 }

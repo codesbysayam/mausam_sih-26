@@ -23,7 +23,7 @@ const StaticOrbitalSvgFallback: React.FC<{ className?: string }> = ({ className 
     aria-hidden="true"
     className={`w-full h-full pointer-events-none opacity-40 ${className}`}
   >
-    <circle cx="90" cy="90" r="64" fill="none" stroke="#C5A46D" strokeWidth="0.9" strokeDasharray="3 5" />
+    <circle cx="90" cy="90" r="64" fill="none" stroke="#3B82F6" strokeWidth="0.9" strokeDasharray="3 5" />
     <ellipse cx="90" cy="90" rx="74" ry="28" fill="none" stroke="#E6B96B" strokeWidth="0.8" transform="rotate(-24 90 90)" />
     <ellipse cx="90" cy="90" rx="54" ry="20" fill="none" stroke="#9DB0BC" strokeWidth="0.7" transform="rotate(28 90 90)" />
     <circle cx="90" cy="90" r="3" fill="#E6B96B" />

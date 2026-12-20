@@ -63,7 +63,7 @@ export const NWP_MODELS: Record<NWPModelType, NWPModelMetadata> = {
     updateCycle: '00Z & 12Z Operational IMD NWP Pipeline',
     primaryApplication: 'Mesoscale severe convection, local cloudbursts, squall lines, coastal sea-breeze fronts',
     confidenceScore: 94,
-    badgeColor: '#C5A46D',
+    badgeColor: '#3B82F6',
     description: 'Convection-permitting 3km dynamical downscaling over India. Explicitly resolves convective updrafts and localized precipitation cells without hydrostatic assumptions.',
     sourceProvider: 'IMD Numerical Weather Prediction Division / NCMRWF High Performance Computing Grid',
     sourceEndpoint: 'IMD-NWP WRF-ARW 3km Open Forecast Dataset / Open-Meteo High-Resolution Grid',
@@ -81,7 +81,7 @@ export const NWP_MODELS: Record<NWPModelType, NWPModelMetadata> = {
     updateCycle: '00Z, 06Z, 12Z, 18Z Four-Cycle Global Assimilation',
     primaryApplication: 'Probabilistic precipitation bounds, ensemble spread uncertainty & cyclogenesis tracking',
     confidenceScore: 89,
-    badgeColor: '#2ECC71',
+    badgeColor: '#3B82F6',
     description: '31-member probabilistic ensemble system that quantifies forecast uncertainty, computing member spreads and standard deviation envelopes for risk mitigation.',
     sourceProvider: 'NOAA NCEP Environmental Modeling Center / IMD National Weather Forecasting Centre',
     sourceEndpoint: 'NCEP GEFS v12 Global Atmospheric Ensemble / Open-Meteo GEFS 31-Member Stream',
@@ -285,7 +285,7 @@ export async function fetchStructuredModelForecast(
               barProgress: {
                 startPercent: Math.max(10, Math.min(80, (lowVal - 15) * 3.5)),
                 widthPercent: Math.max(15, Math.min(80, (highVal - lowVal) * 6)),
-                color: highVal > 35 ? '#EF5350' : highVal > 30 ? '#FFC857' : '#22C7A0',
+                color: highVal > 35 ? '#EF5350' : highVal > 30 ? '#FFC857' : '#3B82F6',
               },
             });
           }

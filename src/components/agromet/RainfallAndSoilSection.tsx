@@ -118,7 +118,7 @@ export const RainfallAndSoilSection: React.FC<RainfallAndSoilSectionProps> = ({ 
           <div>
             <div className="flex items-center justify-between pb-4 mb-5 border-b border-[var(--m-border)] gap-2">
               <div className="flex items-center gap-2">
-                <Layers className="w-5 h-5 text-[#2ECC71]" />
+                <Layers className="w-5 h-5 text-[#3B82F6]" />
                 <h3 className="text-lg font-black text-white uppercase tracking-tight">
                   Soil Intelligence
                 </h3>
@@ -130,13 +130,13 @@ export const RainfallAndSoilSection: React.FC<RainfallAndSoilSectionProps> = ({ 
 
             {soil.available ? (
               <div className="space-y-3 mb-6">
-                <div className="p-4 rounded-2xl bg-gradient-to-r from-[var(--m-surface-2)] to-[var(--m-surface-1)] border border-[#2ECC71]/40 flex items-center justify-between">
+                <div className="p-4 rounded-2xl bg-gradient-to-r from-[var(--m-surface-2)] to-[var(--m-surface-1)] border border-[#3B82F6]/40 flex items-center justify-between">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-[#2ECC71] uppercase tracking-wider font-mono">
+                      <span className="text-xs font-bold text-[#3B82F6] uppercase tracking-wider font-mono">
                         TOPSOIL (0–15 cm)
                       </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-[#2ECC71]/20 text-[#2ECC71] font-mono font-bold">
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-[#3B82F6]/20 text-[#3B82F6] font-mono font-bold">
                         {soil.status}
                       </span>
                     </div>
@@ -146,7 +146,7 @@ export const RainfallAndSoilSection: React.FC<RainfallAndSoilSectionProps> = ({ 
                   </div>
                   <div className="text-right pl-3 shrink-0">
                     <span className="text-2xl font-black font-mono text-white">{soil.topsoilPct}%</span>
-                    <span className="text-[10px] text-[#2ECC71] block font-mono">Model Est.</span>
+                    <span className="text-[10px] text-[#3B82F6] block font-mono">Model Est.</span>
                   </div>
                 </div>
 
@@ -210,7 +210,7 @@ export const RainfallAndSoilSection: React.FC<RainfallAndSoilSectionProps> = ({ 
             </div>
             <div>
               <span className="text-[10px] text-[var(--m-text-muted)] font-mono uppercase block">TREND</span>
-              <span className="text-sm font-bold text-[#2ECC71] font-mono flex items-center gap-1 capitalize">
+              <span className="text-sm font-bold text-[#3B82F6] font-mono flex items-center gap-1 capitalize">
                 <TrendingUp className="w-3.5 h-3.5" />
                 {soil.available ? soil.trend : '—'}
               </span>
@@ -264,7 +264,7 @@ export const RainfallAndSoilSection: React.FC<RainfallAndSoilSectionProps> = ({ 
                   <div className="text-right shrink-0 pl-4 border-l border-[var(--m-border)]">
                     <span className="text-[10px] text-[var(--m-text-muted)] font-mono uppercase block">24h Rain Forecast</span>
                     <span className="text-xl font-bold font-mono text-white">{rain24} mm</span>
-                    <span className="text-[10px] text-[#2ECC71] block font-mono mt-1">48h: {rain48} mm</span>
+                    <span className="text-[10px] text-[#3B82F6] block font-mono mt-1">48h: {rain48} mm</span>
                   </div>
                 </div>
 

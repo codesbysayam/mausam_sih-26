@@ -76,7 +76,7 @@ export const WeatherBulletin: React.FC<WeatherBulletinProps> = ({
   return (
     <div className="mausam-bulletin mausam-bulletin--good">
       <div className="flex items-center gap-3">
-        <span className="material-symbols-outlined text-[20px] text-[#2ECC71]">
+        <span className="material-symbols-outlined text-[20px] text-[#3B82F6]">
           check_circle
         </span>
         <div>
@@ -90,7 +90,7 @@ export const WeatherBulletin: React.FC<WeatherBulletinProps> = ({
       </div>
 
       <div className="flex items-center gap-2 text-[11px] text-[var(--m-text-secondary)]">
-        <span className="w-2 h-2 rounded-full bg-[#2ECC71]" />
+        <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
         <span>{t('observationVerified', 'Observation Verified')}</span>
       </div>
     </div>

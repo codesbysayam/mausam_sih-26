@@ -18,7 +18,7 @@ export const AgricultureAnswer: React.FC<AgricultureAnswerProps> = ({ agricultur
   const isModerate = agriculture.spraySuitability === 'MODERATE';
 
   const badgeColor = isOptimal
-    ? 'text-[var(--m-ok)] bg-[var(--m-ok-soft)] border-[#10B981]/30'
+    ? 'text-[var(--m-ok)] bg-[var(--m-ok-soft)] border-[#3B82F6]/30'
     : isModerate
     ? 'text-[var(--m-watch)] bg-[var(--m-watch-soft)] border-[var(--m-watch)]/30'
     : 'text-[var(--m-danger)] bg-[var(--m-danger-soft)] border-[var(--m-danger)]/30';

@@ -1050,7 +1050,7 @@ class WeatherService {
         barProgress: {
           startPercent,
           widthPercent,
-          color: dHigh > 35 ? '#F97316' : '#C5A46D',
+          color: dHigh > 35 ? '#F97316' : '#3B82F6',
         },
       });
     }

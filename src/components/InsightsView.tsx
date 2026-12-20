@@ -48,7 +48,7 @@ export const InsightsView: React.FC = () => {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="px-3 py-1 rounded bg-[#2ECC71]/20 text-[#2ECC71] text-xs font-semibold border border-[#2ECC71]/30">
+          <span className="px-3 py-1 rounded bg-[#3B82F6]/20 text-[#3B82F6] text-xs font-semibold border border-[#3B82F6]/30">
             AI DIAGNOSTICS: STABLE
           </span>
         </div>
@@ -80,7 +80,7 @@ export const InsightsView: React.FC = () => {
                 <YAxis stroke="#898B83" tick={{ fill: '#898B83', fontSize: 11 }} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#111314',
+                    backgroundColor: '#090A0F',
                     borderColor: 'rgba(226, 219, 200,0.12)',
                     borderRadius: 8,
                     color: '#F0EEE7',
@@ -98,11 +98,11 @@ export const InsightsView: React.FC = () => {
                 <Line
                   type="monotone"
                   dataKey="humidity"
-                  stroke="#C5A46D"
+                  stroke="#3B82F6"
                   name="Humidity (%)"
                   strokeWidth={2}
                   strokeDasharray="4 4"
-                  dot={{ r: 3, fill: '#C5A46D' }}
+                  dot={{ r: 3, fill: '#3B82F6' }}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -126,14 +126,14 @@ export const InsightsView: React.FC = () => {
                 <YAxis dataKey="gas" type="category" stroke="#898B83" tick={{ fill: '#F0EEE7', fontSize: 11 }} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#111314',
+                    backgroundColor: '#090A0F',
                     borderColor: 'rgba(226, 219, 200,0.12)',
                     borderRadius: 8,
                     color: '#F0EEE7',
                     fontSize: 12,
                   }}
                 />
-                <Bar dataKey="value" fill="#C5A46D" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="value" fill="#3B82F6" radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -155,10 +155,10 @@ export const InsightsView: React.FC = () => {
         </div>
 
         <div className="bg-[var(--m-surface-2)] card-border rounded-xl p-5 shadow-xl">
-          <span className="text-xs uppercase text-[#2ECC71] font-bold">
+          <span className="text-xs uppercase text-[#3B82F6] font-bold">
             Ventilation Index (VI)
           </span>
-          <p className="text-2xl font-bold text-[#2ECC71] mt-1">
+          <p className="text-2xl font-bold text-[#3B82F6] mt-1">
             4,850 m²/s
           </p>
           <p className="text-xs text-[var(--m-text-secondary)] mt-2 leading-relaxed">

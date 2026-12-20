@@ -7,6 +7,7 @@ import {
   GeolocationServiceError,
   NearestStationResult,
 } from '../services/geolocationService';
+import { reverseGeocodeExact } from '../services/locationAndPoi';
 
 export type LocatingPhase =
   | 'idle'
@@ -60,6 +61,48 @@ export function useUserLocation(
   });
 
   const isGeolocationSupported = geolocationService.isGeolocationSupported();
+
+  // Auto-correct any previously saved DEVICE_GPS location whose city collapsed to a broad metro name
+  useEffect(() => {
+    if (locationSource !== 'DEVICE_GPS' || !selectedLocation?.id?.startsWith('gps-')) return;
+    if (!Number.isFinite(selectedLocation.lat) || !Number.isFinite(selectedLocation.lng)) return;
+
+    const controller = new AbortController();
+    let active = true;
+
+    reverseGeocodeExact(selectedLocation.lat, selectedLocation.lng, controller.signal)
+      .then((exact) => {
+        if (!active || !exact?.name) return;
+        const currentCity = (selectedLocation.city || '').trim().toLowerCase();
+        const exactLocality = exact.suburbOrLocality.trim();
+        const exactDistrict = exact.district.trim();
+        const exactState = exact.state.trim();
+        if (exactLocality.toLowerCase() === currentCity) return;
+
+        const refined: LocationRecord = {
+          ...selectedLocation,
+          city: exactLocality,
+          district: exactDistrict || selectedLocation.district,
+          state: exactState || selectedLocation.state,
+          country: exact.country || selectedLocation.country,
+          name: exact.displayLabel,
+          displayName: exact.displayLabel,
+        };
+        const updated = locationService.setSelectedLocation(refined, 'DEVICE_GPS');
+        setSelectedLocationState(updated);
+        if (onLocationChanged) {
+          onLocationChanged(updated);
+        }
+      })
+      .catch(() => {
+        // Ignore abort / offline errors gracefully
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
 
   const resetError = useCallback(() => {
     setLocateError(null);

@@ -197,7 +197,7 @@ export const CycloneStateMatrix: React.FC<CycloneStateMatrixProps> = ({
                   { id: 'RED', label: 'Red', count: counts.red, active: 'bg-[#EF4444] border-[#F87171] text-white', idle: 'bg-[var(--m-surface-inset)] border-[var(--m-danger)]/35 text-[var(--m-danger)]' },
                   { id: 'ORANGE', label: 'Orange', count: counts.orange, active: 'bg-[#F97316] border-[#FB923C] text-white', idle: 'bg-[var(--m-surface-inset)] border-[var(--m-alert)]/35 text-[var(--m-alert)]' },
                   { id: 'YELLOW', label: 'Yellow', count: counts.yellow, active: 'bg-[#F59E0B] border-[#FCD34D] text-[var(--m-on-accent)]', idle: 'bg-[var(--m-surface-inset)] border-[var(--m-watch)]/35 text-[var(--m-watch)]' },
-                  { id: 'NO_WARNING', label: 'No Warning', count: counts.noWarning, active: 'bg-[#22C7A0] border-[#6EE7B7] text-[var(--m-on-accent)]', idle: 'bg-[var(--m-surface-inset)] border-[var(--m-ok)]/35 text-[var(--m-ok)]' },
+                  { id: 'NO_WARNING', label: 'No Warning', count: counts.noWarning, active: 'bg-[#3B82F6] border-[#93C5FD] text-[var(--m-on-accent)]', idle: 'bg-[var(--m-surface-inset)] border-[var(--m-ok)]/35 text-[var(--m-ok)]' },
                 ] as const
               ).map((tab) => (
                 <button

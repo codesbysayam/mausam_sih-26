@@ -72,7 +72,7 @@ function buildDirectBigDataCloudPlace(
   const districtEntry = adminList.find((a) => a.adminLevel === 5 || a.adminLevel === 6);
   const district = String(districtEntry?.name || '').trim() || undefined;
 
-  const primaryName = city || locality || district || state || country;
+  const primaryName = locality || city || district || state || country;
   if (!primaryName) {
     const informative = Array.isArray((data.localityInfo as { informative?: unknown[] } | undefined)?.informative)
       ? ((data.localityInfo as { informative: Array<{ name?: string; description?: string }> }).informative)

@@ -248,7 +248,7 @@ export const CycloneGuidancePanel: React.FC<CycloneGuidancePanelProps> = ({
               ttsStatus === 'SPEAKING'
                 ? 'bg-[#C94F4B] hover:bg-[#B2423E] border-[#E07A76] text-[#F0EEE7]'
                 : ttsStatus === 'PREPARING'
-                ? 'bg-[#D98548] border-[#E59D69] text-[#0B0C0D]'
+                ? 'bg-[#D98548] border-[#E59D69] text-[#090A0F]'
                 : 'bg-[var(--m-accent)] hover:bg-[var(--m-accent-hover)] border-[var(--m-accent)]/60 text-[var(--m-on-accent)]'
             }`}
           >

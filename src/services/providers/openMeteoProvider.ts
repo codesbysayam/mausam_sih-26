@@ -102,8 +102,8 @@ function degreesToCompass(deg: number): string {
 }
 
 function getAqiCategory(aqi: number): { category: string; color: string } {
-  if (aqi <= 50) return { category: 'Good', color: '#10B981' };
-  if (aqi <= 100) return { category: 'Satisfactory', color: '#84CC16' };
+  if (aqi <= 50) return { category: 'Good', color: '#3B82F6' };
+  if (aqi <= 100) return { category: 'Satisfactory', color: '#60A5FA' };
   if (aqi <= 200) return { category: 'Moderate', color: '#EAB308' };
   if (aqi <= 300) return { category: 'Poor', color: '#F97316' };
   if (aqi <= 400) return { category: 'Very Poor', color: '#EF4444' };

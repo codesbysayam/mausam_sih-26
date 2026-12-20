@@ -54,8 +54,8 @@ export const PRECIP_INTERVALS: PrecipInterval[] = [
     rateRangeIn: '< 0.02',
     label: 'Trace / Drizzle',
     shortLabel: 'Drizzle',
-    color: '#78AEB6',
-    textColor: '#FFFFFF',
+    color: '#93C5FD',
+    textColor: '#090A0F',
     description: 'Very light drizzle, mist, or non-precipitating cloud echoes',
     minDbz: 0,
     maxDbz: 15,
@@ -71,7 +71,7 @@ export const PRECIP_INTERVALS: PrecipInterval[] = [
     rateRangeIn: '0.02 – 0.16',
     label: 'Light Rain',
     shortLabel: 'Light',
-    color: '#10B981',
+    color: '#3B82F6',
     textColor: '#FFFFFF',
     description: 'Steady light rain; wet surfaces with minimal road spray',
     minDbz: 15,
@@ -89,7 +89,7 @@ export const PRECIP_INTERVALS: PrecipInterval[] = [
     label: 'Moderate Rain',
     shortLabel: 'Moderate',
     color: '#FACC15',
-    textColor: '#0B0C0D',
+    textColor: '#090A0F',
     description: 'Moderate steady showers; reduced visibility on roadways',
     minDbz: 30,
     maxDbz: 40,
@@ -106,7 +106,7 @@ export const PRECIP_INTERVALS: PrecipInterval[] = [
     label: 'Heavy Rain',
     shortLabel: 'Heavy',
     color: '#FB923C',
-    textColor: '#0B0C0D',
+    textColor: '#090A0F',
     description: 'Heavy downpour, convective thunderstorm cores, localized waterlogging',
     minDbz: 40,
     maxDbz: 50,
@@ -158,8 +158,8 @@ export const WIND_INTERVALS: WindInterval[] = [
     ktRange: '< 11',
     mphRange: '< 12',
     label: 'Light Breeze',
-    color: '#C5A46D',
-    textColor: '#0B0C0D',
+    color: '#93C5FD',
+    textColor: '#090A0F',
     description: 'Gentle breeze; leaves rustle; normal outdoor activity',
   },
   {
@@ -168,8 +168,8 @@ export const WIND_INTERVALS: WindInterval[] = [
     ktRange: '11 – 21',
     mphRange: '12 – 25',
     label: 'Moderate Wind',
-    color: '#00C897',
-    textColor: '#0B0C0D',
+    color: '#3B82F6',
+    textColor: '#FFFFFF',
     description: 'Moderate to fresh breeze; dust raised; small branches move',
   },
   {
@@ -179,7 +179,7 @@ export const WIND_INTERVALS: WindInterval[] = [
     mphRange: '25 – 37',
     label: 'Strong / Squall',
     color: '#F59E0B',
-    textColor: '#0B0C0D',
+    textColor: '#090A0F',
     description: 'Strong breeze to near-gale; umbrella difficult; choppy coastal waters',
   },
   {
@@ -438,7 +438,7 @@ export const RadarMapLegendPanel: React.FC<RadarMapLegendPanelProps> = ({
             aria-label="Export filtered data as CSV"
           >
             {exportStatus === 'success' ? (
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#6EE7B7]" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#93C5FD]" />
             ) : (
               <Download className="w-3.5 h-3.5" />
             )}
@@ -526,7 +526,7 @@ export const RadarMapLegendPanel: React.FC<RadarMapLegendPanelProps> = ({
                 <span className="text-[var(--m-text-muted)] font-semibold flex items-center gap-1">
                   <SlidersHorizontal className="w-3 h-3 text-[var(--m-accent)]" />
                   <span>Filter:</span>
-                  <strong className={isFilteringActive ? 'text-[#FCD34D]' : 'text-[#6EE7B7]'}>
+                  <strong className={isFilteringActive ? 'text-[#FDBA74]' : 'text-[#93C5FD]'}>
                     {effectiveLevels.length}/6
                   </strong>
                 </span>
@@ -573,7 +573,7 @@ export const RadarMapLegendPanel: React.FC<RadarMapLegendPanelProps> = ({
                     title="Download currently filtered intensity data as CSV"
                   >
                     {exportStatus === 'success' ? (
-                      <CheckCircle2 className="w-2.5 h-2.5 text-[#6EE7B7]" />
+                      <CheckCircle2 className="w-2.5 h-2.5 text-[#93C5FD]" />
                     ) : (
                       <Download className="w-2.5 h-2.5" />
                     )}
@@ -586,7 +586,7 @@ export const RadarMapLegendPanel: React.FC<RadarMapLegendPanelProps> = ({
                 className="h-2 rounded-sm border border-[var(--m-border)]"
                 style={{
                   background:
-                    'linear-gradient(to right, #78AEB6 0%, #10B981 20%, #FACC15 40%, #FB923C 60%, #EF4444 80%, #C026D3 100%)',
+                    'linear-gradient(to right, #93C5FD 0%, #3B82F6 20%, #FACC15 40%, #FB923C 60%, #EF4444 80%, #C026D3 100%)',
                 }}
               />
 
@@ -673,7 +673,7 @@ export const RadarMapLegendPanel: React.FC<RadarMapLegendPanelProps> = ({
             >
               <div className="flex items-center justify-between text-[10px]">
                 <div className="flex items-center gap-1">
-                  <span className="font-mono font-bold text-[#6EE7B7]">WIND SPEED</span>
+                  <span className="font-mono font-bold text-[#93C5FD]">WIND SPEED</span>
                   <span className="text-[var(--m-text-muted)] text-[9px] hidden xs:inline">
                     ({windUnit === 'km/h' ? 'Radial Vel.' : windUnit === 'mph' ? 'Statute' : 'Knots'})
                   </span>
@@ -690,7 +690,7 @@ export const RadarMapLegendPanel: React.FC<RadarMapLegendPanelProps> = ({
                       onClick={() => setWindUnit(u)}
                       className={`px-1.5 py-0.5 rounded transition-colors cursor-pointer font-bold ${
                         windUnit === u
-                          ? 'bg-[#22C7A0] text-[var(--m-on-accent)]'
+                          ? 'bg-[#3B82F6] text-white'
                           : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
                       }`}
                     >
@@ -704,7 +704,7 @@ export const RadarMapLegendPanel: React.FC<RadarMapLegendPanelProps> = ({
                 className="h-2 rounded-sm border border-[var(--m-border)]"
                 style={{
                   background:
-                    'linear-gradient(to right, #C5A46D 0%, #00C897 20%, #F59E0B 40%, #EA580C 60%, #DC2626 80%, #7E22CE 100%)',
+                    'linear-gradient(to right, #93C5FD 0%, #3B82F6 20%, #F59E0B 40%, #EA580C 60%, #DC2626 80%, #7E22CE 100%)',
                 }}
               />
 
@@ -725,7 +725,7 @@ export const RadarMapLegendPanel: React.FC<RadarMapLegendPanelProps> = ({
                       onMouseLeave={() => setHoveredInterval(null)}
                       className={`p-1 rounded border transition-colors cursor-default ${
                         isHovered
-                          ? 'bg-[var(--m-surface-1)] border-[#6EE7B7]'
+                          ? 'bg-[var(--m-surface-1)] border-[#60A5FA]'
                           : 'bg-[var(--m-surface-inset)] border-[var(--m-border)]'
                       }`}
                       title={`${interval.label} (${interval.kmhRange} km/h | ${interval.ktRange} kt | ${interval.mphRange} mph): ${interval.description}`}
@@ -770,13 +770,13 @@ export const RadarMapLegendPanel: React.FC<RadarMapLegendPanelProps> = ({
               onClick={handleExportCsv}
               className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg border text-[10px] font-mono font-bold transition-colors cursor-pointer select-none ${
                 exportStatus === 'success'
-                  ? 'bg-[#22C7A0]/15 border-[#22C7A0]/45 text-[#6EE7B7]'
+                  ? 'bg-[#3B82F6]/15 border-[#3B82F6]/45 text-[#93C5FD]'
                   : 'bg-[var(--m-surface-inset)] hover:bg-[var(--m-surface-1)] border-[var(--m-border)] hover:border-[var(--m-accent)] text-[var(--m-text-primary)]'
               }`}
               title="Download currently filtered precipitation intensity, reflectivity thresholds & synoptic observations as CSV"
             >
               {exportStatus === 'success' ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#6EE7B7]" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#93C5FD]" />
               ) : (
                 <Download className="w-3.5 h-3.5 text-[var(--m-accent)]" />
               )}
@@ -788,7 +788,7 @@ export const RadarMapLegendPanel: React.FC<RadarMapLegendPanelProps> = ({
             </button>
 
             {exportStatus === 'success' && exportedFilename && (
-              <div className="text-[8.5px] font-mono text-[#6EE7B7] flex items-center justify-center gap-1 bg-[#22C7A0]/10 px-2 py-0.5 rounded border border-[#22C7A0]/30">
+              <div className="text-[8.5px] font-mono text-[#93C5FD] flex items-center justify-center gap-1 bg-[#3B82F6]/10 px-2 py-0.5 rounded border border-[#3B82F6]/30">
                 <CheckCircle2 className="w-3 h-3 shrink-0" />
                 <span className="truncate">Saved as {exportedFilename}</span>
               </div>

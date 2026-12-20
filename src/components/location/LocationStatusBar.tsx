@@ -25,8 +25,8 @@ function getBadgeConfig(status: GpsStatus) {
   switch (status) {
     case 'GPS ACTIVE':
       return {
-        badgeBg: 'bg-[#064E3B]/80 text-[var(--m-ok)] border-[#059669]/50',
-        dotBg: 'bg-[#10B981]',
+        badgeBg: 'bg-[#1E3A8A]/80 text-[var(--m-ok)] border-[#2563EB]/50',
+        dotBg: 'bg-[#3B82F6]',
         animateDot: true,
       };
     case 'REQUESTING LOCATION':

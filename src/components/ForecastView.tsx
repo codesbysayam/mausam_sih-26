@@ -61,7 +61,7 @@ export const ForecastView: React.FC<ForecastViewProps> = ({
                     ? m === 'WRF'
                       ? 'bg-[var(--m-accent)] text-[var(--m-on-accent)] shadow-md'
                       : m === 'GEFS'
-                      ? 'bg-[#2ECC71] text-black shadow-md'
+                      ? 'bg-[#3B82F6] text-black shadow-md'
                       : 'bg-[#E67E22] text-white shadow-md'
                     : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-3)]'
                 }`}
@@ -132,7 +132,7 @@ export const ForecastView: React.FC<ForecastViewProps> = ({
               7-Day Subcontinental Extended Forecast
             </h3>
           </div>
-          <span className="text-xs text-[#2ECC71] font-semibold">
+          <span className="text-xs text-[#3B82F6] font-semibold">
             {activeModelMeta.fullName}
           </span>
         </div>

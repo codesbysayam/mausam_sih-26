@@ -13,7 +13,7 @@ export const FarmWeatherCalendar: React.FC<FarmWeatherCalendarProps> = ({ bullet
   const getSuitabilityBadge = (suitability: string) => {
     switch (suitability) {
       case 'EXCELLENT':
-        return 'bg-[#2ECC71]/20 text-[#2ECC71] border-[#2ECC71]/40';
+        return 'bg-[#3B82F6]/20 text-[#3B82F6] border-[#3B82F6]/40';
       case 'GOOD':
         return 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border-[var(--m-accent)]/40';
       case 'LIMITED':
@@ -31,7 +31,7 @@ export const FarmWeatherCalendar: React.FC<FarmWeatherCalendarProps> = ({ bullet
     if (soilCondition.toLowerCase().includes('drying') || soilCondition.toLowerCase().includes('moderate')) {
       return 'text-[var(--m-watch)] bg-[var(--m-watch-soft)] border-[var(--m-watch)]/30';
     }
-    return 'text-[#2ECC71] bg-[#2ECC71]/15 border-[#2ECC71]/30';
+    return 'text-[#3B82F6] bg-[#3B82F6]/15 border-[#3B82F6]/30';
   };
 
   const getWeatherIcon = (iconName: string) => {
@@ -75,7 +75,7 @@ export const FarmWeatherCalendar: React.FC<FarmWeatherCalendarProps> = ({ bullet
       {/* Connected Horizontal Timeline Container (Horizontally scrollable on mobile) */}
       <div className="relative mb-6">
         {/* Continuous connector line behind nodes (desktop) */}
-        <div className="hidden lg:block absolute top-[52px] left-[5%] right-[5%] h-1 bg-gradient-to-r from-[#2ECC71] via-[var(--m-accent)] to-[var(--m-surface-2)] rounded-full z-0" />
+        <div className="hidden lg:block absolute top-[52px] left-[5%] right-[5%] h-1 bg-gradient-to-r from-[#3B82F6] via-[var(--m-accent)] to-[var(--m-surface-2)] rounded-full z-0" />
 
         <div className="flex lg:grid lg:grid-cols-5 gap-3.5 overflow-x-auto pb-4 pt-2 scrollbar-none relative z-10">
           {calendarDays.map((item, idx) => {
@@ -89,9 +89,9 @@ export const FarmWeatherCalendar: React.FC<FarmWeatherCalendarProps> = ({ bullet
                 onClick={() => setSelectedDayIdx(idx)}
                 className={`min-w-[210px] lg:min-w-0 flex-1 rounded-2xl p-4 flex flex-col justify-between transition-all duration-200 text-left cursor-pointer focus:outline-none relative group ${
                   isSelected
-                    ? 'bg-[var(--m-surface-2)] border-2 border-[var(--m-accent)] shadow-xl shadow-[#C5A46D]/10 scale-[1.02]'
+                    ? 'bg-[var(--m-surface-2)] border-2 border-[var(--m-accent)] shadow-xl shadow-[#3B82F6]/10 scale-[1.02]'
                     : isToday
-                    ? 'bg-[var(--m-surface-2)] border-2 border-[#2ECC71]/60 hover:border-[#2ECC71]'
+                    ? 'bg-[var(--m-surface-2)] border-2 border-[#3B82F6]/60 hover:border-[#3B82F6]'
                     : 'bg-[var(--m-surface-1)] border border-[var(--m-border)] hover:border-[var(--m-border-strong)] hover:bg-[var(--m-surface-2)]'
                 }`}
               >
@@ -101,7 +101,7 @@ export const FarmWeatherCalendar: React.FC<FarmWeatherCalendarProps> = ({ bullet
                     <span
                       className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black font-mono transition-colors ${
                         isToday
-                          ? 'bg-[#2ECC71] text-[var(--m-on-accent)]'
+                          ? 'bg-[#3B82F6] text-[var(--m-on-accent)]'
                           : isSelected
                           ? 'bg-[var(--m-accent)] text-[var(--m-on-accent)]'
                           : 'bg-[var(--m-surface-2)] text-[var(--m-text-muted)] border border-[var(--m-border-strong)]'
@@ -180,7 +180,7 @@ export const FarmWeatherCalendar: React.FC<FarmWeatherCalendarProps> = ({ bullet
               </span>
             </div>
             <p className="text-xs text-[var(--m-text-muted)] mt-1 leading-relaxed">
-              Condition: <strong className="text-white">{activeDay.condition}</strong> • Expected precipitation: <strong className="text-[var(--m-accent)]">{activeDay.rainMm} mm</strong>. Soil Status: <span className="text-[#2ECC71] font-semibold">{activeDay.soilCondition}</span>.
+              Condition: <strong className="text-white">{activeDay.condition}</strong> • Expected precipitation: <strong className="text-[var(--m-accent)]">{activeDay.rainMm} mm</strong>. Soil Status: <span className="text-[#3B82F6] font-semibold">{activeDay.soilCondition}</span>.
             </p>
           </div>
         </div>

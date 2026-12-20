@@ -83,7 +83,7 @@ For real-time weather updates visit mausam.imd.gov.in
         {/* Modal Top Header */}
         <div className="p-4 sm:p-5 bg-[var(--m-surface-2)] border-b border-[var(--m-border)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#2ECC71]/15 border border-[#2ECC71]/30 flex items-center justify-center text-[#2ECC71]">
+            <div className="w-10 h-10 rounded-xl bg-[#3B82F6]/15 border border-[#3B82F6]/30 flex items-center justify-center text-[#3B82F6]">
               <FileText className="w-5 h-5" />
             </div>
             <div>
@@ -113,7 +113,7 @@ For real-time weather updates visit mausam.imd.gov.in
               onClick={() => setViewFormat('formatted')}
               className={`px-3 py-1 rounded-md font-semibold transition-all ${
                 viewFormat === 'formatted'
-                  ? 'bg-[#2ECC71] text-[var(--m-on-accent)]'
+                  ? 'bg-[#3B82F6] text-[var(--m-on-accent)]'
                   : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
               }`}
             >
@@ -124,7 +124,7 @@ For real-time weather updates visit mausam.imd.gov.in
               onClick={() => setViewFormat('raw')}
               className={`px-3 py-1 rounded-md font-semibold transition-all ${
                 viewFormat === 'raw'
-                  ? 'bg-[#2ECC71] text-[var(--m-on-accent)]'
+                  ? 'bg-[#3B82F6] text-[var(--m-on-accent)]'
                   : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
               }`}
             >
@@ -138,7 +138,7 @@ For real-time weather updates visit mausam.imd.gov.in
               onClick={handleCopy}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] text-[var(--m-text-primary)] border border-[var(--m-border-strong)] transition-all cursor-pointer"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-[#2ECC71]" /> : <Copy className="w-3.5 h-3.5 text-[var(--m-accent)]" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-[#3B82F6]" /> : <Copy className="w-3.5 h-3.5 text-[var(--m-accent)]" />}
               <span>{copied ? 'Copied' : 'Copy Text'}</span>
             </button>
 
@@ -147,14 +147,14 @@ For real-time weather updates visit mausam.imd.gov.in
               onClick={handleDownload}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] text-[var(--m-text-primary)] border border-[var(--m-border-strong)] transition-all cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-[#2ECC71]" />
+              <Download className="w-3.5 h-3.5 text-[#3B82F6]" />
               <span>Download (.txt)</span>
             </button>
 
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2ECC71] text-[var(--m-on-accent)] font-bold hover:bg-[#27AE60] transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#3B82F6] text-[var(--m-on-accent)] font-bold hover:bg-[#2563EB] transition-all cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print</span>
@@ -165,14 +165,14 @@ For real-time weather updates visit mausam.imd.gov.in
         {/* Modal Scrollable Content Area */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs text-[var(--m-text-secondary)]">
           {viewFormat === 'raw' ? (
-            <pre className="font-mono text-xs text-[#2ECC71] bg-[var(--m-surface-inset)] p-4 rounded-xl border border-[var(--m-border)] overflow-x-auto whitespace-pre-wrap leading-relaxed">
+            <pre className="font-mono text-xs text-[#3B82F6] bg-[var(--m-surface-inset)] p-4 rounded-xl border border-[var(--m-border)] overflow-x-auto whitespace-pre-wrap leading-relaxed">
               {rawText}
             </pre>
           ) : (
             <div className="space-y-6">
               {/* Bulletin Header Seal */}
               <div className="text-center pb-4 border-b border-[var(--m-border)]">
-                <span className="text-[10px] text-[#2ECC71] uppercase font-mono tracking-widest font-bold block">
+                <span className="text-[10px] text-[#3B82F6] uppercase font-mono tracking-widest font-bold block">
                   INDIA METEOROLOGICAL DEPARTMENT • MINISTRY OF EARTH SCIENCES
                 </span>
                 <h1 className="text-lg font-bold text-white mt-1">
@@ -204,7 +204,7 @@ For real-time weather updates visit mausam.imd.gov.in
 
               {/* Crop-Specific Advisories */}
               <div className="space-y-4">
-                <h3 className="text-xs font-bold text-[#2ECC71] uppercase tracking-wider">
+                <h3 className="text-xs font-bold text-[#3B82F6] uppercase tracking-wider">
                   2. Crop Phenology &amp; Agronomic Advisories
                 </h3>
 
@@ -212,7 +212,7 @@ For real-time weather updates visit mausam.imd.gov.in
                   <div key={crop.cropName} className="p-4 rounded-xl bg-[var(--m-surface-1)] border border-[var(--m-border)] space-y-3">
                     <div className="flex items-center justify-between pb-2 border-b border-[var(--m-border)]">
                       <div className="flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-full bg-[var(--m-surface-2)] text-[#2ECC71] font-mono font-bold flex items-center justify-center text-[10px]">
+                        <span className="w-5 h-5 rounded-full bg-[var(--m-surface-2)] text-[#3B82F6] font-mono font-bold flex items-center justify-center text-[10px]">
                           0{idx + 1}
                         </span>
                         <h4 className="text-sm font-bold text-white">{crop.cropName}</h4>
@@ -229,7 +229,7 @@ For real-time weather updates visit mausam.imd.gov.in
                         <p className="text-[var(--m-text-primary)]">{crop.irrigationAdvice}</p>
                       </div>
                       <div>
-                        <strong className="text-[#2ECC71] block text-[11px] mb-0.5">Nutrient &amp; Fertilizer:</strong>
+                        <strong className="text-[#3B82F6] block text-[11px] mb-0.5">Nutrient &amp; Fertilizer:</strong>
                         <p className="text-[var(--m-text-primary)]">{crop.fertilizerAdvice}</p>
                       </div>
                       <div>

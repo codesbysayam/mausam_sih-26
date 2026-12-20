@@ -19,13 +19,13 @@ export const AgrometSources: React.FC<AgrometSourcesProps> = ({ bulletin }) => {
       name: 'India Meteorological Department (IMD)',
       role: 'Synoptic bulletins, Doppler radar nowcasting & AWS telemetry',
       badge: 'METEOROLOGICAL AUTHORITY',
-      color: '#C5A46D',
+      color: '#3B82F6',
     },
     {
       name: 'Gramin Krishi Mausam Sewa (GKMS)',
       role: 'District Agromet Field Units (AMFU) bi-weekly farmer advisory network',
       badge: 'AGROMET EXTENSION',
-      color: '#10B981',
+      color: '#3B82F6',
     },
     {
       name: bulletin.amfuUnit || 'State Agricultural University (SAU)',
@@ -59,7 +59,7 @@ export const AgrometSources: React.FC<AgrometSourcesProps> = ({ bulletin }) => {
           </h3>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-mono text-[var(--m-ok)] bg-[var(--m-ok-soft)] px-3 py-1 rounded-xl border border-[#10B981]/30">
+        <div className="flex items-center gap-2 text-xs font-mono text-[var(--m-ok)] bg-[var(--m-ok-soft)] px-3 py-1 rounded-xl border border-[#3B82F6]/30">
           <ShieldCheck className="w-4 h-4" />
           <span>Official MoES / MoA&amp;FW Protocol</span>
         </div>

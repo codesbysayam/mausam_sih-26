@@ -79,7 +79,7 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
           <button
             type="button"
             onClick={() => setShowRestoredNotice(false)}
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#22C7A0]/80 hover:text-[var(--m-text-primary)] rounded-lg hover:bg-[var(--m-surface-2)] transition-colors cursor-pointer"
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center text-[#3B82F6]/80 hover:text-[var(--m-text-primary)] rounded-lg hover:bg-[var(--m-surface-2)] transition-colors cursor-pointer"
             aria-label="Dismiss notice"
           >
             <X className="w-4 h-4" />

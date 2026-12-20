@@ -183,7 +183,7 @@ export const AstronomicalEphemeris: React.FC<AstronomicalEphemerisProps> = ({
           >
             <defs>
               <linearGradient id="mausamSolarArcGrad" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#C5A46D" />
+                <stop offset="0%" stopColor="#3B82F6" />
                 <stop offset="50%" stopColor="#D98A2B" />
                 <stop offset="100%" stopColor="#C65D21" />
               </linearGradient>

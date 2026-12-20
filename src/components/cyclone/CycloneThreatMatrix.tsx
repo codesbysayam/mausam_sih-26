@@ -48,7 +48,7 @@ export const CycloneThreatMatrix: React.FC<CycloneThreatMatrixProps> = ({
         return {
           bg: 'bg-[var(--m-ok-soft)] border-[var(--m-ok)]/40 text-[var(--m-ok)]',
           label: 'NO THREAT',
-          dot: 'bg-[#22C7A0]',
+          dot: 'bg-[#3B82F6]',
         };
     }
   };

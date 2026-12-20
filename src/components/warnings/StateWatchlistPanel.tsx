@@ -91,7 +91,7 @@ export const StateWatchlistPanel: React.FC<StateWatchlistPanelProps> = ({
       default:
         return {
           bg: 'bg-[var(--m-ok-soft)] text-[var(--m-ok)] border-[var(--m-ok)]/35',
-          dot: 'bg-[#22C7A0]',
+          dot: 'bg-[#3B82F6]',
           label: 'NORMAL',
         };
     }

@@ -62,9 +62,9 @@ export const GLOBAL_CAMERA = {
 } as const;
 
 /**
- * Computes a well-balanced initial globe zoom so Earth fills ~68–76% of the
- * central viewport height across laptops, desktops, ultrawides, and mobile
- * without clipping the poles or colliding with side HUD panels.
+ * Computes a well-balanced initial globe zoom so Earth stays comfortably framed
+ * inside the clear open canvas across 21:9 ultrawide, 16:9 laptop, 4:3 tablet,
+ * 9:16 mobile portrait, and short-height split panes without clipping under HUD bars.
  */
 export function computeInitialGlobeZoom(
   viewportWidth: number,
@@ -72,16 +72,25 @@ export function computeInitialGlobeZoom(
 ): number {
   const safeW = Number.isFinite(viewportWidth) && viewportWidth > 0 ? viewportWidth : 1280;
   const safeH = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 800;
-  // Reserve width for side panels on desktop (>=1024px)
-  const effectiveW = safeW >= 1024 ? Math.max(360, safeW - 560) : safeW - 24;
-  const effectiveH = Math.max(300, safeH - 170);
+
+  // Subtract safe HUD chrome on each axis before taking min(w, h)
+  const reserveX = safeW >= 1200 ? 580 : safeW >= 900 ? 440 : 28;
+  const reserveY = safeH <= 680 ? 196 : safeW < 640 ? 290 : 220;
+
+  const effectiveW = Math.max(260, safeW - reserveX);
+  const effectiveH = Math.max(240, safeH - reserveY);
   const limitingDim = Math.min(effectiveW, effectiveH);
 
-  if (limitingDim >= 820) return 2.3;
-  if (limitingDim >= 640) return 2.15;
-  if (limitingDim >= 500) return 2.0;
-  if (limitingDim >= 380) return 1.8;
-  return 1.45;
+  // Subtle boost on ultrawide with tall height, tighter on short split panes
+  const shortFactor = safeH <= 680 ? 0.88 : 1.0;
+  const scaled = limitingDim * shortFactor;
+
+  if (scaled >= 820) return 2.28;
+  if (scaled >= 640) return 2.12;
+  if (scaled >= 500) return 1.95;
+  if (scaled >= 350) return 1.55;
+  if (scaled >= 280) return 1.35;
+  return 1.15;
 }
 
 /**

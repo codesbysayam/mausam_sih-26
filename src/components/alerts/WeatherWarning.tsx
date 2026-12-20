@@ -37,7 +37,7 @@ export const WeatherWarning: React.FC<WeatherWarningProps> = ({
 
       {alerts.length === 0 ? (
         <div className="p-4 bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] rounded flex items-center gap-3">
-          <span className="material-symbols-outlined text-[#2ECC71] text-[24px]">
+          <span className="material-symbols-outlined text-[#3B82F6] text-[24px]">
             verified
           </span>
           <div>

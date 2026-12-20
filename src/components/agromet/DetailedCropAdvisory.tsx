@@ -57,14 +57,14 @@ export const DetailedCropAdvisory: React.FC<DetailedCropAdvisoryProps> = ({
       action: 'Top-Dressing & Foliar Spray',
       detail: 'As sun emerges and foliage dries, broadcast remaining Urea split dose @ 35 kg/acre. Morning drift allows safe spraying.',
       status: 'Fertilization',
-      color: '#10B981',
+      color: '#3B82F6',
     },
     {
       timeLabel: 'NEXT 72H (Day 4)',
       action: 'Soil Aeration & Inter-Cultivation',
       detail: 'Tractor and manual weeders can enter fields safely as topsoil dries to ~55% field capacity without compaction damage.',
       status: 'Field Operations',
-      color: '#C5A46D',
+      color: '#3B82F6',
     },
   ];
 
@@ -120,7 +120,7 @@ export const DetailedCropAdvisory: React.FC<DetailedCropAdvisoryProps> = ({
           </div>
 
           {/* Priority 02: Nutrients */}
-          <div className="p-5 rounded-2xl bg-[var(--m-surface-1)] border border-[var(--m-border)] hover:border-[#10B981]/50 transition-all flex flex-col justify-between space-y-3">
+          <div className="p-5 rounded-2xl bg-[var(--m-surface-1)] border border-[var(--m-border)] hover:border-[#3B82F6]/50 transition-all flex flex-col justify-between space-y-3">
             <div>
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
@@ -202,7 +202,7 @@ export const DetailedCropAdvisory: React.FC<DetailedCropAdvisoryProps> = ({
               Next 72-Hour Sequential Execution Timeline
             </h3>
           </div>
-          <span className="text-xs font-mono text-[var(--m-ok)] bg-[var(--m-ok-soft)] px-2.5 py-0.5 rounded border border-[#10B981]/30">
+          <span className="text-xs font-mono text-[var(--m-ok)] bg-[var(--m-ok-soft)] px-2.5 py-0.5 rounded border border-[#3B82F6]/30">
             Step-by-Step Action
           </span>
         </div>

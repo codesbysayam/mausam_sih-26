@@ -34,8 +34,8 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
             <div
               className="w-10 h-10 rounded-xl flex items-center justify-center text-xl font-bold"
               style={{
-                backgroundColor: isSevere ? 'rgba(231,76,60,0.2)' : 'rgba(46,204,113,0.2)',
-                color: alert.color || (isSevere ? '#E74C3C' : '#2ECC71'),
+                backgroundColor: isSevere ? 'rgba(231,76,60,0.2)' : 'rgba(59, 130, 246, 0.2)',
+                color: alert.color || (isSevere ? '#E74C3C' : '#3B82F6'),
               }}
             >
               <span className="material-symbols-outlined text-[24px]">
@@ -47,9 +47,9 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
                 <span
                   className="text-xs font-semibold px-2.5 py-0.5 rounded-lg border"
                   style={{
-                    color: alert.color || (isSevere ? '#E74C3C' : '#2ECC71'),
-                    borderColor: `${alert.color || (isSevere ? '#E74C3C' : '#2ECC71')}55`,
-                    backgroundColor: `${alert.color || (isSevere ? '#E74C3C' : '#2ECC71')}15`,
+                    color: alert.color || (isSevere ? '#E74C3C' : '#3B82F6'),
+                    borderColor: `${alert.color || (isSevere ? '#E74C3C' : '#3B82F6')}55`,
+                    backgroundColor: `${alert.color || (isSevere ? '#E74C3C' : '#3B82F6')}15`,
                   }}
                 >
                   {alert.agency}
@@ -151,7 +151,7 @@ export const AlertDetailModal: React.FC<AlertDetailModalProps> = ({
                   onClose();
                   if (onNavigateTab) onNavigateTab('agromet');
                 }}
-                className="px-4 py-2 rounded-xl bg-[#2ECC71] text-[var(--m-on-accent)] text-xs font-semibold hover:bg-[#27AE60] transition-colors cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-2 rounded-xl bg-[#3B82F6] text-[var(--m-on-accent)] text-xs font-semibold hover:bg-[#2563EB] transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <span className="material-symbols-outlined text-[16px]">agriculture</span>
                 <span>Open Agromet Tab</span>

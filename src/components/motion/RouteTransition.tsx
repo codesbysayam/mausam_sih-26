@@ -61,7 +61,7 @@ export const RouteTransition: React.FC<RouteTransitionProps> = ({
               opacity: { duration: 0.34, delay: 0.24, ease: MAUSAM_MOTION.ease.out },
             }}
             style={{ transformOrigin: '0% 50%' }}
-            className="fixed top-0 left-0 right-0 h-[2px] z-[70] pointer-events-none bg-gradient-to-r from-[#C5A46D] via-[#E6B96B] to-transparent"
+            className="fixed top-0 left-0 right-0 h-[2px] z-[70] pointer-events-none bg-gradient-to-r from-[#3B82F6] via-[#E6B96B] to-transparent"
           />
         )}
       </AnimatePresence>

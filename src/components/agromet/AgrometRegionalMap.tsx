@@ -57,7 +57,7 @@ function classifyThermalStress(tempC: number | null): {
   if (tempC === null) return { label: 'Unavailable', color: '#64748B' };
   if (tempC <= 6) return { label: 'Frost Risk', color: '#38BDF8' };
   if (tempC <= 14) return { label: 'Cold Stress Watch', color: '#7DD3FC' };
-  if (tempC <= 33) return { label: 'Favorable Thermal Range', color: '#34D399' };
+  if (tempC <= 33) return { label: 'Favorable Thermal Range', color: '#60A5FA' };
   if (tempC <= 38) return { label: 'Moderate Heat Stress', color: '#F59E0B' };
   return { label: 'Severe Heat Stress', color: '#EF4444' };
 }
@@ -72,7 +72,7 @@ function classifyMoisture(humidityPct: number | null, rainfallMm: number | null)
   const rh = humidityPct ?? 55;
   const rain = rainfallMm ?? 0;
   if (rain >= 15 || rh >= 85) return { label: 'Saturated / High Wetness', color: '#0EA5E9' };
-  if (rain >= 2 || rh >= 60) return { label: 'Adequate Moisture', color: '#34D399' };
+  if (rain >= 2 || rh >= 60) return { label: 'Adequate Moisture', color: '#60A5FA' };
   if (rh >= 40) return { label: 'Moderate Deficit', color: '#F59E0B' };
   return { label: 'Arid / Irrigation Priority', color: '#EF4444' };
 }
@@ -84,7 +84,7 @@ function classifyRainfall(rainfallMm: number | null): {
   if (rainfallMm === null) return { label: 'Unavailable', color: '#64748B' };
   if (rainfallMm === 0) return { label: 'Dry (0 mm)', color: '#64748B' };
   if (rainfallMm < 5) return { label: 'Light (<5 mm)', color: '#38BDF8' };
-  if (rainfallMm < 20) return { label: 'Moderate (5–20 mm)', color: '#34D399' };
+  if (rainfallMm < 20) return { label: 'Moderate (5–20 mm)', color: '#60A5FA' };
   if (rainfallMm < 50) return { label: 'Heavy (20–50 mm)', color: '#F59E0B' };
   return { label: 'Very Heavy (>50 mm)', color: '#EF4444' };
 }
@@ -103,7 +103,7 @@ function classifyAdvisory(
   if ((humidityPct ?? 60) >= 85 && (tempC ?? 25) >= 22) {
     return { label: 'Fungal Blight Watch (High RH)', color: '#F59E0B' };
   }
-  return { label: 'Favorable Field Window', color: '#34D399' };
+  return { label: 'Favorable Field Window', color: '#60A5FA' };
 }
 
 export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
@@ -300,14 +300,14 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
         html: node.isLiveSelected
           ? `
             <div style="display:flex;align-items:center;gap:6px;transform:translate(-9px,-50%);">
-              <div style="width:18px;height:18px;border-radius:9999px;background:${classification.color};border:2.5px solid #F8FAFC;box-shadow:0 0 0 4px rgba(197,164,109,0.35);"></div>
+              <div style="width:18px;height:18px;border-radius:9999px;background:${classification.color};border:2.5px solid #F8FAFC;box-shadow:0 0 0 4px rgba(59, 130, 246, 0.35);"></div>
               <div style="padding:2px 8px;border-radius:6px;background:rgba(11,12,13,0.94);border:1px solid ${classification.color};color:#F8FAFC;font-family:monospace;font-size:10px;font-weight:700;white-space:nowrap;">
                 ${selectedDistrict} · ${primaryReadout}
               </div>
             </div>
           `
           : `
-            <div style="width:11px;height:11px;border-radius:9999px;background:${classification.color};border:1.5px solid #0B0C0D;box-shadow:0 1px 4px rgba(0,0,0,0.6);"></div>
+            <div style="width:11px;height:11px;border-radius:9999px;background:${classification.color};border:1.5px solid #090A0F;box-shadow:0 1px 4px rgba(0,0,0,0.6);"></div>
           `,
         iconSize: node.isLiveSelected ? [18, 18] : [11, 11],
         iconAnchor: node.isLiveSelected ? [9, 9] : [5.5, 5.5],
@@ -319,7 +319,7 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
       });
 
       marker.bindPopup(`
-        <div style="font-family:monospace;font-size:11.5px;color:#111314;min-width:215px;">
+        <div style="font-family:monospace;font-size:11.5px;color:#090A0F;min-width:215px;">
           <div style="font-weight:700;color:#0F172A;margin-bottom:2px;">${node.name}</div>
           <div style="font-size:10px;color:#475569;margin-bottom:5px;">
             ${node.isLiveSelected ? `Active Farm Zone · ${selectedCrop} (${selectedStage})` : `AMFU Regional Node (${node.capital})`}
@@ -351,7 +351,7 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
       return [
         { color: '#EF4444', label: 'Arid (<40% RH)' },
         { color: '#F59E0B', label: 'Moderate Deficit' },
-        { color: '#34D399', label: 'Adequate (60–84%)' },
+        { color: '#60A5FA', label: 'Adequate (60–84%)' },
         { color: '#0EA5E9', label: 'Saturated (≥85% / ≥15mm)' },
       ];
     }
@@ -359,7 +359,7 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
       return [
         { color: '#64748B', label: 'Dry (0 mm)' },
         { color: '#38BDF8', label: 'Light (<5 mm)' },
-        { color: '#34D399', label: 'Moderate (5–20 mm)' },
+        { color: '#60A5FA', label: 'Moderate (5–20 mm)' },
         { color: '#F59E0B', label: 'Heavy (20–50 mm)' },
         { color: '#EF4444', label: 'Very Heavy (>50 mm)' },
       ];
@@ -368,13 +368,13 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
       return [
         { color: '#38BDF8', label: 'Frost Risk (≤6°C)' },
         { color: '#7DD3FC', label: 'Cold Watch (7–14°C)' },
-        { color: '#34D399', label: 'Favorable (15–33°C)' },
+        { color: '#60A5FA', label: 'Favorable (15–33°C)' },
         { color: '#F59E0B', label: 'Heat Watch (34–38°C)' },
         { color: '#EF4444', label: 'Severe Heat (>38°C)' },
       ];
     }
     return [
-      { color: '#34D399', label: 'Favorable Window' },
+      { color: '#60A5FA', label: 'Favorable Window' },
       { color: '#F59E0B', label: 'Drift / Heat / Blight Watch' },
       { color: '#38BDF8', label: 'Frost Protection' },
       { color: '#EF4444', label: 'Defer Spraying / Heavy Rain' },

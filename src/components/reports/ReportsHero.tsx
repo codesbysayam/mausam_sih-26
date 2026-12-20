@@ -49,8 +49,8 @@ export const ReportsHero: React.FC<ReportsHeroProps> = ({ publications }) => {
         >
           <defs>
             <pattern id="scientific-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#C5A46D" strokeWidth="0.5" strokeOpacity="0.4" />
-              <circle cx="40" cy="40" r="1" fill="#C5A46D" fillOpacity="0.6" />
+              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#3B82F6" strokeWidth="0.5" strokeOpacity="0.4" />
+              <circle cx="40" cy="40" r="1" fill="#3B82F6" fillOpacity="0.6" />
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill="url(#scientific-grid)" />
@@ -58,7 +58,7 @@ export const ReportsHero: React.FC<ReportsHeroProps> = ({ publications }) => {
           <path
             d="M-50,280 C200,180 400,320 650,220 C900,120 1050,260 1250,180"
             fill="none"
-            stroke="#22D3EE"
+            stroke="#60A5FA"
             strokeWidth="1.2"
             strokeDasharray="4,6"
             strokeOpacity="0.5"
@@ -66,14 +66,14 @@ export const ReportsHero: React.FC<ReportsHeroProps> = ({ publications }) => {
           <path
             d="M-50,220 C220,130 450,260 700,160 C950,60 1100,200 1250,120"
             fill="none"
-            stroke="#C5A46D"
+            stroke="#3B82F6"
             strokeWidth="1"
             strokeOpacity="0.4"
           />
           <path
             d="M-50,160 C240,80 500,200 750,100 C1000,0 1150,140 1250,60"
             fill="none"
-            stroke="#C5A46D"
+            stroke="#3B82F6"
             strokeWidth="0.8"
             strokeOpacity="0.3"
           />
@@ -89,7 +89,7 @@ export const ReportsHero: React.FC<ReportsHeroProps> = ({ publications }) => {
               Official Meteorological Research Library
             </span>
             <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-[var(--m-text-muted)]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#2ECC71]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6]" />
               Open Data Repository
             </span>
           </div>
@@ -108,7 +108,7 @@ export const ReportsHero: React.FC<ReportsHeroProps> = ({ publications }) => {
 
           <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-[var(--m-text-secondary)]">
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] font-mono">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#2ECC71]" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[#3B82F6]" />
               WMO-No. 8 Calibrated
             </span>
             <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] font-mono">
@@ -125,7 +125,7 @@ export const ReportsHero: React.FC<ReportsHeroProps> = ({ publications }) => {
               <Layers className="w-3.5 h-3.5" />
               Publication Intelligence
             </span>
-            <span className="text-[10px] font-mono text-[#2ECC71] bg-[#2ECC71]/10 px-2 py-0.5 rounded border border-[#2ECC71]/30 font-bold">
+            <span className="text-[10px] font-mono text-[#3B82F6] bg-[#3B82F6]/10 px-2 py-0.5 rounded border border-[#3B82F6]/30 font-bold">
               OFFICIAL REGISTRY
             </span>
           </div>
@@ -159,7 +159,7 @@ export const ReportsHero: React.FC<ReportsHeroProps> = ({ publications }) => {
             </div>
 
             <div className="p-3 rounded-xl bg-[var(--m-surface-1)] border border-[var(--m-border)] flex flex-col justify-between">
-              <span className="text-2xl sm:text-3xl font-black font-mono text-[#2ECC71] tracking-tight">
+              <span className="text-2xl sm:text-3xl font-black font-mono text-[#3B82F6] tracking-tight">
                 {technicalStudiesCount.toString().padStart(2, '0')}
               </span>
               <span className="text-[10px] font-mono font-bold uppercase text-[var(--m-text-muted)] mt-1">

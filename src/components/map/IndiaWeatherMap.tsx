@@ -70,9 +70,9 @@ interface IndiaWeatherMapProps {
 }
 
 const MAP_THEME = {
-  defaultState: '#202424',
-  hoverState: '#C5A46D',
-  defaultStroke: 'rgba(197, 164, 109, 0.32)',
+  defaultState: '#171A25',
+  hoverState: '#3B82F6',
+  defaultStroke: 'rgba(59, 130, 246, 0.32)',
 };
 
 export type IndiaRegion = 'all' | 'north' | 'east' | 'west' | 'south' | 'central' | 'northeast';
@@ -154,8 +154,8 @@ function getMetricValue(state: StateWeatherData, metric: WeatherMapMetric): numb
 function getTemperatureColor(value?: number) {
   if (value === undefined) return MAP_THEME.defaultState;
   if (value <= 15) return '#91B6CC';
-  if (value <= 22) return '#78AEB6';
-  if (value <= 26) return '#5C9A79';
+  if (value <= 22) return '#60A5FA';
+  if (value <= 26) return '#3B82F6';
   if (value <= 30) return '#E6B96B';
   if (value <= 34) return '#D98548';
   return '#C94F4B';
@@ -163,8 +163,8 @@ function getTemperatureColor(value?: number) {
 
 function getAQIColor(value?: number) {
   if (value === undefined) return MAP_THEME.defaultState;
-  if (value <= 50) return '#5C9A79';
-  if (value <= 100) return '#89977B';
+  if (value <= 50) return '#3B82F6';
+  if (value <= 100) return '#94A3B8';
   if (value <= 200) return '#D8B14F';
   if (value <= 300) return '#D98548';
   if (value <= 400) return '#C94F4B';
@@ -175,31 +175,31 @@ function getHumidityColor(value?: number) {
   if (value === undefined) return MAP_THEME.defaultState;
   if (value < 40) return '#D98548';
   if (value < 55) return '#E6B96B';
-  if (value < 70) return '#89977B';
-  if (value < 85) return '#A7C5C5';
-  return '#78AEB6';
+  if (value < 70) return '#94A3B8';
+  if (value < 85) return '#93C5FD';
+  return '#60A5FA';
 }
 
 function getRainfallColor(value?: number) {
   if (value === undefined) return MAP_THEME.defaultState;
-  if (value === 0) return '#202424';
-  if (value < 5) return '#A7C5C5';
-  if (value < 15) return '#78AEB6';
-  if (value < 30) return '#5C9A79';
+  if (value === 0) return '#171A25';
+  if (value < 5) return '#93C5FD';
+  if (value < 15) return '#60A5FA';
+  if (value < 30) return '#3B82F6';
   return '#D8B14F';
 }
 
 function getWindColor(value?: number) {
   if (value === undefined) return MAP_THEME.defaultState;
-  if (value <= 10) return '#A7C5C5';
-  if (value <= 20) return '#9CAF9A';
+  if (value <= 10) return '#93C5FD';
+  if (value <= 20) return '#94A3B8';
   if (value <= 35) return '#E6B96B';
   if (value <= 50) return '#D98548';
   return '#C94F4B';
 }
 
 function getWarningColor(level?: string) {
-  if (!level) return '#5C9A79';
+  if (!level) return '#3B82F6';
   switch (level.toLowerCase()) {
     case 'severe':
       return '#C94F4B';
@@ -209,7 +209,7 @@ function getWarningColor(level?: string) {
       return '#D8B14F';
     case 'normal':
     default:
-      return '#5C9A79';
+      return '#3B82F6';
   }
 }
 
@@ -559,7 +559,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
         if (val >= 35) return { label: 'Heatwave Alert', badgeClass: 'bg-[#EF4444]/15 text-[#FCA5A5] border-[#EF4444]/40' };
         if (val >= 31) return { label: 'Hot', badgeClass: 'bg-[#F97316]/15 text-[#FDBA74] border-[#F97316]/40' };
         if (val >= 27) return { label: 'Warm', badgeClass: 'bg-[#F59E0B]/15 text-[#FCD34D] border-[#F59E0B]/40' };
-        if (val >= 23) return { label: 'Optimal', badgeClass: 'bg-[#22C7A0]/12 text-[#6EE7B7] border-[#22C7A0]/35' };
+        if (val >= 23) return { label: 'Optimal', badgeClass: 'bg-[#3B82F6]/12 text-[#93C5FD] border-[#3B82F6]/35' };
         return { label: 'Cool', badgeClass: 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border-[var(--m-accent)]/35' };
       }
       case 'rainfall': {
@@ -569,7 +569,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
         if (val >= 15) return { label: 'Heavy Rain', badgeClass: 'bg-[#F97316]/15 text-[#FDBA74] border-[#F97316]/40' };
         if (val >= 5) return { label: 'Moderate Rain', badgeClass: 'bg-[#F59E0B]/15 text-[#FCD34D] border-[#F59E0B]/40' };
         if (val > 0) return { label: 'Light Showers', badgeClass: 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border-[var(--m-accent)]/35' };
-        return { label: 'Dry (0 mm)', badgeClass: 'bg-[#22C7A0]/12 text-[#6EE7B7] border-[#22C7A0]/35' };
+        return { label: 'Dry (0 mm)', badgeClass: 'bg-[#3B82F6]/12 text-[#93C5FD] border-[#3B82F6]/35' };
       }
       case 'aqi': {
         const val = state.aqi;
@@ -578,28 +578,28 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
         if (val > 200) return { label: 'Poor AQI', badgeClass: 'bg-[#F97316]/15 text-[#FDBA74] border-[#F97316]/40' };
         if (val > 100) return { label: 'Moderate', badgeClass: 'bg-[#F59E0B]/15 text-[#FCD34D] border-[#F59E0B]/40' };
         if (val > 50) return { label: 'Satisfactory', badgeClass: 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border-[var(--m-accent)]/35' };
-        return { label: 'Good AQI', badgeClass: 'bg-[#22C7A0]/12 text-[#6EE7B7] border-[#22C7A0]/35' };
+        return { label: 'Good AQI', badgeClass: 'bg-[#3B82F6]/12 text-[#93C5FD] border-[#3B82F6]/35' };
       }
       case 'humidity': {
         const val = state.humidity;
         if (val === undefined) return { label: 'Unavailable', badgeClass: 'bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] border-[var(--m-border)]' };
         if (val > 80) return { label: 'Very Humid', badgeClass: 'bg-[#F59E0B]/15 text-[#FCD34D] border-[#F59E0B]/40' };
         if (val < 40) return { label: 'Dry Air', badgeClass: 'bg-[#F97316]/15 text-[#FDBA74] border-[#F97316]/40' };
-        return { label: 'Comfortable', badgeClass: 'bg-[#22C7A0]/12 text-[#6EE7B7] border-[#22C7A0]/35' };
+        return { label: 'Comfortable', badgeClass: 'bg-[#3B82F6]/12 text-[#93C5FD] border-[#3B82F6]/35' };
       }
       case 'wind': {
         const val = state.windSpeed;
         if (val === undefined) return { label: 'Unavailable', badgeClass: 'bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] border-[var(--m-border)]' };
         if (val > 45) return { label: 'Gale / Storm', badgeClass: 'bg-[#EF4444]/15 text-[#FCA5A5] border-[#EF4444]/40' };
         if (val > 25) return { label: 'Squally Winds', badgeClass: 'bg-[#F59E0B]/15 text-[#FCD34D] border-[#F59E0B]/40' };
-        return { label: 'Moderate Breeze', badgeClass: 'bg-[#22C7A0]/12 text-[#6EE7B7] border-[#22C7A0]/35' };
+        return { label: 'Moderate Breeze', badgeClass: 'bg-[#3B82F6]/12 text-[#93C5FD] border-[#3B82F6]/35' };
       }
       case 'warnings': {
         const val = state.warningLevel || 'normal';
         if (val === 'severe') return { label: 'Red Alert', badgeClass: 'bg-[#EF4444]/15 text-[#FCA5A5] border-[#EF4444]/40' };
         if (val === 'alert') return { label: 'Orange Alert', badgeClass: 'bg-[#F97316]/15 text-[#FDBA74] border-[#F97316]/40' };
         if (val === 'watch') return { label: 'Yellow Watch', badgeClass: 'bg-[#F59E0B]/15 text-[#FCD34D] border-[#F59E0B]/40' };
-        return { label: 'Routine Normal', badgeClass: 'bg-[#22C7A0]/12 text-[#6EE7B7] border-[#22C7A0]/35' };
+        return { label: 'Routine Normal', badgeClass: 'bg-[#3B82F6]/12 text-[#93C5FD] border-[#3B82F6]/35' };
       }
     }
   };
@@ -883,7 +883,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                 const inRegion = isStateInActiveRegion(loc);
                 const isHovered = hoveredState?.id === stateData.id || hoveredState?.name === stateData.name;
                 const baseFill = getStateColor(stateData, activeMetric);
-                const fillColor = inRegion ? baseFill : '#111314';
+                const fillColor = inRegion ? baseFill : '#090A0F';
 
                 return (
                   <path
@@ -891,8 +891,8 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                     id={`state-path-${loc.id}`}
                     name={loc.name}
                     d={loc.path}
-                    fill={isHovered ? MAP_THEME.hoverState : isSelected ? '#C5A46D' : fillColor}
-                    stroke={isSelected ? '#F0EEE7' : isHovered ? '#C5A46D' : inRegion ? '#2F3534' : '#191C1D'}
+                    fill={isHovered ? MAP_THEME.hoverState : isSelected ? '#3B82F6' : fillColor}
+                    stroke={isSelected ? '#F0EEE7' : isHovered ? '#3B82F6' : inRegion ? '#2F3534' : '#11131B'}
                     strokeWidth={isSelected ? 2.4 : isHovered ? 1.8 : 0.8}
                     opacity={inRegion ? 1 : 0.45}
                     style={{
@@ -996,7 +996,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[var(--m-text-muted)]">Bio-Pollen</span>
-                  <span className="text-[#6EE7B7] font-semibold">
+                  <span className="text-[#93C5FD] font-semibold">
                     {hoveredState.pollen !== undefined ? `Level ${hoveredState.pollen}/5` : '—'}
                   </span>
                 </div>
@@ -1021,7 +1021,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                     Center: <strong className="text-[var(--m-text-primary)]">{activeObservationState.city || 'Regional'}</strong>
                   </span>
                   <span className="text-[var(--m-text-muted)]">·</span>
-                  <span className="text-[#6EE7B7]">{activeObservationState.condition || 'Reference'}</span>
+                  <span className="text-[#93C5FD]">{activeObservationState.condition || 'Reference'}</span>
                 </div>
               </div>
 
@@ -1140,7 +1140,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                       ? 'text-[#FDBA74]'
                       : activeObservationState.warningLevel === 'watch'
                       ? 'text-[#FCD34D]'
-                      : 'text-[#6EE7B7]'
+                      : 'text-[#93C5FD]'
                   }`}
                 >
                   {activeObservationState.warningLevel || 'NORMAL'}
@@ -1210,7 +1210,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                 onClick={handleSetStationClick}
                 className={`w-full py-2 px-3 min-h-[40px] text-xs font-semibold rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer m-focus-ring ${
                   isStationSaved
-                    ? 'bg-[#22C7A0] text-[var(--m-on-accent)]'
+                    ? 'bg-[#3B82F6] text-[var(--m-on-accent)]'
                     : 'bg-[var(--m-accent)] hover:bg-[#095C96] text-[var(--m-on-accent)]'
                 }`}
               >
@@ -1239,7 +1239,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                   onClick={handleCopyTelemetry}
                   className={`py-2 px-2.5 min-h-[38px] text-xs font-semibold rounded-lg border transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                     isCopied
-                      ? 'bg-[#22C7A0]/15 border-[#22C7A0]/45 text-[#6EE7B7]'
+                      ? 'bg-[#3B82F6]/15 border-[#3B82F6]/45 text-[#93C5FD]'
                       : 'bg-[var(--m-surface-inset)] hover:bg-[var(--m-surface-1)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] border-[var(--m-border)]'
                   }`}
                 >

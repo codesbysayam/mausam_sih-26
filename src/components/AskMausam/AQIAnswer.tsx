@@ -32,9 +32,9 @@ export const AQIAnswer: React.FC<AQIAnswerProps> = ({ aqi, locationName }) => {
   const isSevere = score > 400;
 
   const categoryColor = isGood
-    ? 'text-[var(--m-ok)] bg-[var(--m-ok-soft)] border-[#10B981]/30'
+    ? 'text-[var(--m-ok)] bg-[var(--m-ok-soft)] border-[#3B82F6]/30'
     : isSatisfactory
-    ? 'text-[#84CC16] bg-[#84CC16]/15 border-[#84CC16]/30'
+    ? 'text-[#60A5FA] bg-[#60A5FA]/15 border-[#60A5FA]/30'
     : isModerate
     ? 'text-[var(--m-watch)] bg-[var(--m-watch-soft)] border-[var(--m-watch)]/30'
     : isPoor

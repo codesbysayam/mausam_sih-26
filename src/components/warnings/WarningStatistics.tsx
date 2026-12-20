@@ -39,7 +39,7 @@ export const WarningStatistics: React.FC<WarningStatisticsProps> = ({ stats }) =
           </span>
           <span className="text-[10px] text-[var(--m-text-secondary)]">/ 36</span>
         </div>
-        <span className="text-[10px] text-[#008000] font-semibold">
+        <span className="text-[10px] text-[#1D4ED8] font-semibold">
           {stats.greenNormalStates} states normal
         </span>
       </div>

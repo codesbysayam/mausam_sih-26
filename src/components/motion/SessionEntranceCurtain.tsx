@@ -38,7 +38,7 @@ export const SessionEntranceCurtain: React.FC = () => {
           animate={{ opacity: 0 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.52, ease: MAUSAM_MOTION.ease.cinematic }}
-          className="fixed inset-0 z-[80] pointer-events-none flex flex-col items-center justify-center bg-[#0B0C0D]"
+          className="fixed inset-0 z-[80] pointer-events-none flex flex-col items-center justify-center bg-[#090A0F]"
         >
           <motion.div
             initial={{ opacity: 0, y: 8 }}

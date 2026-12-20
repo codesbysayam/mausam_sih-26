@@ -49,7 +49,7 @@ export const CropSelector: React.FC<CropSelectorProps> = ({
       {/* Category Pills Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3.5 mb-3.5 border-b border-[var(--m-border)] gap-2">
         <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-[#2ECC71]" />
+          <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
           <span className="text-xs font-bold font-mono uppercase tracking-wider text-[var(--m-text-muted)]">
             Crop Category Filters
           </span>
@@ -81,7 +81,7 @@ export const CropSelector: React.FC<CropSelectorProps> = ({
               }}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all duration-200 cursor-pointer focus:outline-none ${
                 isSelected
-                  ? 'bg-[#2ECC71] text-[var(--m-on-accent)] shadow-md shadow-[#2ECC71]/25 font-black scale-[1.02]'
+                  ? 'bg-[#3B82F6] text-[var(--m-on-accent)] shadow-md shadow-[#3B82F6]/25 font-black scale-[1.02]'
                   : 'bg-[var(--m-surface-2)] text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-3)] border border-[var(--m-border)]'
               }`}
             >
@@ -105,14 +105,14 @@ export const CropSelector: React.FC<CropSelectorProps> = ({
               onClick={() => onSelectCrop(cropName)}
               className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all duration-200 flex items-center gap-2 cursor-pointer focus:outline-none ${
                 isSelected
-                  ? 'bg-gradient-to-r from-[var(--m-surface-2)] to-[var(--m-surface-2)] border-2 border-[#2ECC71] text-[var(--m-text-primary)] shadow-lg shadow-[#2ECC71]/20 scale-[1.03]'
-                  : 'bg-[var(--m-surface-1)] border border-[var(--m-border)] text-[var(--m-text-secondary)] hover:border-[#2ECC71]/50 hover:bg-[var(--m-surface-3)] hover:scale-[1.01]'
+                  ? 'bg-gradient-to-r from-[var(--m-surface-2)] to-[var(--m-surface-2)] border-2 border-[#3B82F6] text-[var(--m-text-primary)] shadow-lg shadow-[#3B82F6]/20 scale-[1.03]'
+                  : 'bg-[var(--m-surface-1)] border border-[var(--m-border)] text-[var(--m-text-secondary)] hover:border-[#3B82F6]/50 hover:bg-[var(--m-surface-3)] hover:scale-[1.01]'
               }`}
             >
               <span className="text-base">{emoji}</span>
               <span className="font-medium">{cropName}</span>
               {isSelected && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#2ECC71] animate-pulse ml-0.5" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#3B82F6] animate-pulse ml-0.5" />
               )}
             </button>
           );

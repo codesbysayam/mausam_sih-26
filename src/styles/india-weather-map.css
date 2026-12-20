@@ -1,16 +1,16 @@
 /* ====================================================================
    MAUSAM — India Weather Map Stylesheet
-   Obsidian × Graphite × Brass × Semantic Meteorological Scale
+   Obsidian × Slate × Cobalt × Signal Amber-Coral Scale
    ==================================================================== */
 
 .india-weather-map {
   width: 100%;
   min-height: 620px;
-  background: var(--m-surface-1, #191C1D);
-  border: 1px solid var(--m-border, rgba(226, 219, 200, 0.13));
+  background: var(--m-surface-1, #11131B);
+  border: 1px solid var(--m-border, rgba(255, 255, 255, 0.08));
   border-radius: var(--radius-panel, 11px);
   padding: 24px;
-  color: var(--m-text-primary, #F0EEE7);
+  color: var(--m-text-primary, #F5F7FB);
   box-sizing: border-box;
 }
 
@@ -23,8 +23,8 @@
 }
 
 .india-weather-map__eyebrow {
-  color: var(--m-accent, #C5A46D);
-  font-family: var(--font-data, "IBM Plex Mono", monospace);
+  color: var(--m-accent, #3B82F6);
+  font-family: var(--font-data, "JetBrains Mono", monospace);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -34,24 +34,24 @@
 
 .india-weather-map__header h2 {
   margin: 0;
-  color: var(--m-text-primary, #F0EEE7);
-  font-family: var(--font-display, "Manrope", "Inter", sans-serif);
+  color: var(--m-text-primary, #F5F7FB);
+  font-family: var(--font-display, "Plus Jakarta Sans", "Inter", sans-serif);
   font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 .india-weather-map__header p {
   margin: 7px 0 0;
-  color: var(--m-text-secondary, #C1BFB5);
+  color: var(--m-text-secondary, #A1A8B9);
   font-family: var(--font-body, "Inter", sans-serif);
   font-size: 13px;
 }
 
 .india-weather-map__metric {
-  border: 1px solid var(--m-border, rgba(226, 219, 200, 0.13));
-  background: var(--m-surface-inset, #111314);
+  border: 1px solid var(--m-border, rgba(255, 255, 255, 0.08));
+  background: var(--m-surface-inset, #090A0F);
   border-radius: var(--radius-control, 7px);
   padding: 9px 13px;
   min-width: 100px;
@@ -60,8 +60,8 @@
 
 .india-weather-map__metric span {
   display: block;
-  color: var(--m-text-muted, #898B83);
-  font-family: var(--font-data, "IBM Plex Mono", monospace);
+  color: var(--m-text-muted, #6C7386);
+  font-family: var(--font-data, "JetBrains Mono", monospace);
   font-size: 9px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -69,7 +69,7 @@
 
 .india-weather-map__metric strong {
   display: block;
-  color: var(--m-text-primary, #F0EEE7);
+  color: var(--m-text-primary, #F5F7FB);
   font-size: 12px;
   margin-top: 3px;
 }
@@ -82,11 +82,11 @@
   min-height: 470px;
   background: radial-gradient(
     circle at center,
-    rgba(197, 164, 109, 0.06),
+    rgba(59, 130, 246, 0.08),
     transparent 58%
   );
-  border-top: 1px solid var(--m-border, rgba(226, 219, 200, 0.13));
-  border-bottom: 1px solid var(--m-border, rgba(226, 219, 200, 0.13));
+  border-top: 1px solid var(--m-border, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--m-border, rgba(255, 255, 255, 0.08));
 }
 
 .india-map-wrapper {
@@ -104,8 +104,8 @@
 
 /* All India map paths */
 .india-map-svg path {
-  fill: var(--m-surface-2, #202424);
-  stroke: rgba(197, 164, 109, 0.34);
+  fill: var(--m-surface-2, #171A25);
+  stroke: rgba(59, 130, 246, 0.34);
   stroke-width: 0.7;
   vector-effect: non-scaling-stroke;
   transition:
@@ -115,16 +115,16 @@
 }
 
 .india-map-svg path:hover {
-  fill: var(--m-surface-3, #292E2D);
-  stroke: var(--m-accent, #C5A46D);
+  fill: var(--m-surface-3, #1E2230);
+  stroke: var(--m-accent, #3B82F6);
   stroke-width: 1.25;
   cursor: pointer;
 }
 
 /* Selected state */
 .india-map-svg path.is-selected {
-  fill: rgba(197, 164, 109, 0.28);
-  stroke: var(--m-accent-strong, #E0C18A);
+  fill: rgba(59, 130, 246, 0.24);
+  stroke: var(--m-accent-strong, #60A5FA);
   stroke-width: 1.5;
 }
 
@@ -135,8 +135,8 @@
   right: 24px;
   min-width: 190px;
   padding: 14px 16px;
-  background: var(--m-surface-inset, #111314);
-  border: 1px solid var(--m-border-strong, rgba(226, 219, 200, 0.25));
+  background: var(--m-surface-inset, #090A0F);
+  border: 1px solid var(--m-border-strong, rgba(255, 255, 255, 0.16));
   border-radius: var(--radius-panel, 11px);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
   pointer-events: none;
@@ -144,21 +144,21 @@
 }
 
 .tooltip-title {
-  color: var(--m-text-primary, #F0EEE7);
-  font-family: var(--font-display, "Manrope", "Inter", sans-serif);
+  color: var(--m-text-primary, #F5F7FB);
+  font-family: var(--font-display, "Plus Jakarta Sans", "Inter", sans-serif);
   font-size: 15px;
   font-weight: 700;
 }
 
 .tooltip-city {
-  color: var(--m-text-muted, #898B83);
+  color: var(--m-text-muted, #6C7386);
   font-size: 11px;
   margin-top: 3px;
 }
 
 .tooltip-value {
-  color: var(--m-accent, #C5A46D);
-  font-family: var(--font-display, "Manrope", "Inter", sans-serif);
+  color: var(--m-accent, #3B82F6);
+  font-family: var(--font-display, "Plus Jakarta Sans", "Inter", sans-serif);
   font-size: 22px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -166,12 +166,12 @@
 }
 
 .tooltip-condition {
-  color: var(--m-text-secondary, #C1BFB5);
+  color: var(--m-text-secondary, #A1A8B9);
   font-size: 12px;
   margin-top: 3px;
 }
 
-/* Legend — Semantic Meteorological Thermal Scale (Cold Ice → Mineral → Sun → Hot → Red) */
+/* Legend — Non-Green Thermal Scale (Cool → Cobalt → Amber → Coral → Red) */
 .india-weather-map__legend {
   padding-top: 18px;
   max-width: 500px;
@@ -180,7 +180,7 @@
 
 .legend-title {
   display: block;
-  color: var(--m-text-primary, #F0EEE7);
+  color: var(--m-text-primary, #F5F7FB);
   font-size: 11px;
   font-weight: 600;
   margin-bottom: 7px;
@@ -191,12 +191,12 @@
   border-radius: 3px;
   background: linear-gradient(
     90deg,
-    #91B6CC,
-    #78AEB6,
-    #9CAF9A,
-    #E6B96B,
-    #D98548,
-    #C94F4B
+    #93C5FD,
+    #3B82F6,
+    #1D4ED8,
+    #F59E0B,
+    #F97316,
+    #EF4444
   );
 }
 
@@ -204,8 +204,8 @@
   display: flex;
   justify-content: space-between;
   margin-top: 5px;
-  color: var(--m-text-muted, #898B83);
-  font-family: var(--font-data, "IBM Plex Mono", monospace);
+  color: var(--m-text-muted, #6C7386);
+  font-family: var(--font-data, "JetBrains Mono", monospace);
   font-size: 10px;
 }
 

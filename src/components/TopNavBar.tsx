@@ -437,7 +437,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
           >
             <span className="material-symbols-outlined text-[17px]">radar</span>
             <span>Radar &amp; Maps</span>
-            <span className="px-1 py-0.2 rounded bg-[#2ECC71]/20 text-[#2ECC71] text-[9px] font-bold">
+            <span className="px-1 py-0.2 rounded bg-[#3B82F6]/20 text-[#3B82F6] text-[9px] font-bold">
               Live
             </span>
           </button>
@@ -460,13 +460,13 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
             onClick={() => setActiveTab('agromet')}
             className={`px-3.5 py-2.5 text-xs font-semibold transition-all whitespace-nowrap flex items-center gap-1.5 border-b-2 cursor-pointer ${
               activeTab === 'agromet'
-                ? 'border-[#2ECC71] text-[#2ECC71] bg-[var(--m-surface-1)]'
+                ? 'border-[#3B82F6] text-[#3B82F6] bg-[var(--m-surface-1)]'
                 : 'border-transparent text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-3)]'
             }`}
           >
-            <span className="material-symbols-outlined text-[17px] text-[#2ECC71]">agriculture</span>
+            <span className="material-symbols-outlined text-[17px] text-[#3B82F6]">agriculture</span>
             <span>Agromet</span>
-            <span className="px-1 py-0.2 rounded bg-[#2ECC71]/20 text-[#2ECC71] text-[9px] font-bold">
+            <span className="px-1 py-0.2 rounded bg-[#3B82F6]/20 text-[#3B82F6] text-[9px] font-bold">
               Meghdoot
             </span>
           </button>

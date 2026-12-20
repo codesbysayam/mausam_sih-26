@@ -42,7 +42,7 @@ export const FieldOperationsAndFertilizer: React.FC<FieldOperationsAndFertilizer
         return {
           window: '08:00 AM – 11:00 AM',
           status: 'EXCELLENT',
-          statusColor: 'text-[#2ECC71] bg-[#2ECC71]/15 border-[#2ECC71]/40',
+          statusColor: 'text-[#3B82F6] bg-[#3B82F6]/15 border-[#3B82F6]/40',
           advice: 'Dew dries off leaves by 08:00 AM while wind speed remains below 10 km/h, preventing chemical drift and ensuring optimal stomatal absorption.',
           constraints: 'Wind < 12 km/h • No rain for 4h after spray • Dry leaf surface',
         };
@@ -58,7 +58,7 @@ export const FieldOperationsAndFertilizer: React.FC<FieldOperationsAndFertilizer
         return {
           window: '07:00 AM – 12:00 PM',
           status: 'GOOD',
-          statusColor: 'text-[#2ECC71] bg-[#2ECC71]/15 border-[#2ECC71]/40',
+          statusColor: 'text-[#3B82F6] bg-[#3B82F6]/15 border-[#3B82F6]/40',
           advice: 'Moderate soil moisture provides optimal seed-to-soil contact for direct seeded cultivars. Surface crusting risk remains low.',
           constraints: 'Moist seedbed • Soil temp 24–28°C',
         };
@@ -87,7 +87,7 @@ export const FieldOperationsAndFertilizer: React.FC<FieldOperationsAndFertilizer
   const getRatingBadge = (rating: string) => {
     switch (rating) {
       case 'EXCELLENT':
-        return 'bg-[#2ECC71]/20 text-[#2ECC71] border-[#2ECC71]/40';
+        return 'bg-[#3B82F6]/20 text-[#3B82F6] border-[#3B82F6]/40';
       case 'GOOD':
         return 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border-[var(--m-accent)]/40';
       case 'MODERATE':
@@ -165,7 +165,7 @@ export const FieldOperationsAndFertilizer: React.FC<FieldOperationsAndFertilizer
                   onClick={() => setSelectedActivity(act.id)}
                   className={`px-4 py-2.5 rounded-xl text-xs font-bold font-mono transition-all cursor-pointer focus:outline-none flex items-center gap-2 ${
                     isSelected
-                      ? 'bg-[var(--m-accent)] text-[var(--m-on-accent)] shadow-lg shadow-[#C5A46D]/20 scale-[1.02]'
+                      ? 'bg-[var(--m-accent)] text-[var(--m-on-accent)] shadow-lg shadow-[#3B82F6]/20 scale-[1.02]'
                       : 'bg-[var(--m-surface-2)] text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-3)] border border-[var(--m-border)]'
                   }`}
                 >
@@ -195,7 +195,7 @@ export const FieldOperationsAndFertilizer: React.FC<FieldOperationsAndFertilizer
 
           <div className="text-right shrink-0 text-xs border-t md:border-t-0 md:border-l border-[var(--m-border)] pt-2 md:pt-0 md:pl-4">
             <span className="text-[10px] text-[var(--m-text-muted)] font-mono uppercase block">Target Constraints</span>
-            <span className="font-mono text-[#2ECC71] text-[11px] font-semibold">{currentAdvice.constraints}</span>
+            <span className="font-mono text-[#3B82F6] text-[11px] font-semibold">{currentAdvice.constraints}</span>
           </div>
         </div>
       </div>

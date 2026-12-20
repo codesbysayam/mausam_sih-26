@@ -277,7 +277,7 @@ export const DAILY_FORECAST: DailyForecastItem[] = [
     aqi: 112,
     humidity: 64,
     wind: '18 km/h WNW',
-    barProgress: { startPercent: 30, widthPercent: 40, color: '#C5A46D' },
+    barProgress: { startPercent: 30, widthPercent: 40, color: '#3B82F6' },
   },
   {
     day: 'Tue',
@@ -319,7 +319,7 @@ export const DAILY_FORECAST: DailyForecastItem[] = [
     aqi: 58,
     humidity: 58,
     wind: '15 km/h ENE',
-    barProgress: { startPercent: 40, widthPercent: 42, color: '#C5A46D' },
+    barProgress: { startPercent: 40, widthPercent: 42, color: '#3B82F6' },
   },
   {
     day: 'Fri',
@@ -347,7 +347,7 @@ export const DAILY_FORECAST: DailyForecastItem[] = [
     aqi: 35,
     humidity: 54,
     wind: '14 km/h W',
-    barProgress: { startPercent: 35, widthPercent: 48, color: '#2ECC71' },
+    barProgress: { startPercent: 35, widthPercent: 48, color: '#3B82F6' },
   },
   {
     day: 'Sun',
@@ -361,6 +361,6 @@ export const DAILY_FORECAST: DailyForecastItem[] = [
     aqi: 40,
     humidity: 52,
     wind: '12 km/h NW',
-    barProgress: { startPercent: 40, widthPercent: 45, color: '#2ECC71' },
+    barProgress: { startPercent: 40, widthPercent: 45, color: '#3B82F6' },
   },
 ];

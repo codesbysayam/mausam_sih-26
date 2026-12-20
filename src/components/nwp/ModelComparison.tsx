@@ -282,7 +282,7 @@ export const ModelComparison: React.FC<ModelComparisonProps> = ({ dataset }) => 
                 </div>
                 <div className="w-full h-2.5 rounded-md bg-[var(--m-surface-1)] border border-[var(--m-border)] overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-[var(--m-accent)] via-[#22C7A0] to-[#F59E0B]"
+                    className="h-full bg-gradient-to-r from-[var(--m-accent)] via-[#3B82F6] to-[#F59E0B]"
                     style={{ width: `${Math.min(Math.max((tempSpread.max - tempSpread.min) * 12, 16), 100)}%` }}
                   />
                 </div>

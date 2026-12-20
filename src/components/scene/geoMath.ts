@@ -162,28 +162,29 @@ export function getColorForStateLayer(state: StateWeatherData, layer: SpatialLay
       if (t >= 35) return '#E27B55';
       if (t >= 31) return '#D98548';
       if (t >= 27) return '#E6B96B';
-      if (t >= 22) return '#89977B';
+      if (t >= 22) return '#94A3B8';
       return '#91B6CC';
     }
     case 'wind': {
       const w = state.windSpeed;
       if (w >= 24) return '#E6B96B';
-      if (w >= 16) return '#C5A46D';
-      return '#9CAF9A';
+      if (w >= 16) return '#3B82F6';
+      return '#94A3B8';
     }
     case 'rain':
     case 'radar':
-    case 'satellite': {
+    case 'satellite':
+    case 'mosdac': {
       const r = state.rainfall;
       if (r >= 25) return '#E6B96B';
-      if (r >= 12) return '#78AEB6';
-      if (r >= 3) return '#A7C5C5';
+      if (r >= 12) return '#60A5FA';
+      if (r >= 3) return '#93C5FD';
       return '#5F6662';
     }
     case 'aqi': {
       const aqi = state.aqi;
-      if (aqi <= 50) return '#5C9A79';
-      if (aqi <= 100) return '#89977B';
+      if (aqi <= 50) return '#3B82F6';
+      if (aqi <= 100) return '#94A3B8';
       if (aqi <= 150) return '#D8B14F';
       if (aqi <= 250) return '#D98548';
       return '#C94F4B';
@@ -193,15 +194,15 @@ export function getColorForStateLayer(state: StateWeatherData, layer: SpatialLay
       if (state.warningLevel === 'severe') return '#C94F4B';
       if (state.warningLevel === 'alert') return '#D98548';
       if (state.warningLevel === 'watch') return '#D8B14F';
-      return '#5C9A79';
+      return '#3B82F6';
     }
     case 'agromet': {
-      if (state.humidity >= 82 || state.rainfall >= 18) return '#78AEB6';
-      if (state.humidity >= 60) return '#89977B';
+      if (state.humidity >= 82 || state.rainfall >= 18) return '#60A5FA';
+      if (state.humidity >= 60) return '#94A3B8';
       return '#E6B96B';
     }
     default:
-      return '#C5A46D';
+      return '#3B82F6';
   }
 }
 
@@ -278,7 +279,7 @@ function drawSurroundingLandmasses(ctx: CanvasRenderingContext2D, width: number,
       [79.8, 7.1],
     ],
     '#242A25',
-    'rgba(197, 164, 109, 0.30)'
+    'rgba(59, 130, 246, 0.30)'
   );
 
   // East Africa Horn (for Arabian Sea context)
@@ -408,11 +409,11 @@ export function buildProceduralEarthTextures(): {
 
   // 1. Deep obsidian ocean base
   const oceanGrad = ctx.createLinearGradient(0, 0, 0, height);
-  oceanGrad.addColorStop(0, '#0B0C0D');
+  oceanGrad.addColorStop(0, '#090A0F');
   oceanGrad.addColorStop(0.35, '#0F1214');
   oceanGrad.addColorStop(0.5, '#121618');
   oceanGrad.addColorStop(0.65, '#0F1214');
-  oceanGrad.addColorStop(1, '#0B0C0D');
+  oceanGrad.addColorStop(1, '#090A0F');
   ctx.fillStyle = oceanGrad;
   ctx.fillRect(0, 0, width, height);
 
@@ -430,7 +431,7 @@ export function buildProceduralEarthTextures(): {
     indiaCenterY,
     210
   );
-  shelfGlow.addColorStop(0, 'rgba(167, 197, 197, 0.10)');
+  shelfGlow.addColorStop(0, 'rgba(147, 197, 253, 0.10)');
   shelfGlow.addColorStop(0.55, 'rgba(137, 151, 123, 0.05)');
   shelfGlow.addColorStop(1, 'rgba(11, 12, 13, 0)');
   ctx.fillStyle = shelfGlow;
@@ -455,7 +456,7 @@ export function buildProceduralEarthTextures(): {
   }
 
   // Tropic of Cancer subtle warm-brass reference line
-  ctx.strokeStyle = 'rgba(197, 164, 109, 0.18)';
+  ctx.strokeStyle = 'rgba(59, 130, 246, 0.18)';
   ctx.setLineDash([6, 6]);
   const tropicY = ((90 - 23.437) / 180) * height;
   ctx.beginPath();
@@ -491,7 +492,7 @@ export function buildProceduralEarthTextures(): {
       const p = new Path2D(loc.path);
       ctx.fillStyle = '#2B302C';
       ctx.fill(p);
-      ctx.strokeStyle = 'rgba(197, 164, 109, 0.45)';
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.45)';
       ctx.lineWidth = 1.65;
       ctx.stroke(p);
     }

@@ -31,7 +31,7 @@ export const AgrometTooltip: React.FC<AgrometTooltipProps> = ({ term, explanatio
         <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-64 p-2.5 bg-[var(--m-surface-1)] border border-[var(--m-border-strong)] rounded-lg shadow-2xl z-50 text-[11px] text-[var(--m-text-primary)] leading-relaxed pointer-events-none animate-in fade-in zoom-in-95 duration-150">
           <div className="font-bold text-[var(--m-accent)] mb-0.5 flex items-center justify-between">
             <span>{term}</span>
-            <span className="text-[9px] uppercase tracking-wider text-[#2ECC71] font-mono">Agro-Met Term</span>
+            <span className="text-[9px] uppercase tracking-wider text-[#3B82F6] font-mono">Agro-Met Term</span>
           </div>
           <p className="text-[var(--m-text-muted)]">{explanation}</p>
           <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1 border-4 border-transparent border-t-[var(--m-border)]" />

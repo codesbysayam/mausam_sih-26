@@ -8,6 +8,7 @@ import { WeatherTelemetryGrid } from '../components/weather/WeatherTelemetryGrid
 import { WeatherWidgets } from '../components/weather/WeatherWidgets';
 import { HourlyWeatherTimeline } from '../components/weather/HourlyWeatherTimeline';
 import { SevenDaySynopticForecast } from '../components/weather/SevenDaySynopticForecast';
+import { SevenDayPrecipitationChart } from '../components/weather/SevenDayPrecipitationChart';
 import { AstronomicalEphemeris } from '../components/weather/AstronomicalEphemeris';
 import { SolarDynamics } from '../components/weather/SolarDynamics';
 import { PersonaWeatherHub } from '../components/weather/personas/PersonaWeatherHub';
@@ -28,6 +29,7 @@ import {
   SourceStatus,
   ProvenanceStatus,
 } from '../components/ui/ObservatoryPrimitives';
+import { KineticAction } from '../components/ui/KineticAction';
 import {
   Activity,
   Radio,
@@ -281,49 +283,45 @@ export const WeatherPage: React.FC<WeatherPageProps> = ({
             </div>
 
             {onDetectLocation && (
-              <button
-                type="button"
+              <KineticAction
                 onClick={() => onDetectLocation(true)}
                 disabled={isLocating}
                 className="px-3 py-2 min-h-[38px] bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] border border-[var(--m-border)] rounded-lg text-xs font-semibold text-[var(--m-text-primary)] flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Navigation className={`w-3.5 h-3.5 text-[var(--m-accent)] ${isLocating ? 'animate-spin' : ''}`} />
                 <span>{isLocating ? 'Locating…' : 'Use GPS'}</span>
-              </button>
+              </KineticAction>
             )}
 
             {(onOpenLocationCenter || onChangeLocationClick) && (
-              <button
-                type="button"
+              <KineticAction
                 onClick={onOpenLocationCenter || onChangeLocationClick}
                 className="px-3 py-2 min-h-[38px] bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] border border-[var(--m-border)] rounded-lg text-xs font-semibold text-[var(--m-text-primary)] flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <MapPin className="w-3.5 h-3.5 text-[var(--m-accent)]" />
                 <span>Directory</span>
-              </button>
+              </KineticAction>
             )}
 
-            <button
+            <KineticAction
               id="weather-page-refresh-btn"
-              type="button"
               onClick={handleRefresh}
               disabled={isRefreshing}
-              className="px-3 py-2 min-h-[38px] bg-[var(--m-accent)] hover:opacity-95 text-xs font-semibold text-[var(--m-on-accent)] rounded-lg flex items-center gap-1.5 transition-opacity cursor-pointer disabled:opacity-50"
+              className="px-3 py-2 min-h-[38px] bg-[var(--m-accent)] hover:bg-[#2563EB] text-xs font-semibold text-white rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
               <span>{isRefreshing ? 'Syncing…' : 'Refresh'}</span>
-            </button>
+            </KineticAction>
 
-            <button
+            <KineticAction
               id="btn-print-weather-report"
-              type="button"
               onClick={() => window.print()}
               className="px-3 py-2 min-h-[38px] bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] border border-[var(--m-border)] rounded-lg text-xs font-semibold text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] flex items-center gap-1.5 transition-colors cursor-pointer"
               title="Print current observation report"
             >
               <Printer className="w-3.5 h-3.5 text-[var(--m-accent)]" />
               <span className="hidden sm:inline">Print</span>
-            </button>
+            </KineticAction>
           </div>
         }
       />
@@ -414,14 +412,13 @@ export const WeatherPage: React.FC<WeatherPageProps> = ({
 
             {onNavigateToTab && (
               <div className="pt-3 border-t border-[var(--m-border)] flex flex-col gap-2">
-                <button
-                  type="button"
+                <KineticAction
                   onClick={() => onNavigateToTab('radar')}
-                  className="w-full py-2 px-3 rounded-lg bg-[var(--m-accent)] hover:opacity-95 text-xs text-[var(--m-on-accent)] font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-2 px-3 rounded-lg bg-[var(--m-accent)] hover:bg-[#2563EB] text-xs text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <span>Open Doppler Radar</span>
                   <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                </KineticAction>
                 <button
                   type="button"
                   onClick={() => onNavigateToTab('reports')}
@@ -434,6 +431,14 @@ export const WeatherPage: React.FC<WeatherPageProps> = ({
           </DataPanel>
         </div>
       </div>
+
+      {/* Dedicated 7-Day Precipitation Accumulation Bar Chart */}
+      <SevenDayPrecipitationChart
+        daily={daily}
+        location={selectedLocation}
+        source={current.dataSource || current.observationSource || current.source || 'Open-Meteo'}
+        lastUpdated={formattedLastUpdated}
+      />
 
       <WeatherWidgets weather={current} />
       <AstronomicalEphemeris location={selectedLocation} weather={current} />

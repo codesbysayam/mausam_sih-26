@@ -128,7 +128,7 @@ export const WarningTimelineSection: React.FC<WarningTimelineSectionProps> = ({
                       ? 'bg-[#F39C12] text-black'
                       : warn.severity === 'yellow'
                       ? 'bg-[#F1C40F] text-black'
-                      : 'bg-[#2ECC71]/20 text-[#2ECC71]'
+                      : 'bg-[#3B82F6]/20 text-[#3B82F6]'
                   }`}
                 >
                   {warn.severity.toUpperCase()} ALERT

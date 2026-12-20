@@ -157,7 +157,7 @@ export const ClimateAnomaliesPage: React.FC<ClimateAnomaliesPageProps> = ({
       label: 'Wettest / Driest Departure',
       value: `+${summary.wettestYear.rainfallDeparturePct.toFixed(1)}% / ${summary.driestYear.rainfallDeparturePct.toFixed(1)}%`,
       sub: `${summary.wettestYear.year} surplus · ${summary.driestYear.year} deficit`,
-      tone: 'text-[#66D9D0]',
+      tone: 'text-[#93C5FD]',
     },
     {
       label: 'Monsoon Extremes Count',
@@ -191,7 +191,7 @@ export const ClimateAnomaliesPage: React.FC<ClimateAnomaliesPageProps> = ({
                 aria-pressed={scope === 'national'}
                 className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap m-focus-ring ${
                   scope === 'national'
-                    ? 'bg-[var(--m-accent)] text-[#111314]'
+                    ? 'bg-[var(--m-accent)] text-[#090A0F]'
                     : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
                 }`}
               >
@@ -205,7 +205,7 @@ export const ClimateAnomaliesPage: React.FC<ClimateAnomaliesPageProps> = ({
                 aria-pressed={scope === 'state'}
                 className={`px-3 min-h-[36px] rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap m-focus-ring ${
                   scope === 'state'
-                    ? 'bg-[var(--m-accent)] text-[#111314]'
+                    ? 'bg-[var(--m-accent)] text-[#090A0F]'
                     : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
                 }`}
               >
@@ -314,7 +314,7 @@ export const ClimateAnomaliesPage: React.FC<ClimateAnomaliesPageProps> = ({
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#12171D',
-                    border: '1px solid rgba(197,164,109,0.35)',
+                    border: '1px solid rgba(59, 130, 246, 0.35)',
                     borderRadius: 10,
                     fontSize: 12,
                     color: '#F3F2ED',
@@ -374,7 +374,7 @@ export const ClimateAnomaliesPage: React.FC<ClimateAnomaliesPageProps> = ({
                   aria-pressed={rainMode === 'annual'}
                   className={`px-2.5 min-h-[30px] rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
                     rainMode === 'annual'
-                      ? 'bg-[var(--m-accent)] text-[#111314]'
+                      ? 'bg-[var(--m-accent)] text-[#090A0F]'
                       : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
                   }`}
                 >
@@ -386,7 +386,7 @@ export const ClimateAnomaliesPage: React.FC<ClimateAnomaliesPageProps> = ({
                   aria-pressed={rainMode === 'monsoon'}
                   className={`px-2.5 min-h-[30px] rounded-md text-[11px] font-semibold cursor-pointer transition-colors ${
                     rainMode === 'monsoon'
-                      ? 'bg-[var(--m-accent)] text-[#111314]'
+                      ? 'bg-[var(--m-accent)] text-[#090A0F]'
                       : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
                   }`}
                 >
@@ -419,16 +419,16 @@ export const ClimateAnomaliesPage: React.FC<ClimateAnomaliesPageProps> = ({
                 <ReferenceArea
                   y1={-10}
                   y2={10}
-                  fill="rgba(197,164,109,0.08)"
+                  fill="rgba(59, 130, 246, 0.08)"
                   strokeOpacity={0}
                 />
-                <ReferenceLine y={10} stroke="rgba(102,217,208,0.45)" strokeDasharray="4 4" />
+                <ReferenceLine y={10} stroke="rgba(96, 165, 250, 0.45)" strokeDasharray="4 4" />
                 <ReferenceLine y={0} stroke="rgba(243,242,237,0.45)" strokeWidth={1.2} />
                 <ReferenceLine y={-10} stroke="rgba(234,163,108,0.45)" strokeDasharray="4 4" />
                 <Tooltip
                   contentStyle={{
                     backgroundColor: '#12171D',
-                    border: '1px solid rgba(197,164,109,0.35)',
+                    border: '1px solid rgba(59, 130, 246, 0.35)',
                     borderRadius: 10,
                     fontSize: 12,
                     color: '#F3F2ED',
@@ -456,7 +456,7 @@ export const ClimateAnomaliesPage: React.FC<ClimateAnomaliesPageProps> = ({
                     return (
                       <Cell
                         key={`rain-${entry.year}`}
-                        fill={v >= 0 ? '#66D9D0' : '#EAA36C'}
+                        fill={v >= 0 ? '#93C5FD' : '#EAA36C'}
                         fillOpacity={0.85}
                       />
                     );
@@ -516,7 +516,7 @@ export const ClimateAnomaliesPage: React.FC<ClimateAnomaliesPageProps> = ({
                     </td>
                     <td
                       className={`py-2.5 px-4 font-mono font-semibold text-right tabular-nums ${
-                        row.meanRainPct >= 0 ? 'text-[#66D9D0]' : 'text-[#EAA36C]'
+                        row.meanRainPct >= 0 ? 'text-[#93C5FD]' : 'text-[#EAA36C]'
                       }`}
                     >
                       {row.meanRainPct >= 0 ? '+' : ''}

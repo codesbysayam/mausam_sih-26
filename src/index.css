@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 @import "./styles/mausam.css";
+@import "./styles/mausam-tokens.css";
+@import "./styles/mausam-ui.css";
+@import "./styles/mausam-observatory.css";
 @import "./styles/motion.css";
 @import "./styles/responsive-observatory.css";
 @import "./styles/viewport-hardening.css";

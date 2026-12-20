@@ -31,10 +31,10 @@ export interface MapPlaybackControlsProps<T> {
 }
 
 const BADGE_STYLES: Record<string, string> = {
-  OBSERVED: 'bg-[#10B981]/15 text-[#6EE7B7] border-[#10B981]/35',
-  CURRENT: 'bg-[#10B981]/15 text-[#6EE7B7] border-[#10B981]/35',
-  NOWCAST: 'bg-[#F59E0B]/15 text-[#FCD34D] border-[#F59E0B]/35',
-  FORECAST: 'bg-[#38BDF8]/15 text-[#7DD3FC] border-[#38BDF8]/35',
+  OBSERVED: 'bg-[#3B82F6]/15 text-[#93C5FD] border-[#3B82F6]/35',
+  CURRENT: 'bg-[#3B82F6]/15 text-[#93C5FD] border-[#3B82F6]/35',
+  NOWCAST: 'bg-[#F97316]/15 text-[#FDBA74] border-[#F97316]/35',
+  FORECAST: 'bg-[#60A5FA]/15 text-[#93C5FD] border-[#60A5FA]/35',
   'MODEL VALID': 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border-[var(--m-accent)]/35',
   HISTORICAL: 'bg-[var(--m-surface-1)] text-[var(--m-text-secondary)] border-[var(--m-border)]',
   UNAVAILABLE: 'bg-[var(--m-surface-1)] text-[var(--m-text-muted)] border-[var(--m-border)]',
@@ -131,10 +131,10 @@ export function MapPlaybackControls<T>({
             disabled={!canPlay}
             aria-label={isPlaying ? 'Pause loop' : 'Play loop'}
             title={canPlay ? (isPlaying ? 'Pause' : 'Play') : 'Requires at least 2 frames to animate'}
-            className={`w-11 h-10 sm:w-10 sm:h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed m-focus-ring ${
+            className={`ms-kinetic-trigger w-11 h-10 sm:w-10 sm:h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed m-focus-ring ${
               isPlaying
-                ? 'bg-[#F59E0B] text-[#0B0D10] hover:bg-[#FBBF24]'
-                : 'bg-[var(--m-accent)] text-[var(--m-on-accent)] hover:brightness-110'
+                ? 'bg-[#F97316] text-white hover:bg-[#FB923C]'
+                : 'bg-[var(--m-accent)] text-[var(--m-on-accent)] hover:bg-[#2563EB]'
             }`}
           >
             {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
@@ -206,7 +206,7 @@ export function MapPlaybackControls<T>({
                   type="button"
                   onClick={() => changeSpeed(s)}
                   aria-pressed={active}
-                  className={`h-7 px-2 rounded-md text-[10px] font-mono font-semibold tabular-nums transition-colors cursor-pointer whitespace-nowrap m-focus-ring ${
+                  className={`ms-kinetic-trigger h-7 px-2 rounded-md text-[10px] font-mono font-semibold tabular-nums transition-colors cursor-pointer whitespace-nowrap m-focus-ring ${
                     active
                       ? 'bg-[var(--m-accent)] text-[var(--m-on-accent)]'
                       : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'

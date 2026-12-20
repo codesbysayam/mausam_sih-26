@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-export type PlaybackSpeed = 0.5 | 1 | 1.5 | 2;
+export type PlaybackSpeed = 0.5 | 1 | 1.5 | 2 | 4;
 
 export type PlaybackStatus = 'unavailable' | 'idle' | 'playing' | 'paused' | 'ended';
 
-export const VALID_PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 1.5, 2] as const;
+export const VALID_PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = [0.5, 1, 1.5, 2, 4] as const;
 
 export interface TimestampedFrame {
   id?: string | number;

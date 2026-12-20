@@ -10,66 +10,66 @@ export const MapLegend: React.FC<MapLegendProps> = ({ metric }) => {
   const getLegendItems = () => {
     if (normalizedMetric.includes('temp')) {
       return [
-        { label: '≤ 15°C Cold', color: '#91B6CC' },
-        { label: '16–22°C Mild', color: '#78AEB6' },
-        { label: '23–26°C Optimal', color: '#5C9A79' },
-        { label: '27–30°C Warm', color: '#E6B96B' },
-        { label: '31–34°C Hot', color: '#D98548' },
-        { label: '≥ 35°C Heatwave', color: '#C94F4B' },
+        { label: '≤ 15°C Cold', color: '#BFDBFE' },
+        { label: '16–22°C Mild', color: '#60A5FA' },
+        { label: '23–26°C Optimal', color: '#3B82F6' },
+        { label: '27–30°C Warm', color: '#F59E0B' },
+        { label: '31–34°C Hot', color: '#F97316' },
+        { label: '≥ 35°C Heatwave', color: '#EF4444' },
       ];
     }
     if (normalizedMetric.includes('rain')) {
       return [
-        { label: '0 mm (Dry)', color: '#202424' },
-        { label: '< 5 mm (Light)', color: '#A7C5C5' },
-        { label: '5–15 mm (Moderate)', color: '#78AEB6' },
-        { label: '15–30 mm (Heavy)', color: '#5C9A79' },
-        { label: '> 30 mm (Very Heavy)', color: '#D8B14F' },
+        { label: '0 mm (Dry)', color: '#1E2230' },
+        { label: '< 5 mm (Light)', color: '#93C5FD' },
+        { label: '5–15 mm (Moderate)', color: '#3B82F6' },
+        { label: '15–30 mm (Heavy)', color: '#F97316' },
+        { label: '> 30 mm (Very Heavy)', color: '#EF4444' },
       ];
     }
     if (normalizedMetric.includes('aqi') || normalizedMetric.includes('air')) {
       return [
-        { label: '0–50 Good', color: '#5C9A79' },
-        { label: '51–100 Satisfactory', color: '#89977B' },
-        { label: '101–200 Moderate', color: '#D8B14F' },
-        { label: '201–300 Poor', color: '#D98548' },
-        { label: '301–400 Very Poor', color: '#C94F4B' },
+        { label: '0–50 Good', color: '#3B82F6' },
+        { label: '51–100 Satisfactory', color: '#93C5FD' },
+        { label: '101–200 Moderate', color: '#FACC15' },
+        { label: '201–300 Poor', color: '#F97316' },
+        { label: '301–400 Very Poor', color: '#EF4444' },
         { label: '> 400 Severe', color: '#8B2635' },
       ];
     }
     if (normalizedMetric.includes('humid') || normalizedMetric.includes('rh')) {
       return [
-        { label: '< 40% Dry', color: '#D98548' },
-        { label: '40–55% Comfortable', color: '#E6B96B' },
-        { label: '55–70% Normal', color: '#89977B' },
-        { label: '70–85% Humid', color: '#A7C5C5' },
-        { label: '> 85% Very Humid', color: '#78AEB6' },
+        { label: '< 40% Dry', color: '#F97316' },
+        { label: '40–55% Comfortable', color: '#F59E0B' },
+        { label: '55–70% Normal', color: '#94A3B8' },
+        { label: '70–85% Humid', color: '#93C5FD' },
+        { label: '> 85% Very Humid', color: '#3B82F6' },
       ];
     }
     if (normalizedMetric.includes('wind')) {
       return [
-        { label: '≤ 10 km/h Light', color: '#A7C5C5' },
-        { label: '11–20 km/h Moderate', color: '#9CAF9A' },
-        { label: '21–35 km/h Fresh', color: '#E6B96B' },
-        { label: '36–50 km/h Strong', color: '#D98548' },
-        { label: '> 50 km/h Squall', color: '#C94F4B' },
+        { label: '≤ 10 km/h Light', color: '#94A3B8' },
+        { label: '11–20 km/h Moderate', color: '#93C5FD' },
+        { label: '21–35 km/h Fresh', color: '#3B82F6' },
+        { label: '36–50 km/h Strong', color: '#F97316' },
+        { label: '> 50 km/h Squall', color: '#EF4444' },
       ];
     }
     if (normalizedMetric.includes('warn')) {
       return [
-        { label: 'Normal (Routine)', color: '#5C9A79' },
-        { label: 'Yellow Watch', color: '#D8B14F' },
-        { label: 'Orange Alert', color: '#D98548' },
-        { label: 'Red Warning', color: '#C94F4B' },
+        { label: 'Normal (Routine)', color: '#3B82F6' },
+        { label: 'Yellow Watch', color: '#FACC15' },
+        { label: 'Orange Alert', color: '#F97316' },
+        { label: 'Red Warning', color: '#EF4444' },
       ];
     }
     return [
-      { label: '≤ 15°C Cold', color: '#91B6CC' },
-      { label: '16–22°C Mild', color: '#78AEB6' },
-      { label: '23–26°C Optimal', color: '#5C9A79' },
-      { label: '27–30°C Warm', color: '#E6B96B' },
-      { label: '31–34°C Hot', color: '#D98548' },
-      { label: '≥ 35°C Heatwave', color: '#C94F4B' },
+      { label: '≤ 15°C Cold', color: '#BFDBFE' },
+      { label: '16–22°C Mild', color: '#60A5FA' },
+      { label: '23–26°C Optimal', color: '#3B82F6' },
+      { label: '27–30°C Warm', color: '#F59E0B' },
+      { label: '31–34°C Hot', color: '#F97316' },
+      { label: '≥ 35°C Heatwave', color: '#EF4444' },
     ];
   };
 

@@ -107,7 +107,7 @@ export const AlertsView: React.FC = () => {
                   <p className="text-[10px] uppercase text-[var(--m-text-secondary)] font-bold mb-1">
                     Action Item / Directive
                   </p>
-                  <p className="text-xs text-[#2ECC71] font-medium">
+                  <p className="text-xs text-[#3B82F6] font-medium">
                     {alert.actionItem}
                   </p>
                 </div>

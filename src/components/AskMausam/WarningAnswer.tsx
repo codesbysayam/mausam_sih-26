@@ -16,15 +16,15 @@ export const WarningAnswer: React.FC<WarningAnswerProps> = ({ warnings = [], loc
     return (
       <div className="mt-2.5 p-3.5 rounded-xl bg-[var(--m-surface-1)] border border-[var(--m-border-strong)] text-[var(--m-text-primary)] flex flex-col gap-2">
         <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#10B981]" />
+          <span className="w-2.5 h-2.5 rounded-full bg-[#3B82F6]" />
           <span className="text-xs font-bold text-[var(--m-ok)] uppercase tracking-wider">
             Green Alert — Routine Synoptic Conditions
           </span>
         </div>
-        <p className="text-xs text-[#A7F3D0] leading-relaxed">
+        <p className="text-xs text-[#BFDBFE] leading-relaxed">
           No severe weather warnings or cyclonic bulletins are currently active for <strong className="text-white">{locationName}</strong>. Atmospheric parameters remain within normal seasonal ranges.
         </p>
-        <span className="text-[10px] text-[#059669]">
+        <span className="text-[10px] text-[#2563EB]">
           Source: India Meteorological Department (IMD Synoptic Bulletin)
         </span>
       </div>

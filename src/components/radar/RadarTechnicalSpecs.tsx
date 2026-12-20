@@ -73,7 +73,7 @@ export const RadarTechnicalSpecs: React.FC<RadarTechnicalSpecsProps> = ({
                 <span className="text-[10px] text-[var(--m-text-muted)] uppercase tracking-wider block mb-1">
                   Antenna Elevation
                 </span>
-                <span className="text-[#6EE7B7] font-bold text-sm font-mono tabular-nums block">
+                <span className="text-[#93C5FD] font-bold text-sm font-mono tabular-nums block">
                   {station.elevationM !== undefined && station.elevationM !== null
                     ? `${station.elevationM} m ASL`
                     : '—'}
@@ -125,7 +125,7 @@ export const RadarTechnicalSpecs: React.FC<RadarTechnicalSpecsProps> = ({
                 <span className="text-[10px] text-[var(--m-text-muted)] uppercase tracking-wider block mb-1">
                   Product Availability
                 </span>
-                <span className="text-[#6EE7B7] font-bold text-xs block">
+                <span className="text-[#93C5FD] font-bold text-xs block">
                   Precipitation Composite Active
                 </span>
                 <span className="text-[10px] text-[var(--m-text-muted)] mt-1 block">IMD Volumetric Restricted</span>

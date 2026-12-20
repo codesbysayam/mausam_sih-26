@@ -124,7 +124,7 @@ export const ModelSelector: React.FC<ModelSelectorProps> = ({
               onClick={() => onSelectModel(m.id)}
               className={`group relative text-left rounded-xl p-4 transition-colors cursor-pointer flex flex-col justify-between gap-3 border m-focus-ring ${
                 isSelected
-                  ? 'bg-[var(--m-surface-2)] border-[var(--m-accent)] shadow-[inset_0_2px_0_0_#C5A46D]'
+                  ? 'bg-[var(--m-surface-2)] border-[var(--m-accent)] shadow-[inset_0_2px_0_0_#3B82F6]'
                   : 'bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border-[var(--m-border)] hover:border-[var(--m-border-strong)]'
               }`}
             >

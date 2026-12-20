@@ -50,7 +50,7 @@ export const PestDiseaseWatch: React.FC<PestDiseaseWatchProps> = ({ bulletin, se
             {/* Continuous Risk Meter: LOW ─── MODERATE ─── HIGH ─── SEVERE */}
             <div className="my-4">
               <div className="h-3 w-full bg-[var(--m-surface-2)] rounded-full p-0.5 relative overflow-hidden flex items-center">
-                <div className="w-full h-full bg-gradient-to-r from-[#2ECC71] via-[#F59E0B] to-[#EF4444] rounded-full" />
+                <div className="w-full h-full bg-gradient-to-r from-[#3B82F6] via-[#F59E0B] to-[#EF4444] rounded-full" />
                 {/* Pointer indicator */}
                 <div
                   className="absolute top-0 bottom-0 w-3 bg-white rounded-full shadow-lg border border-[var(--m-border)] transition-all duration-500"
@@ -68,7 +68,7 @@ export const PestDiseaseWatch: React.FC<PestDiseaseWatchProps> = ({ bulletin, se
               </div>
 
               <div className="flex justify-between text-[10px] text-[var(--m-text-muted)] font-mono font-bold uppercase mt-2">
-                <span className="text-[#2ECC71]">LOW</span>
+                <span className="text-[#3B82F6]">LOW</span>
                 <span className="text-[var(--m-watch)]">MODERATE</span>
                 <span className="text-[var(--m-alert)]">HIGH</span>
                 <span className="text-[var(--m-danger)]">SEVERE</span>
@@ -121,7 +121,7 @@ export const PestDiseaseWatch: React.FC<PestDiseaseWatchProps> = ({ bulletin, se
 
               <div className="p-3 rounded-xl bg-[var(--m-surface-2)] border border-[var(--m-border)]">
                 <span className="text-[10px] text-[var(--m-text-muted)] font-mono uppercase block">CROP STAGE</span>
-                <span className="text-sm font-bold text-[#2ECC71] font-mono block mt-0.5">SENSITIVE</span>
+                <span className="text-sm font-bold text-[#3B82F6] font-mono block mt-0.5">SENSITIVE</span>
                 <span className="text-[9px] text-[var(--m-text-muted)]">Tillering phase</span>
               </div>
             </div>

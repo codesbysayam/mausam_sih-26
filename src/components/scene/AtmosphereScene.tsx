@@ -264,8 +264,8 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
 
     // 2. Scene, Horizon Fog, Camera, RoomEnvironment IBL & Physically Plausible Warm Sunlight
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0B0C0D');
-    scene.fog = new THREE.FogExp2('#0B0C0D', 0.011);
+    scene.background = new THREE.Color('#090A0F');
+    scene.fog = new THREE.FogExp2('#090A0F', 0.011);
 
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.25, 160);
     camera.position.copy(DEFAULT_CAMERA_POS);
@@ -277,14 +277,14 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
     roomEnv.dispose();
     pmrem.dispose();
 
-    const hemiLight = new THREE.HemisphereLight('#D4DDD8', '#0D0E0F', 0.88);
+    const hemiLight = new THREE.HemisphereLight('#E2E8F0', '#0D0E0F', 0.88);
     scene.add(hemiLight);
 
     const keySun = new THREE.DirectionalLight('#F7ECD9', 2.15);
     keySun.position.set(18, 28, 16);
     scene.add(keySun);
 
-    const rimLight = new THREE.DirectionalLight('#A7C5C5', 0.55);
+    const rimLight = new THREE.DirectionalLight('#93C5FD', 0.55);
     rimLight.position.set(-18, 12, -16);
     scene.add(rimLight);
 
@@ -356,7 +356,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
     ];
     const frameGeo = new THREE.BufferGeometry().setFromPoints(framePts);
     const frameMat = new THREE.LineBasicMaterial({
-      color: '#C5A46D',
+      color: '#3B82F6',
       transparent: true,
       opacity: 0.24,
     });
@@ -427,7 +427,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
       const basePos = latLngToTerrain(pt.lat, pt.lng, 0.015, new THREE.Vector3());
 
       const plinthMat = new THREE.MeshStandardMaterial({
-        color: '#202424',
+        color: '#171A25',
         roughness: 0.55,
         metalness: 0.35,
       });
@@ -435,19 +435,19 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
       plinth.position.set(basePos.x, basePos.y + 0.035, basePos.z);
 
       const pylonMat = new THREE.MeshStandardMaterial({
-        color: '#C5A46D',
-        emissive: '#C5A46D',
+        color: '#3B82F6',
+        emissive: '#3B82F6',
         emissiveIntensity: 0.22,
         roughness: 0.35,
         metalness: 0.25,
       });
       const pylon = new THREE.Mesh(pylonGeo, pylonMat);
 
-      const capMat = new THREE.MeshBasicMaterial({ color: '#C5A46D' });
+      const capMat = new THREE.MeshBasicMaterial({ color: '#3B82F6' });
       const cap = new THREE.Mesh(beaconCapGeo, capMat);
 
       const haloMat = new THREE.MeshBasicMaterial({
-        color: '#C5A46D',
+        color: '#3B82F6',
         transparent: true,
         opacity: 0.42,
         side: THREE.DoubleSide,
@@ -460,8 +460,8 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
 
       // Data-backed precipitation column (only shown when rainfall > 0 in rain layer; semantic --weather-rain)
       const rainBarMat = new THREE.MeshStandardMaterial({
-        color: '#78AEB6',
-        emissive: '#3E6A72',
+        color: '#60A5FA',
+        emissive: '#1E3A8A',
         emissiveIntensity: 0.42,
         transparent: true,
         opacity: 0.78,
@@ -552,7 +552,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
       const basePos = latLngToTerrain(dwr.lat, dwr.lng, 0.015, new THREE.Vector3());
 
       const rPlinthMat = new THREE.MeshStandardMaterial({
-        color: '#292E2D',
+        color: '#1E2230',
         roughness: 0.45,
         metalness: 0.4,
       });
@@ -561,7 +561,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
 
       const domeMat = new THREE.MeshStandardMaterial({
         color: '#F0EEE7',
-        emissive: '#A7C5C5',
+        emissive: '#93C5FD',
         emissiveIntensity: 0.24,
         roughness: 0.35,
         metalness: 0.12,
@@ -576,7 +576,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
       const circlePts = createTerrainConformedRingPoints(dwr.lat, dwr.lng, rx, rz, 0.045, 36);
       const ringGeo = new THREE.BufferGeometry().setFromPoints(circlePts);
       const ringMat = new THREE.LineBasicMaterial({
-        color: '#A7C5C5',
+        color: '#93C5FD',
         transparent: true,
         opacity: 0.42,
       });
@@ -608,8 +608,8 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
     // 10. Composite 4-Part Active Location Observatory Tower (Graphite & Warm Brass)
     const towerBaseGeo = new THREE.CylinderGeometry(0.24, 0.32, 0.08, 20);
     const towerBaseMat = new THREE.MeshStandardMaterial({
-      color: '#202424',
-      emissive: '#C5A46D',
+      color: '#171A25',
+      emissive: '#3B82F6',
       emissiveIntensity: 0.18,
       roughness: 0.42,
       metalness: 0.45,
@@ -620,7 +620,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
     const towerMastGeo = new THREE.CylinderGeometry(0.032, 0.065, 1.05, 12);
     const towerMastMat = new THREE.MeshStandardMaterial({
       color: '#F0EEE7',
-      emissive: '#C5A46D',
+      emissive: '#3B82F6',
       emissiveIntensity: 0.32,
       roughness: 0.25,
       metalness: 0.38,
@@ -636,7 +636,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
     const towerRingGeo = new THREE.RingGeometry(0.36, 0.48, 36);
     towerRingGeo.rotateX(-Math.PI / 2);
     const towerRingMat = new THREE.MeshBasicMaterial({
-      color: '#C5A46D',
+      color: '#3B82F6',
       transparent: true,
       opacity: 0.88,
       side: THREE.DoubleSide,
@@ -648,7 +648,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
     const towerPulseGeo = new THREE.RingGeometry(0.52, 0.62, 36);
     towerPulseGeo.rotateX(-Math.PI / 2);
     const towerPulseMat = new THREE.MeshBasicMaterial({
-      color: '#E0C18A',
+      color: '#60A5FA',
       transparent: true,
       opacity: 0.44,
       side: THREE.DoubleSide,
@@ -689,7 +689,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
           const pts = createTerrainConformedRingPoints(b.lat, b.lng, 2.2, 2.0, 0.06, 44);
           const geo = new THREE.BufferGeometry().setFromPoints(pts);
           const mat = new THREE.LineBasicMaterial({
-            color: '#A7C5C5',
+            color: '#93C5FD',
             transparent: true,
             opacity: 0.24,
           });

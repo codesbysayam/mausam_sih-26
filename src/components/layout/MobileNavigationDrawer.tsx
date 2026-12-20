@@ -329,7 +329,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
               aria-pressed={surfaceTheme === 'paper'}
               className={`min-h-[36px] px-2.5 rounded-md text-xs font-semibold flex items-center gap-1 cursor-pointer ${
                 surfaceTheme === 'paper'
-                  ? 'bg-[var(--m-accent)] text-[#111314]'
+                  ? 'bg-[var(--m-accent)] text-[#090A0F]'
                   : 'text-[var(--m-text-secondary)]'
               }`}
             >
@@ -342,7 +342,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
               aria-pressed={surfaceTheme === 'dark'}
               className={`min-h-[36px] px-2.5 rounded-md text-xs font-semibold flex items-center gap-1 cursor-pointer ${
                 surfaceTheme === 'dark'
-                  ? 'bg-[var(--m-accent)] text-[#111314]'
+                  ? 'bg-[var(--m-accent)] text-[#090A0F]'
                   : 'text-[var(--m-text-secondary)]'
               }`}
             >

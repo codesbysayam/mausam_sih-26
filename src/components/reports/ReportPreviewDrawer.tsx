@@ -668,7 +668,7 @@ export const ReportPreviewDrawer: React.FC<ReportPreviewDrawerProps> = ({
         {/* Bottom Verification Footer */}
         <div className="p-4 bg-[var(--m-surface-inset)] border-t border-[var(--m-border)] flex items-center justify-between text-xs font-mono text-[var(--m-text-muted)]">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#22C7A0]" />
+            <span className="w-2 h-2 rounded-full bg-[#3B82F6]" />
             <span>MAUSAM Verified Open Research Document</span>
           </div>
 

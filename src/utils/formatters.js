@@ -81,8 +81,8 @@ export function formatISTDateTime(dateInput, includeSeconds = false) {
  * @returns {{ category: string, colorClass: string, badgeBg: string }}
  */
 export function formatAQIClass(aqi) {
-  if (aqi <= 50) return { category: "Good", colorClass: "text-emerald-400", badgeBg: "bg-emerald-500/10 border-emerald-500/30" };
-  if (aqi <= 100) return { category: "Satisfactory", colorClass: "text-lime-400", badgeBg: "bg-lime-500/10 border-lime-500/30" };
+  if (aqi <= 50) return { category: "Good", colorClass: "text-blue-400", badgeBg: "bg-blue-500/10 border-blue-500/30" };
+  if (aqi <= 100) return { category: "Satisfactory", colorClass: "text-blue-400", badgeBg: "bg-blue-500/10 border-blue-500/30" };
   if (aqi <= 200) return { category: "Moderate", colorClass: "text-amber-400", badgeBg: "bg-amber-500/10 border-amber-500/30" };
   if (aqi <= 300) return { category: "Poor", colorClass: "text-orange-400", badgeBg: "bg-orange-500/10 border-orange-500/30" };
   if (aqi <= 400) return { category: "Very Poor", colorClass: "text-red-400", badgeBg: "bg-red-500/10 border-red-500/30" };

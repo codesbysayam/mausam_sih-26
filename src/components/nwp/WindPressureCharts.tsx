@@ -160,8 +160,8 @@ export const WindPressureCharts: React.FC<WindPressureChartsProps> = ({ points }
                 <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto">
                   <line x1={padX} y1={padY} x2={svgW - padX} y2={padY} stroke="rgba(226, 219, 200, 0.14)" strokeDasharray="3 3" />
                   <line x1={padX} y1={svgH - padY} x2={svgW - padX} y2={svgH - padY} stroke="rgba(226, 219, 200, 0.14)" strokeDasharray="3 3" />
-                  <path d={pressPath} fill="none" stroke="#C5A46D" strokeWidth="2" />
-                  <circle cx={pressCoords[0].x} cy={pressCoords[0].y} r="3.5" fill="#C5A46D" />
+                  <path d={pressPath} fill="none" stroke="#3B82F6" strokeWidth="2" />
+                  <circle cx={pressCoords[0].x} cy={pressCoords[0].y} r="3.5" fill="#3B82F6" />
                 </svg>
               </div>
               <div className="flex items-center justify-between text-[11px] font-mono text-[var(--m-text-muted)] pt-2 border-t border-[var(--m-border)] tabular-nums">
@@ -194,8 +194,8 @@ export const WindPressureCharts: React.FC<WindPressureChartsProps> = ({ points }
                 <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto">
                   <line x1={padX} y1={padY} x2={svgW - padX} y2={padY} stroke="rgba(226, 219, 200, 0.14)" strokeDasharray="3 3" />
                   <line x1={padX} y1={svgH - padY} x2={svgW - padX} y2={svgH - padY} stroke="rgba(226, 219, 200, 0.14)" strokeDasharray="3 3" />
-                  <path d={humidPath} fill="none" stroke="#78AEB6" strokeWidth="2" />
-                  <circle cx={humidCoords[0].x} cy={humidCoords[0].y} r="3.5" fill="#78AEB6" />
+                  <path d={humidPath} fill="none" stroke="#60A5FA" strokeWidth="2" />
+                  <circle cx={humidCoords[0].x} cy={humidCoords[0].y} r="3.5" fill="#60A5FA" />
                 </svg>
               </div>
               <div className="flex items-center justify-between text-[11px] font-mono text-[var(--m-text-muted)] pt-2 border-t border-[var(--m-border)] tabular-nums">

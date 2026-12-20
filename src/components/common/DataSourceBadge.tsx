@@ -18,7 +18,7 @@ export const DataSourceBadge: React.FC<DataSourceBadgeProps> = ({
         size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm'
       } ${className}`}
     >
-      <ShieldCheck className={`${size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-emerald-600`} />
+      <ShieldCheck className={`${size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-blue-600`} />
       <span>Source: <strong className="font-semibold text-slate-900">{sourceName}</strong></span>
     </div>
   );

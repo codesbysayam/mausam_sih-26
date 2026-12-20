@@ -62,7 +62,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         <div className="flex items-center gap-1.5 min-w-0">
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${
-              isKnowledgeResponse ? 'bg-[#22C7A0]' : 'bg-[var(--m-accent)]'
+              isKnowledgeResponse ? 'bg-[#3B82F6]' : 'bg-[var(--m-accent)]'
             }`}
           />
           <span className="font-semibold text-[var(--m-text-primary)] tracking-wide">Ask MAUSAM</span>

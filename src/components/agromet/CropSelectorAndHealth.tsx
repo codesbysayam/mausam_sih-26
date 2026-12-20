@@ -58,12 +58,12 @@ export const CropSelectorAndHealth: React.FC<CropSelectorAndHealthProps> = ({
       {/* 2. ONE Single Deep Crop Profile: "YOUR CROP" */}
       <div className="rounded-3xl bg-gradient-to-br from-[var(--m-surface-1)] via-[var(--m-surface-1)] to-[var(--m-surface-inset)] border border-[var(--m-border-strong)] p-6 sm:p-8 lg:p-10 shadow-2xl relative overflow-hidden transition-all duration-200">
         {/* Subtle Decorative Backdrop Glow */}
-        <div className="absolute top-0 right-0 w-80 h-80 bg-[#2ECC71]/5 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute top-0 right-0 w-80 h-80 bg-[#3B82F6]/5 rounded-full blur-3xl pointer-events-none" />
 
         {/* Top Profile Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 mb-6 border-b border-[var(--m-border)] gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[var(--m-surface-2)] to-[var(--m-surface-1)] border border-[#2ECC71]/40 flex items-center justify-center text-3xl shadow-lg shrink-0 transition-transform duration-200">
+            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[var(--m-surface-2)] to-[var(--m-surface-1)] border border-[#3B82F6]/40 flex items-center justify-center text-3xl shadow-lg shrink-0 transition-transform duration-200">
               {getCropEmoji(activeCropAdvisory.cropName)}
             </div>
             <div>
@@ -71,7 +71,7 @@ export const CropSelectorAndHealth: React.FC<CropSelectorAndHealthProps> = ({
                 <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
                   {activeCropAdvisory.cropName.toUpperCase()}
                 </h3>
-                <span className="text-xs px-3 py-1 rounded-full bg-[#2ECC71]/15 border border-[#2ECC71]/40 text-[#2ECC71] font-mono font-black uppercase">
+                <span className="text-xs px-3 py-1 rounded-full bg-[#3B82F6]/15 border border-[#3B82F6]/40 text-[#3B82F6] font-mono font-black uppercase">
                   CURRENT CONDITION: GOOD
                 </span>
               </div>
@@ -101,8 +101,8 @@ export const CropSelectorAndHealth: React.FC<CropSelectorAndHealthProps> = ({
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--m-text-muted)] font-mono">
               Phenological Growth Stage Progression
             </span>
-            <span className="text-xs text-[#2ECC71] font-mono font-bold flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-[#2ECC71] animate-ping" />
+            <span className="text-xs text-[#3B82F6] font-mono font-bold flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-[#3B82F6] animate-ping" />
               Optimal Sowing Window Verified
             </span>
           </div>
@@ -118,7 +118,7 @@ export const CropSelectorAndHealth: React.FC<CropSelectorAndHealthProps> = ({
                   key={stg.name}
                   className={`p-3.5 rounded-xl border flex flex-col justify-between transition-all duration-200 ${
                     isCurrent
-                      ? 'bg-gradient-to-b from-[var(--m-surface-2)] to-[var(--m-surface-1)] border-2 border-[#2ECC71] text-[var(--m-text-primary)] shadow-lg scale-[1.02]'
+                      ? 'bg-gradient-to-b from-[var(--m-surface-2)] to-[var(--m-surface-1)] border-2 border-[#3B82F6] text-[var(--m-text-primary)] shadow-lg scale-[1.02]'
                       : isCompleted
                       ? 'bg-[var(--m-surface-1)] border-[var(--m-border)] text-[var(--m-text-muted)]'
                       : 'bg-[var(--m-surface-inset)] border-[var(--m-border)] text-[var(--m-text-muted)]'
@@ -132,7 +132,7 @@ export const CropSelectorAndHealth: React.FC<CropSelectorAndHealthProps> = ({
                   </div>
                   <span
                     className={`text-xs font-black tracking-tight ${
-                      isCurrent ? 'text-[#2ECC71]' : isCompleted ? 'text-white' : 'text-[var(--m-text-muted)]'
+                      isCurrent ? 'text-[#3B82F6]' : isCompleted ? 'text-white' : 'text-[var(--m-text-muted)]'
                     }`}
                   >
                     {stg.name}
@@ -168,14 +168,14 @@ export const CropSelectorAndHealth: React.FC<CropSelectorAndHealthProps> = ({
           </div>
 
           {/* Area 2: NUTRIENTS (Progress Indicator + Advice) */}
-          <div className="p-4 rounded-2xl bg-gradient-to-b from-[var(--m-surface-1)] to-[var(--m-surface-inset)] border border-[#2ECC71]/40 flex flex-col justify-between shadow-inner">
+          <div className="p-4 rounded-2xl bg-gradient-to-b from-[var(--m-surface-1)] to-[var(--m-surface-inset)] border border-[#3B82F6]/40 flex flex-col justify-between shadow-inner">
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[11px] font-bold text-[#2ECC71] uppercase font-mono flex items-center gap-1.5">
-                  <Sprout className="w-4 h-4 text-[#2ECC71]" />
+                <span className="text-[11px] font-bold text-[#3B82F6] uppercase font-mono flex items-center gap-1.5">
+                  <Sprout className="w-4 h-4 text-[#3B82F6]" />
                   NUTRIENTS
                 </span>
-                <span className="text-[10px] px-2 py-0.5 rounded bg-[#2ECC71]/20 text-[#2ECC71] font-mono font-bold">
+                <span className="text-[10px] px-2 py-0.5 rounded bg-[#3B82F6]/20 text-[#3B82F6] font-mono font-bold">
                   MONITOR
                 </span>
               </div>
@@ -185,7 +185,7 @@ export const CropSelectorAndHealth: React.FC<CropSelectorAndHealthProps> = ({
             </div>
             <div className="mt-3 pt-2.5 border-t border-[var(--m-border)] flex items-center justify-between text-[10px] font-mono text-[var(--m-text-muted)]">
               <span>Split Dose:</span>
-              <span className="text-[#2ECC71] font-bold">Ready Post-Rain</span>
+              <span className="text-[#3B82F6] font-bold">Ready Post-Rain</span>
             </div>
           </div>
 

@@ -66,7 +66,7 @@ export const NWPPageHero: React.FC<NWPPageHeroProps> = ({
           </div>
 
           <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--m-surface-1)] border border-[var(--m-border)] text-[11px] text-[var(--m-text-secondary)] font-mono">
-            <Calendar className="w-3 h-3 text-[#00E676]" />
+            <Calendar className="w-3 h-3 text-[#60A5FA]" />
             <span className="text-slate-400">Horizon:</span>
             <span className="text-white font-medium">{forecastHorizon}</span>
           </div>

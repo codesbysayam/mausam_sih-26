@@ -271,7 +271,7 @@ export const WarningDetailDrawer: React.FC<WarningDetailDrawerProps> = ({
                     <div
                       className={`absolute -left-6 top-1 w-3 h-3 rounded-full border-2 ${
                         evt.status === 'completed'
-                          ? 'bg-[#22C7A0] border-[var(--m-border)]'
+                          ? 'bg-[#3B82F6] border-[var(--m-border)]'
                           : evt.status === 'current'
                           ? 'bg-[#EF4444] border-[var(--m-text-primary)]'
                           : 'bg-[var(--m-surface-2)] border-[var(--m-border)]'

@@ -352,7 +352,7 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
                       ? '#FCA5A5'
                       : aqiVal! > 100
                       ? '#FCD34D'
-                      : '#6EE7B7'
+                      : '#93C5FD'
                     : '#898B83',
                 }}
               >

@@ -29,7 +29,7 @@ export const IrrigationIntelligence: React.FC<IrrigationIntelligenceProps> = ({
   const rainToday = bulletin.rainfall5DaysList?.[0]?.amountMm ?? 15;
 
   const irrigationStatus = overall > 65 || rainToday > 8 ? 'POSTPONE / LOW' : 'RECOMMENDED';
-  const statusColor = irrigationStatus === 'POSTPONE / LOW' ? '#C5A46D' : '#10B981';
+  const statusColor = irrigationStatus === 'POSTPONE / LOW' ? '#3B82F6' : '#3B82F6';
 
   return (
     <section id="irrigation-intelligence-section" className="space-y-4">
@@ -131,7 +131,7 @@ export const IrrigationIntelligence: React.FC<IrrigationIntelligenceProps> = ({
               <span className="text-xs font-mono font-bold text-white">
                 Multi-Depth Hydrology Gauge
               </span>
-              <span className="text-[10px] font-mono text-[var(--m-ok)] bg-[var(--m-ok-soft)] px-2 py-0.5 rounded border border-[#10B981]/30">
+              <span className="text-[10px] font-mono text-[var(--m-ok)] bg-[var(--m-ok-soft)] px-2 py-0.5 rounded border border-[#3B82F6]/30">
                 Optimal Moisture
               </span>
             </div>
@@ -146,7 +146,7 @@ export const IrrigationIntelligence: React.FC<IrrigationIntelligenceProps> = ({
                 </div>
                 <div className="h-2.5 w-full rounded-full bg-[var(--m-surface-2)] overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-[#2ECC71] to-[#10B981] rounded-full transition-all duration-500"
+                    className="h-full bg-gradient-to-r from-[#3B82F6] to-[#3B82F6] rounded-full transition-all duration-500"
                     style={{ width: `${topsoil}%` }}
                   ></div>
                 </div>

@@ -219,7 +219,7 @@ export const HourlyTemperatureTrendChart: React.FC<HourlyTemperatureTrendChartPr
           </span>
           {stats.hasFeelsLike && (
             <span className="inline-flex items-center gap-1.5 font-medium text-[var(--m-text-secondary)]">
-              <span className="w-4 h-0 border-t-2 border-dashed border-[#78AEB6] inline-block" />
+              <span className="w-4 h-0 border-t-2 border-dashed border-[#F97316] inline-block" />
               Apparent / Feels Like (°C)
             </span>
           )}
@@ -290,11 +290,11 @@ export const HourlyTemperatureTrendChart: React.FC<HourlyTemperatureTrendChartPr
                   type="monotone"
                   dataKey="feelsLike"
                   name="Feels Like"
-                  stroke="#78AEB6"
+                  stroke="#F97316"
                   strokeWidth={1.75}
                   strokeDasharray="5 4"
                   dot={false}
-                  activeDot={{ r: 4, fill: '#78AEB6', stroke: 'var(--m-surface-1)', strokeWidth: 1.5 }}
+                  activeDot={{ r: 4, fill: '#F97316', stroke: 'var(--m-surface-1)', strokeWidth: 1.5 }}
                   connectNulls
                   isAnimationActive={!reducedMotion}
                   animationDuration={720}

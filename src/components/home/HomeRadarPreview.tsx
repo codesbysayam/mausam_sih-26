@@ -203,8 +203,8 @@ const getStationDivIcon = () =>
         className: 'custom-radar-station-pin',
         html: `
           <div style="position: relative; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;">
-            <div style="position: absolute; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid rgba(197, 164, 109, 0.85); background: rgba(197, 164, 109, 0.25);"></div>
-            <div style="width: 10px; height: 10px; border-radius: 50%; background: #C5A46D; border: 2px solid #FFFFFF; box-shadow: 0 0 8px rgba(197, 164, 109, 0.9);"></div>
+            <div style="position: absolute; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid rgba(59, 130, 246, 0.85); background: rgba(59, 130, 246, 0.25);"></div>
+            <div style="width: 10px; height: 10px; border-radius: 50%; background: #3B82F6; border: 2px solid #FFFFFF; box-shadow: 0 0 8px rgba(59, 130, 246, 0.9);"></div>
           </div>
         `,
         iconSize: [26, 26],
@@ -218,8 +218,8 @@ const getProbeDivIcon = () =>
         className: 'custom-probe-pin',
         html: `
           <div style="position: relative; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;">
-            <div style="position: absolute; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #22C7A0; background: rgba(34, 199, 160, 0.25);"></div>
-            <div style="width: 8px; height: 8px; border-radius: 50%; background: #22C7A0; border: 1.5px solid #FFFFFF; box-shadow: 0 0 8px rgba(34, 199, 160, 0.85);"></div>
+            <div style="position: absolute; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #3B82F6; background: rgba(59, 130, 246, 0.25);"></div>
+            <div style="width: 8px; height: 8px; border-radius: 50%; background: #3B82F6; border: 1.5px solid #FFFFFF; box-shadow: 0 0 8px rgba(59, 130, 246, 0.85);"></div>
           </div>
         `,
         iconSize: [28, 28],
@@ -670,7 +670,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
                 className="h-2 flex-1 rounded-sm opacity-90"
                 style={{
                   background:
-                    'linear-gradient(to right, #78AEB6 0%, #10B981 22%, #FACC15 46%, #FB923C 68%, #EF4444 85%, #C026D3 100%)',
+                    'linear-gradient(to right, #60A5FA 0%, #3B82F6 22%, #FACC15 46%, #FB923C 68%, #EF4444 85%, #C026D3 100%)',
                 }}
               />
               <span className="text-[10px] text-[var(--m-text-muted)] font-mono">High</span>
@@ -867,8 +867,8 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
                   center={[currentStation.lat, currentStation.lng]}
                   radius={currentStation.rangeKm * 1000}
                   pathOptions={{
-                    color: '#C5A46D',
-                    fillColor: '#C5A46D',
+                    color: '#3B82F6',
+                    fillColor: '#3B82F6',
                     fillOpacity: 0.05,
                     weight: 1.5,
                     dashArray: '4, 5',
@@ -897,7 +897,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
                 <Marker position={[probedPoint.lat, probedPoint.lng]} icon={probeDivIcon}>
                   <Popup>
                     <div className="text-xs p-1 max-w-[220px]">
-                      <strong className="block text-[#0F766E]">Geodetic Range Probe</strong>
+                      <strong className="block text-[#1D4ED8]">Geodetic Range Probe</strong>
                       <div className="text-[10px] text-[#333] mt-0.5 font-mono">
                         {formatCoordinatePair(probedPoint.lat, probedPoint.lng, 3)}
                       </div>
@@ -930,7 +930,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
                 className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${
                   activeFrame?.dataType === 'NOWCAST'
                     ? 'bg-[#F59E0B]/20 text-[#FCD34D]'
-                    : 'bg-[#10B981]/20 text-[#6EE7B7]'
+                    : 'bg-[#3B82F6]/20 text-[#93C5FD]'
                 }`}
               >
                 {activeFrame?.dataType || 'SYNC'}
@@ -989,7 +989,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
                   </div>
                   <div className="bg-[var(--m-surface-inset)] p-2 rounded border border-[var(--m-border)]">
                     <span className="text-[var(--m-text-muted)] text-[9px] block">FRESHNESS</span>
-                    <span className="text-[#22C7A0] font-bold">
+                    <span className="text-[#3B82F6] font-bold">
                       {getEchoAgeText(displayedTimestamp)}
                     </span>
                   </div>

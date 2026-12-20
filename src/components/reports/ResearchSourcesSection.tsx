@@ -10,7 +10,7 @@ export const ResearchSourcesSection: React.FC = () => {
       ministry: 'Ministry of Earth Sciences, Govt. of India',
       role: 'National Weather Forecasting Centre, Climatological Baselines, Doppler Radar Network & Synoptic Bulletins.',
       tag: 'PRIMARY METEOROLOGICAL AUTHORITY',
-      color: '#C5A46D',
+      color: '#3B82F6',
     },
     {
       id: 'ncmrwf',
@@ -18,7 +18,7 @@ export const ResearchSourcesSection: React.FC = () => {
       ministry: 'National Centre for Medium Range Weather Forecasting',
       role: 'Unified Model (NCUM 12km), Ensemble Prediction Systems (NEPS), and 4D-Var Data Assimilation.',
       tag: 'NWP & SUPERCOMPUTING',
-      color: '#C5A46D',
+      color: '#3B82F6',
     },
     {
       id: 'cpcb',
@@ -26,7 +26,7 @@ export const ResearchSourcesSection: React.FC = () => {
       ministry: 'MoEFCC / MoES Joint Surveillance',
       role: 'Continuous Ambient Air Quality Monitoring Stations (CAAQMS), NAQI Sub-Index Calculations & Bio-Aeroallergens.',
       tag: 'AIR QUALITY REGISTRY',
-      color: '#22C7A0',
+      color: '#3B82F6',
     },
     {
       id: 'isro',
@@ -34,7 +34,7 @@ export const ResearchSourcesSection: React.FC = () => {
       ministry: 'Department of Space, Govt. of India',
       role: 'INSAT-3D, INSAT-3DR Geostationary Imager & Sounder Payloads, OceanSat Scatterometer & Sea Surface Temperatures.',
       tag: 'EARTH OBSERVATION SATELLITES',
-      color: '#C5A46D',
+      color: '#3B82F6',
     },
     {
       id: 'wmo',
@@ -42,7 +42,7 @@ export const ResearchSourcesSection: React.FC = () => {
       ministry: 'United Nations Specialized Agency',
       role: 'WMO-No. 8 Guide to Meteorological Instruments & Methods of Observation Traceability Standard Compliance.',
       tag: 'GLOBAL OBSERVATION STANDARD',
-      color: '#22C7A0',
+      color: '#3B82F6',
     },
     {
       id: 'ndma',

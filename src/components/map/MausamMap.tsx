@@ -321,59 +321,59 @@ function getMetricBadge(
 
   switch (metric) {
     case 'temperature': {
-      if (!isNum(state.temperature)) return { value: '—', bg: '#191C1D', text: '#898B83' };
+      if (!isNum(state.temperature)) return { value: '—', bg: '#11131B', text: '#898B83' };
       const val = state.temperature;
       let bg = '#38BDF8';
       if (val >= 38) bg = '#EF4444';
       else if (val >= 32) bg = '#F97316';
       else if (val >= 25) bg = '#D97706';
-      else if (val >= 18) bg = '#059669';
+      else if (val >= 18) bg = '#2563EB';
       return { value: `${val}°C`, bg, text: '#FFFFFF' };
     }
     case 'rainfall': {
-      if (!isNum(state.rainfall)) return { value: '—', bg: '#191C1D', text: '#898B83' };
+      if (!isNum(state.rainfall)) return { value: '—', bg: '#11131B', text: '#898B83' };
       const val = state.rainfall;
       let bg = '#334155';
       if (val >= 65) bg = '#7C3AED';
       else if (val >= 20) bg = '#2563EB';
       else if (val >= 5) bg = '#0284C7';
-      else if (val > 0) bg = '#0D9488';
+      else if (val > 0) bg = '#2563EB';
       return { value: `${val} mm`, bg, text: '#FFFFFF' };
     }
     case 'aqi': {
-      if (!isNum(state.aqi)) return { value: '—', bg: '#191C1D', text: '#898B83' };
+      if (!isNum(state.aqi)) return { value: '—', bg: '#11131B', text: '#898B83' };
       const val = state.aqi;
-      let bg = '#16A34A';
+      let bg = '#2563EB';
       if (val > 400) bg = '#991B1B';
       else if (val > 300) bg = '#DC2626';
       else if (val > 200) bg = '#EA580C';
       else if (val > 100) bg = '#CA8A04';
-      else if (val > 50) bg = '#65A30D';
+      else if (val > 50) bg = '#2563EB';
       return { value: `AQI ${val}`, bg, text: '#FFFFFF' };
     }
     case 'humidity': {
-      if (!isNum(state.humidity)) return { value: '—', bg: '#191C1D', text: '#898B83' };
+      if (!isNum(state.humidity)) return { value: '—', bg: '#11131B', text: '#898B83' };
       const val = state.humidity;
       let bg = '#D97706';
       if (val >= 80) bg = '#1D4ED8';
       else if (val >= 60) bg = '#0284C7';
-      else if (val >= 35) bg = '#0D9488';
+      else if (val >= 35) bg = '#2563EB';
       return { value: `${val}%`, bg, text: '#FFFFFF' };
     }
     case 'wind': {
-      if (!isNum(state.windSpeed)) return { value: '—', bg: '#191C1D', text: '#898B83' };
+      if (!isNum(state.windSpeed)) return { value: '—', bg: '#11131B', text: '#898B83' };
       const val = state.windSpeed;
       let bg = '#0284C7';
       if (val >= 60) bg = '#DC2626';
       else if (val >= 40) bg = '#EA580C';
-      else if (val >= 20) bg = '#059669';
+      else if (val >= 20) bg = '#2563EB';
       const dirKey = (state.windDir || 'SW').toUpperCase().trim();
       const arrowDeg = COMPASS_TO_DEG[dirKey] ?? 225;
       return { value: `${val} km/h`, bg, text: '#FFFFFF', arrowDeg };
     }
     case 'warnings': {
       const level = state.warningLevel || 'normal';
-      let bg = '#059669';
+      let bg = '#2563EB';
       let label = 'Normal';
       if (level === 'severe') {
         bg = '#DC2626';
@@ -390,7 +390,7 @@ function getMetricBadge(
     default:
       return {
         value: isNum(state.temperature) ? `${state.temperature}°C` : '—',
-        bg: '#C5A46D',
+        bg: '#3B82F6',
         text: '#FFFFFF',
       };
   }
@@ -741,7 +741,7 @@ export const MausamMap: React.FC<MausamMapProps> = ({
         <div class="cursor-pointer group flex flex-col items-center select-none" style="transform: translate(-50%, -50%); ${filterStyle}">
           <div class="flex items-center gap-1 px-1.5 py-0.5 rounded shadow-lg text-[10px] font-bold font-mono transition-transform duration-150 ${
             isSelected
-              ? 'ring-2 ring-white scale-110 shadow-[0_0_12px_rgba(197,164,109,0.85)]'
+              ? 'ring-2 ring-white scale-110 shadow-[0_0_12px_rgba(59, 130, 246, 0.85)]'
               : 'group-hover:scale-105'
           }" style="background-color: ${metricInfo.bg}; color: ${metricInfo.text}; border: 1px solid rgba(255,255,255,0.35);">
             <span class="opacity-90">${code}</span>
@@ -768,7 +768,7 @@ export const MausamMap: React.FC<MausamMapProps> = ({
       const isS = station.band.includes('S-Band');
       const isC = station.band.includes('C-Band');
       const bandTag = isS ? 'S' : isC ? 'C' : 'X';
-      const badgeBg = isSelected ? '#C5A46D' : '#111314';
+      const badgeBg = isSelected ? '#3B82F6' : '#090A0F';
       const borderCol = isSelected ? '#FFFFFF' : '#3B4246';
 
       const html = `
@@ -794,7 +794,7 @@ export const MausamMap: React.FC<MausamMapProps> = ({
             </div>
           </div>
           <div class="bg-[#0B1117]/92 text-[9px] font-mono px-1.5 py-0.5 rounded border border-white/15 text-[#F5F3ED] font-semibold mt-0.5 whitespace-nowrap shadow-sm">
-            ${station.id.replace('DWR-', '')} <span style="color:#C5A46D">${bandTag}</span>
+            ${station.id.replace('DWR-', '')} <span style="color:#3B82F6">${bandTag}</span>
           </div>
         </div>
       `;
@@ -1135,8 +1135,8 @@ export const MausamMap: React.FC<MausamMapProps> = ({
                 center={[selectedStation.latitude, selectedStation.longitude]}
                 radius={selectedStation.maxRangeKm * 1000}
                 pathOptions={{
-                  color: '#C5A46D',
-                  fillColor: '#C5A46D',
+                  color: '#3B82F6',
+                  fillColor: '#3B82F6',
                   fillOpacity: 0.08,
                   weight: 1.8,
                   dashArray: '4, 4',
@@ -1229,8 +1229,8 @@ export const MausamMap: React.FC<MausamMapProps> = ({
             center={[proximityCenter.lat, proximityCenter.lng]}
             radius={proximityRadiusKm * 1000}
             pathOptions={{
-              color: proximityScanResult?.status === 'ALERT' ? '#EF4444' : '#C5A46D',
-              fillColor: proximityScanResult?.status === 'ALERT' ? '#EF4444' : '#C5A46D',
+              color: proximityScanResult?.status === 'ALERT' ? '#EF4444' : '#3B82F6',
+              fillColor: proximityScanResult?.status === 'ALERT' ? '#EF4444' : '#3B82F6',
               fillOpacity: proximityScanResult?.status === 'ALERT' ? 0.14 : 0.08,
               weight: proximityScanResult?.status === 'ALERT' ? 2.4 : 1.8,
               dashArray: proximityScanResult?.status === 'ALERT' ? undefined : '6, 5',
@@ -1264,8 +1264,8 @@ export const MausamMap: React.FC<MausamMapProps> = ({
               className: 'custom-user-marker',
               html: `
                 <div class="relative flex items-center justify-center" style="transform: translate(-50%, -50%);">
-                  <div class="absolute w-6 h-6 rounded-full bg-[#22C7A0]/25 border border-[#22C7A0]/60"></div>
-                  <div class="w-3.5 h-3.5 rounded-full bg-[#22C7A0] border-2 border-white shadow-lg"></div>
+                  <div class="absolute w-6 h-6 rounded-full bg-[#3B82F6]/25 border border-[#3B82F6]/60"></div>
+                  <div class="w-3.5 h-3.5 rounded-full bg-[#3B82F6] border-2 border-white shadow-lg"></div>
                 </div>
               `,
               iconSize: [16, 16],

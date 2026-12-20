@@ -20,6 +20,7 @@ import {
   type GlobalAnchorCity,
   type WorldRegionKey,
 } from '../../config/globalMapConfig';
+import { MOSDAC_CHANNELS, type MosdacChannelId } from '../../services/mosdacService';
 import { getMergedStatePoints } from '../scene/geoMath';
 import {
   AlertTriangle,
@@ -37,6 +38,7 @@ import {
   Pause,
   Play,
   Radio,
+  Satellite,
   Sprout,
   Thermometer,
   Wind,
@@ -58,6 +60,7 @@ const LAYER_DATA_MODE: Record<SpatialLayerId, 'MODEL' | 'OBS' | 'OFFICIAL'> = {
   rain: 'MODEL',
   radar: 'OBS',
   satellite: 'MODEL',
+  mosdac: 'OBS',
   aqi: 'MODEL',
   warnings: 'OFFICIAL',
   cyclones: 'OFFICIAL',
@@ -94,6 +97,8 @@ function LayerIcon({
       return <Radio {...props} />;
     case 'satellite':
       return <Cloud {...props} />;
+    case 'mosdac':
+      return <Satellite {...props} />;
     case 'aqi':
       return <Gauge {...props} />;
     case 'warnings':
@@ -116,6 +121,8 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
     activeLayer,
     setActiveLayer,
     activeLayerDef,
+    mosdacChannel,
+    setMosdacChannel,
     setInspectedFeature,
     flyCameraTo,
     flyToWorldRegion,
@@ -219,11 +226,14 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
             type="button"
             onClick={() => setIsDesktopCollapsed(false)}
             aria-label="Expand layer dock"
-            className="pointer-events-auto spatial-hud-surface rounded-[11px] px-3 min-h-[40px] flex items-center gap-2 text-xs font-semibold text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] cursor-pointer m-focus-ring"
+            className="pointer-events-auto spatial-hud-surface rounded-full px-3.5 min-h-[38px] flex items-center gap-2 text-xs font-medium text-[#F8FAFC] hover:border-[var(--m-border-strong)] cursor-pointer m-focus-ring"
           >
             <LayerIcon layerId={activeLayerDef.id} color={activeLayerDef.accentHex} />
-            <span>{activeLayerDef.shortLabel}</span>
-            <ChevronRight className="w-3.5 h-3.5 text-[var(--m-text-muted)]" />
+            <span className="text-[#94A3B8]">Layer:</span>
+            <span className="font-semibold">
+              {activeLayerDef.shortLabel} ({LAYER_DATA_MODE[activeLayerDef.id]})
+            </span>
+            <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8]" />
           </button>
         ) : (
           <div className="pointer-events-auto flex flex-col gap-2 w-[clamp(228px,18.5vw,252px)] max-w-[calc(100vw-24px)]">
@@ -397,6 +407,42 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
                       )}
                     </button>
                   )}
+                  {activeLayer === 'mosdac' && (
+                    <div className="mt-1.5 flex flex-col gap-1.5">
+                      <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono text-[#94A3B8]">
+                        <span className="uppercase tracking-wider">INSAT-3D/3DR Band</span>
+                        <a
+                          href="https://www.mosdac.gov.in/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#60A5FA] hover:underline"
+                        >
+                          mosdac.gov.in ↗
+                        </a>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {MOSDAC_CHANNELS.map((ch) => {
+                          const active = mosdacChannel === ch.id;
+                          return (
+                            <button
+                              key={ch.id}
+                              type="button"
+                              onClick={() => setMosdacChannel(ch.id as MosdacChannelId)}
+                              aria-pressed={active}
+                              title={`${ch.label} (${ch.band}) — ${ch.description}`}
+                              className={`min-h-[26px] px-1 rounded-md text-[10px] font-mono font-semibold border cursor-pointer transition-colors m-focus-ring ${
+                                active
+                                  ? 'bg-[#2563EB] text-[#F8FAFC] border-[#3B82F6]'
+                                  : 'bg-[#070B14] text-[#94A3B8] border-[var(--m-border)] hover:text-[#F8FAFC]'
+                              }`}
+                            >
+                              {ch.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                   </motion.div>
                 </AnimatePresence>
               </>
@@ -545,11 +591,12 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
           type="button"
           onClick={() => setIsDrawerOpen((v) => !v)}
           aria-expanded={isDrawerOpen}
-          className="pointer-events-auto spatial-hud-surface rounded-[11px] px-3 min-h-[42px] flex items-center gap-2 text-xs font-semibold text-[var(--m-text-primary)] cursor-pointer m-focus-ring"
+          className="pointer-events-auto spatial-hud-surface rounded-full px-3.5 min-h-[40px] flex items-center gap-2 text-xs font-semibold text-[#F8FAFC] cursor-pointer m-focus-ring"
         >
           <LayerIcon layerId={activeLayerDef.id} color={activeLayerDef.accentHex} />
-          <span>Layer: {activeLayerDef.shortLabel}</span>
-          <span className="text-[10px] font-mono text-[var(--m-text-muted)]">
+          <span className="text-[#94A3B8] font-medium">Layer:</span>
+          <span>{activeLayerDef.shortLabel}</span>
+          <span className="text-[10px] font-mono text-[#93C5FD]">
             ({LAYER_DATA_MODE[activeLayerDef.id]})
           </span>
           {isDrawerOpen ? (
@@ -594,31 +641,68 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
             </div>
 
             {activeRailTab === 'layers' ? (
-              <div className="grid grid-cols-3 gap-1.5">
-                {SPATIAL_LAYERS.map((layer) => {
-                  const isActive = layer.id === activeLayer;
-                  return (
-                    <button
-                      key={layer.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveLayer(layer.id);
-                        setIsDrawerOpen(false);
-                      }}
-                      className={`px-2 py-2 min-h-[52px] rounded-lg flex flex-col items-center justify-center gap-1 text-[11px] border cursor-pointer m-focus-ring ${
-                        isActive
-                          ? 'bg-[var(--m-accent-soft)] border-[var(--m-accent)] text-[var(--m-text-primary)] font-semibold'
-                          : 'bg-[var(--m-surface-inset)] border-[var(--m-border)] text-[var(--m-text-secondary)] hover:border-[var(--m-border-strong)]'
-                      }`}
-                    >
-                      <LayerIcon
-                        layerId={layer.id}
-                        color={isActive ? layer.accentHex : 'var(--m-text-muted)'}
-                      />
-                      <span className="truncate max-w-full">{layer.shortLabel}</span>
-                    </button>
-                  );
-                })}
+              <div className="flex flex-col gap-2">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {SPATIAL_LAYERS.map((layer) => {
+                    const isActive = layer.id === activeLayer;
+                    return (
+                      <button
+                        key={layer.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveLayer(layer.id);
+                          if (layer.id !== 'mosdac') setIsDrawerOpen(false);
+                        }}
+                        className={`px-2 py-2 min-h-[52px] rounded-lg flex flex-col items-center justify-center gap-1 text-[11px] border cursor-pointer m-focus-ring ${
+                          isActive
+                            ? 'bg-[var(--m-accent-soft)] border-[var(--m-accent)] text-[var(--m-text-primary)] font-semibold'
+                            : 'bg-[var(--m-surface-inset)] border-[var(--m-border)] text-[var(--m-text-secondary)] hover:border-[var(--m-border-strong)]'
+                        }`}
+                      >
+                        <LayerIcon
+                          layerId={layer.id}
+                          color={isActive ? layer.accentHex : 'var(--m-text-muted)'}
+                        />
+                        <span className="truncate max-w-full">{layer.shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {activeLayer === 'mosdac' && (
+                  <div className="pt-2 border-t border-[var(--m-border)] flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between text-[10px] font-mono text-[#94A3B8]">
+                      <span>ISRO MOSDAC Band</span>
+                      <a
+                        href="https://www.mosdac.gov.in/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#60A5FA] hover:underline"
+                      >
+                        mosdac.gov.in ↗
+                      </a>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {MOSDAC_CHANNELS.map((ch) => (
+                        <button
+                          key={ch.id}
+                          type="button"
+                          onClick={() => {
+                            setMosdacChannel(ch.id);
+                            setIsDrawerOpen(false);
+                          }}
+                          aria-pressed={mosdacChannel === ch.id}
+                          className={`min-h-[32px] rounded-md text-[10px] font-mono font-semibold border cursor-pointer ${
+                            mosdacChannel === ch.id
+                              ? 'bg-[#2563EB] text-[#F8FAFC] border-[#3B82F6]'
+                              : 'bg-[#070B14] text-[#94A3B8] border-[var(--m-border)]'
+                          }`}
+                        >
+                          {ch.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="flex flex-col gap-1.5 max-h-[42dvh] overflow-y-auto scrollbar-thin">

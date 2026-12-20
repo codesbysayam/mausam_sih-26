@@ -44,6 +44,7 @@ export function classifyMapError(
   if (
     status === 429 ||
     normalized.includes('rate limit') ||
+    normalized.includes('rate exceeded') ||
     normalized.includes('too many requests')
   ) {
     return 'rate-limit';

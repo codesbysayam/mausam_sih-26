@@ -79,7 +79,7 @@ export const FarmActionTimeline: React.FC<FarmActionTimelineProps> = ({
       tempMin: 24,
       soilCondition: 'Drying Topsoil (58%)',
       cropRisk: 'Low',
-      riskColor: '#10B981',
+      riskColor: '#3B82F6',
       action: 'Full field machinery & weeding window',
       detailedAdvice:
         'Firm soil traction allows inter-cultivation tractors and mechanical weeders without deep soil compaction risk.',
@@ -94,7 +94,7 @@ export const FarmActionTimeline: React.FC<FarmActionTimelineProps> = ({
       tempMin: 25,
       soilCondition: 'Adequate Moisture (62%)',
       cropRisk: 'Low / Moderate',
-      riskColor: '#10B981',
+      riskColor: '#3B82F6',
       action: 'Light irrigation review if dry',
       detailedAdvice:
         'Inspect soil root-zone moisture; provide light sprinkler or furrow irrigation if topsoil moisture drops below 50%.',
@@ -209,7 +209,7 @@ export const FarmActionTimeline: React.FC<FarmActionTimelineProps> = ({
             </div>
           </div>
 
-          <span className="text-xs font-mono font-bold px-3 py-1 rounded-xl bg-[var(--m-ok-soft)] text-[var(--m-ok)] border border-[#10B981]/30 self-start sm:self-auto">
+          <span className="text-xs font-mono font-bold px-3 py-1 rounded-xl bg-[var(--m-ok-soft)] text-[var(--m-ok)] border border-[#3B82F6]/30 self-start sm:self-auto">
             {activeDay.suitability}
           </span>
         </div>

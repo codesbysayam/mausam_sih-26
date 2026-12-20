@@ -534,7 +534,7 @@ class WarningService {
         badgeLabel: 'ADVISORY — ROUTINE BULLETIN',
         headline: 'NATIONAL WEATHER STATUS: INFORMATIONAL ADVISORIES ACTIVE',
         description: `${rec.advisoryBulletins} informational bulletin${rec.advisoryBulletins === 1 ? '' : 's'} published in the active CAP feed. No severe Orange or Red weather warnings are currently in force.`,
-        statusColor: '#A7C5C5',
+        statusColor: '#93C5FD',
       };
     }
 
@@ -544,7 +544,7 @@ class WarningService {
       headline: 'NATIONAL WEATHER STATUS: NO ACTIVE SEVERE WARNINGS',
       description:
         'No active severe weather warnings were returned by the official NDMA SACHET / IMD CAP feed across all 36 States & Union Territories.',
-      statusColor: '#5C9A79',
+      statusColor: '#3B82F6',
     };
   }
 
@@ -656,7 +656,7 @@ class WarningService {
         };
       case 'purple':
         return {
-          color: '#C5A46D',
+          color: '#3B82F6',
           borderClass: 'border-[var(--m-accent)]',
           bgBadgeClass: 'bg-[var(--m-accent-soft)] border border-[var(--m-accent)]/60',
           textBadgeClass: 'text-[var(--m-text-primary)]',
@@ -666,10 +666,10 @@ class WarningService {
       case 'green':
       default:
         return {
-          color: '#008000',
-          borderClass: 'border-[#008000]',
-          bgBadgeClass: 'bg-[#008000]/20 border border-[#008000]/60',
-          textBadgeClass: 'text-[#008000]',
+          color: '#1D4ED8',
+          borderClass: 'border-[#1D4ED8]',
+          bgBadgeClass: 'bg-[#1D4ED8]/20 border border-[#1D4ED8]/60',
+          textBadgeClass: 'text-[#1D4ED8]',
           icon: 'verified',
           label: 'GREEN CODE — NO WARNING',
         };

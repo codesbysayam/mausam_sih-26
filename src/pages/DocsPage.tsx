@@ -527,7 +527,7 @@ const DesignSection: React.FC = () => (
       <h3 className="text-sm font-bold text-[var(--m-text-primary)]">2. National Warning Severity Matrix</h3>
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
         {[
-          { level: 'Green (Normal)', hex: '#1F6F50', label: 'No warning. Normal atmospheric conditions prevailing.' },
+          { level: 'Green (Normal)', hex: '#1D4ED8', label: 'No warning. Normal atmospheric conditions prevailing.' },
           { level: 'Yellow (Watch)', hex: '#A46408', label: 'Be updated. Keep tracking atmospheric progression.' },
           { level: 'Orange (Alert)', hex: '#C2530A', label: 'Be prepared. Potential disruption to infrastructure.' },
           { level: 'Red (Warning)', hex: '#B92B27', label: 'Take action. Severe hazardous meteorological event.' },

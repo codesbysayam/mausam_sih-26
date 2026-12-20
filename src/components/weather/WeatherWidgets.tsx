@@ -104,7 +104,7 @@ export const WeatherWidgets: React.FC<WeatherWidgetsProps> = ({
           variant: 'good',
           advice: 'No protection needed. Safe for outdoor activities.',
           levelPercentage: Math.min((rawUv / 12) * 100, 100),
-          colorHex: '#22C7A0',
+          colorHex: '#3B82F6',
         }
       : rawUv <= 5
       ? {

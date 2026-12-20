@@ -193,7 +193,9 @@ export function normalizeDailyForecast(rawItems: DailyForecastItem[]): Normalize
     const rawProb = finiteNum(item.rainProb);
     const validRainProb = rawProb !== null ? Math.max(0, Math.min(100, Math.round(rawProb))) : null;
 
-    const rawPrecip = finiteNum((item as unknown as { precipitationMm?: number }).precipitationMm);
+    const rawPrecip = finiteNum(
+      item.precipMm ?? (item as unknown as { precipitationMm?: number }).precipitationMm
+    );
     const validPrecipMm = rawPrecip !== null ? Math.max(0, Math.round(rawPrecip * 10) / 10) : null;
 
     const rawHumidity = finiteNum(item.humidity);

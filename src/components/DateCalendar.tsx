@@ -331,7 +331,7 @@ export const DateCalendar: React.FC<DateCalendarProps> = ({
                 cellClass += ' text-[var(--m-text-muted)] opacity-40 cursor-not-allowed bg-transparent';
               } else if (cell.isSelected) {
                 cellClass +=
-                  ' bg-[var(--m-accent)] text-[var(--m-on-accent)] font-bold shadow-[0_0_12px_rgba(197, 164, 109,0.5)] scale-[1.03] z-10';
+                  ' bg-[var(--m-accent)] text-[var(--m-on-accent)] font-bold shadow-[0_0_12px_rgba(59, 130, 246, 0.5)] scale-[1.03] z-10';
               } else if (cell.isToday) {
                 cellClass +=
                   ' text-[var(--m-accent)] bg-[var(--m-accent-soft)] border border-[var(--m-accent)]/40 hover:bg-[var(--m-accent-soft)]';
@@ -365,7 +365,7 @@ export const DateCalendar: React.FC<DateCalendarProps> = ({
                             ? 'bg-[#F97316]'
                             : marker.alertLevel === 'yellow'
                             ? 'bg-[#FBBF24]'
-                            : 'bg-[#22C7A0]'
+                            : 'bg-[#3B82F6]'
                         }`}
                       />
                     </div>

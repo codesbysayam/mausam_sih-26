@@ -2,7 +2,7 @@
 // MAUSAM - ContourBackground
 // Animated SVG meteorological isobaric / topographic contour lines
 // inspired by portfolio ContourBackground, tuned to MAUSAM's dark
-// charcoal & muted gold palette (#C5A46D / #E6B96B).
+// charcoal & muted gold palette (#3B82F6 / #E6B96B).
 // - Visibility-aware via IntersectionObserver + document.hidden.
 // - Subtle pointer parallax on desktop fine-pointer only.
 // - Static calm contours on mobile, low-capability, or reduced-motion.
@@ -109,9 +109,9 @@ export const ContourBackground: React.FC<ContourBackgroundProps> = ({
       >
         <defs>
           <linearGradient id={`mausam-contour-${variant}`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#C5A46D" stopOpacity="0.1" />
+            <stop offset="0%" stopColor="#3B82F6" stopOpacity="0.1" />
             <stop offset="45%" stopColor="#E6B96B" stopOpacity="0.85" />
-            <stop offset="100%" stopColor="#C5A46D" stopOpacity="0.12" />
+            <stop offset="100%" stopColor="#3B82F6" stopOpacity="0.12" />
           </linearGradient>
         </defs>
         <g

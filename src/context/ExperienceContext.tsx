@@ -21,6 +21,7 @@ export type SpatialLayerId =
   | 'rain'
   | 'radar'
   | 'satellite'
+  | 'mosdac'
   | 'aqi'
   | 'warnings'
   | 'cyclones'
@@ -67,7 +68,7 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     legendMin: '-10°C',
     legendMid: '18°C',
     legendMax: '42°C',
-    gradientCss: 'linear-gradient(90deg, #6086B8 0%, #89977B 42%, #E6B96B 74%, #E27B55 100%)',
+    gradientCss: 'linear-gradient(90deg, #6086B8 0%, #94A3B8 42%, #E6B96B 74%, #E27B55 100%)',
     accentHex: '#E6B96B',
   },
   {
@@ -83,8 +84,8 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     legendMin: '5 km/h',
     legendMid: '25 km/h',
     legendMax: '55+ km/h',
-    gradientCss: 'linear-gradient(90deg, #292E2D 0%, #9CAF9A 48%, #F0EEE7 78%, #E6B96B 100%)',
-    accentHex: '#9CAF9A',
+    gradientCss: 'linear-gradient(90deg, #1E2230 0%, #94A3B8 48%, #F0EEE7 78%, #E6B96B 100%)',
+    accentHex: '#94A3B8',
   },
   {
     id: 'rain',
@@ -99,8 +100,8 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     legendMin: '0 mm',
     legendMid: '15 mm',
     legendMax: '40+ mm',
-    gradientCss: 'linear-gradient(90deg, #202424 0%, #78AEB6 50%, #A7C5C5 78%, #E6B96B 100%)',
-    accentHex: '#78AEB6',
+    gradientCss: 'linear-gradient(90deg, #171A25 0%, #60A5FA 50%, #93C5FD 78%, #E6B96B 100%)',
+    accentHex: '#60A5FA',
   },
   {
     id: 'radar',
@@ -115,8 +116,8 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     legendMin: 'Light',
     legendMid: 'Moderate',
     legendMax: 'Severe',
-    gradientCss: 'linear-gradient(90deg, #292E2D 0%, #A7C5C5 55%, #C5A46D 100%)',
-    accentHex: '#A7C5C5',
+    gradientCss: 'linear-gradient(90deg, #1E2230 0%, #93C5FD 55%, #3B82F6 100%)',
+    accentHex: '#93C5FD',
   },
   {
     id: 'satellite',
@@ -131,8 +132,25 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     legendMin: '0%',
     legendMid: '50%',
     legendMax: '100%',
-    gradientCss: 'linear-gradient(90deg, #191C1D 0%, #898B83 50%, #F0EEE7 100%)',
+    gradientCss: 'linear-gradient(90deg, #11131B 0%, #898B83 50%, #F0EEE7 100%)',
     accentHex: '#C3C9C5',
+  },
+  {
+    id: 'mosdac',
+    category: 'Precipitation',
+    label: 'ISRO MOSDAC Satellite',
+    shortLabel: 'MOSDAC',
+    icon: 'satellite_alt',
+    unit: 'TIR / VIS',
+    source: 'ISRO MOSDAC · INSAT-3D/3DR',
+    coverage: 'regional-india',
+    description:
+      'Geostationary INSAT-3D/3DR cloud-top thermal infrared, visible, water vapor & RGB imagery across India and the North Indian Ocean.',
+    legendMin: 'Clear / Warm',
+    legendMid: 'Mid Cloud',
+    legendMax: 'Deep Conv.',
+    gradientCss: 'linear-gradient(90deg, #0B1324 0%, #2563EB 42%, #93C5FD 76%, #F8FAFC 100%)',
+    accentHex: '#60A5FA',
   },
   {
     id: 'aqi',
@@ -147,8 +165,8 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     legendMin: 'Good (0–50)',
     legendMid: 'Mod (101–200)',
     legendMax: 'Poor (201+)',
-    gradientCss: 'linear-gradient(90deg, #5C9A79 0%, #D8B14F 45%, #D98548 72%, #C94F4B 100%)',
-    accentHex: '#5C9A79',
+    gradientCss: 'linear-gradient(90deg, #3B82F6 0%, #D8B14F 45%, #D98548 72%, #C94F4B 100%)',
+    accentHex: '#3B82F6',
   },
   {
     id: 'warnings',
@@ -163,7 +181,7 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     legendMin: 'Normal',
     legendMid: 'Watch / Alert',
     legendMax: 'Red Warning',
-    gradientCss: 'linear-gradient(90deg, #5C9A79 0%, #D8B14F 42%, #D98548 72%, #C94F4B 100%)',
+    gradientCss: 'linear-gradient(90deg, #3B82F6 0%, #D8B14F 42%, #D98548 72%, #C94F4B 100%)',
     accentHex: '#D8B14F',
   },
   {
@@ -179,7 +197,7 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     legendMin: 'Calm Basin',
     legendMid: 'Depression',
     legendMax: 'Cyclonic Storm',
-    gradientCss: 'linear-gradient(90deg, #78AEB6 0%, #D8B14F 50%, #C94F4B 100%)',
+    gradientCss: 'linear-gradient(90deg, #60A5FA 0%, #D8B14F 50%, #C94F4B 100%)',
     accentHex: '#D98548',
   },
   {
@@ -195,8 +213,8 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     legendMin: 'Arid <45%',
     legendMid: 'Moist 65%',
     legendMax: 'Wet >85%',
-    gradientCss: 'linear-gradient(90deg, #E6B96B 0%, #89977B 55%, #78AEB6 100%)',
-    accentHex: '#89977B',
+    gradientCss: 'linear-gradient(90deg, #E6B96B 0%, #94A3B8 55%, #60A5FA 100%)',
+    accentHex: '#94A3B8',
   },
 ];
 
@@ -318,6 +336,8 @@ interface ExperienceContextValue {
   activeLayer: SpatialLayerId;
   setActiveLayer: (layer: SpatialLayerId) => void;
   activeLayerDef: SpatialLayerDefinition;
+  mosdacChannel: 'ir1' | 'vis' | 'wv' | 'rgb';
+  setMosdacChannel: (channel: 'ir1' | 'vis' | 'wv' | 'rgb') => void;
   rendererMode: RendererMode;
   setRendererMode: (mode: RendererMode) => void;
   mapProjection: GlobalMapProjection;
@@ -335,8 +355,8 @@ interface ExperienceContextValue {
   setIsTimelinePlaying: React.Dispatch<React.SetStateAction<boolean>>;
   isTimelineLooping: boolean;
   setIsTimelineLooping: React.Dispatch<React.SetStateAction<boolean>>;
-  playbackSpeed: 0.5 | 1 | 1.5 | 2;
-  setPlaybackSpeed: React.Dispatch<React.SetStateAction<0.5 | 1 | 1.5 | 2>>;
+  playbackSpeed: 0.5 | 1 | 1.5 | 2 | 4;
+  setPlaybackSpeed: React.Dispatch<React.SetStateAction<0.5 | 1 | 1.5 | 2 | 4>>;
   isWindFlowPaused: boolean;
   setIsWindFlowPaused: React.Dispatch<React.SetStateAction<boolean>>;
   inspectedFeature: InspectedSpatialFeature | null;
@@ -392,6 +412,7 @@ export const ExperienceProvider: React.FC<{
   const [surfaceTheme, setSurfaceThemeState] = useState<SurfaceTheme>(readInitialSurfaceTheme);
   const [displayProfile, setDisplayProfileState] = useState<DisplayProfile>(readInitialDisplayProfile);
   const [activeLayer, setActiveLayer] = useState<SpatialLayerId>('wind');
+  const [mosdacChannel, setMosdacChannel] = useState<'ir1' | 'vis' | 'wv' | 'rgb'>('ir1');
   const [rendererMode, setRendererMode] = useState<RendererMode>('3d');
   const [mapProjection, setMapProjection] = useState<GlobalMapProjection>('globe');
   const [webglUnavailableReason, setWebglUnavailableReason] = useState<string | null>(null);
@@ -400,7 +421,7 @@ export const ExperienceProvider: React.FC<{
   const [timelineIndex, setTimelineIndex] = useState<number>(0);
   const [isTimelinePlaying, setIsTimelinePlaying] = useState<boolean>(false);
   const [isTimelineLooping, setIsTimelineLooping] = useState<boolean>(true);
-  const [playbackSpeed, setPlaybackSpeed] = useState<0.5 | 1 | 1.5 | 2>(1);
+  const [playbackSpeed, setPlaybackSpeed] = useState<0.5 | 1 | 1.5 | 2 | 4>(1);
   const [isWindFlowPaused, setIsWindFlowPaused] = useState<boolean>(false);
   const [inspectedFeature, setInspectedFeature] = useState<InspectedSpatialFeature | null>(null);
   const [isAlertDrawerOpen, setIsAlertDrawerOpen] = useState<boolean>(false);
@@ -572,6 +593,8 @@ export const ExperienceProvider: React.FC<{
       activeLayer,
       setActiveLayer,
       activeLayerDef,
+      mosdacChannel,
+      setMosdacChannel,
       rendererMode,
       setRendererMode,
       mapProjection,
@@ -625,6 +648,7 @@ export const ExperienceProvider: React.FC<{
       toggleTvMode,
       activeLayer,
       activeLayerDef,
+      mosdacChannel,
       rendererMode,
       mapProjection,
       toggleMapProjection,

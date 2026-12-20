@@ -40,7 +40,7 @@ export const PollenSection: React.FC<PollenSectionProps> = ({ weather }) => {
     if (level <= 1) {
       return {
         rating: 'Very Low',
-        color: '#22C7A0',
+        color: '#3B82F6',
         badgeClass: 'bg-[var(--m-ok-soft)] text-[var(--m-ok)] border-[var(--m-ok)]/35',
         description: 'Bio-aerosol concentrations are minimal. Negligible allergic risk for general population.',
         healthAdvice: 'Suitable for outdoor cardiovascular exercise, gardening, and natural ventilation.',
@@ -50,7 +50,7 @@ export const PollenSection: React.FC<PollenSectionProps> = ({ weather }) => {
     if (level === 2) {
       return {
         rating: 'Low to Moderate',
-        color: '#C5A46D',
+        color: '#3B82F6',
         badgeClass: 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border-[var(--m-accent)]/35',
         description: 'Low botanical pollen dispersion with minor background spore presence.',
         healthAdvice: 'Safe for most outdoor activities. Hypersensitive individuals should wash eyes/face after long exposure.',

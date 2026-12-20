@@ -75,7 +75,7 @@ export const TodaysFarmActions: React.FC<TodaysFarmActionsProps> = ({
       category: 'FIELD WORK & SPRAYING',
       icon: Tractor,
       priority: 'ACTIONABLE WINDOW',
-      priorityColor: '#C5A46D',
+      priorityColor: '#3B82F6',
       action: 'Unclog Drainage Furrows & Avoid Heavy Machinery in Wet Soils',
       reason: 'Ensure bund outlets allow excess runoff to escape freely. Keep heavy tractors off soft mud to avoid compaction rutting.',
       bestTime: 'Afternoon bund inspection (14:00 – 17:00 PM)',
@@ -119,7 +119,7 @@ export const TodaysFarmActions: React.FC<TodaysFarmActionsProps> = ({
           return (
             <div
               key={act.id}
-              className="p-5 rounded-2xl bg-[var(--m-surface-1)] border border-[var(--m-border)] hover:border-[#10B981]/50 transition-all flex flex-col justify-between space-y-4 shadow-xl"
+              className="p-5 rounded-2xl bg-[var(--m-surface-1)] border border-[var(--m-border)] hover:border-[#3B82F6]/50 transition-all flex flex-col justify-between space-y-4 shadow-xl"
             >
               {/* Card Header: Category & Priority */}
               <div className="flex items-center justify-between">

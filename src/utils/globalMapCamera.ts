@@ -248,9 +248,9 @@ export function buildGlobalGraticuleGeoJSON(stepDeg = 15): GeoJSON.FeatureCollec
 
 /**
  * Restyles any OpenFreeMap vector style (Dark or Fiord) into the exact
- * MAUSAM atmospheric palette with progressive geographic label hierarchy:
- * - Matte charcoal landmasses (#272C2B) with clear ocean depth (#121617)
- * - Crisp muted champagne-gold country boundaries (#C8A870)
+ * MAUSAM Deep Space Navy Observatory palette with progressive geographic label hierarchy:
+ * - Muted dark navy continents (#101726) with abyssal ocean depth (#070B14) & backdrop (#05080F)
+ * - Faint slate coastlines (#26344F) and royal-blue country boundaries (#2563EB / #3B82F6)
  * - Clean single-language labels with generous padding (zero Europe/Africa crowding)
  * - Progressive zoom reveal (continents & spaced major countries at low zoom -> cities at medium -> regional detail at high)
  * - Normalized `Noto Sans Regular` glyph stack across all text-bearing layers
@@ -264,12 +264,12 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
 
     try {
       if (layer.type === 'background') {
-        map.setPaintProperty(layer.id, 'background-color', '#262B2A');
+        map.setPaintProperty(layer.id, 'background-color', '#05080F');
       } else if (
         layer.type === 'fill' &&
         (id.includes('water') || id.includes('ocean') || id.includes('sea'))
       ) {
-        map.setPaintProperty(layer.id, 'fill-color', '#121617');
+        map.setPaintProperty(layer.id, 'fill-color', '#070B14');
         map.setPaintProperty(layer.id, 'fill-opacity', 1);
       } else if (
         layer.type === 'fill' &&
@@ -285,10 +285,10 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
       ) {
         const fillHex =
           id.includes('glacier') || id.includes('ice')
-            ? '#313736'
+            ? '#172238'
             : id.includes('park') || id.includes('wood') || id.includes('forest')
-            ? '#2A302E'
-            : '#272C2B';
+            ? '#0D1422'
+            : '#101726';
         map.setPaintProperty(layer.id, 'fill-color', fillHex);
       } else if (
         layer.type === 'line' &&
@@ -301,9 +301,9 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
         map.setPaintProperty(
           layer.id,
           'line-color',
-          isCountry ? '#C8A870' : 'rgba(197, 164, 109, 0.32)'
+          isCountry ? '#2563EB' : 'rgba(148, 163, 184, 0.24)'
         );
-        map.setPaintProperty(layer.id, 'line-opacity', isCountry ? 0.86 : 0.42);
+        map.setPaintProperty(layer.id, 'line-opacity', isCountry ? 0.78 : 0.42);
         if (isCountry) {
           map.setPaintProperty(layer.id, 'line-width', [
             'interpolate',
@@ -321,8 +321,8 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
         layer.type === 'fill' &&
         (id.includes('building'))
       ) {
-        map.setPaintProperty(layer.id, 'fill-color', '#303635');
-        map.setPaintProperty(layer.id, 'fill-outline-color', 'rgba(197, 164, 109, 0.22)');
+        map.setPaintProperty(layer.id, 'fill-color', '#162036');
+        map.setPaintProperty(layer.id, 'fill-outline-color', 'rgba(59, 130, 246, 0.24)');
         map.setPaintProperty(layer.id, 'fill-opacity', [
           'interpolate',
           ['linear'],
@@ -338,13 +338,13 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
         layer.type === 'line' &&
         (id.includes('waterway') || id.includes('coast'))
       ) {
-        map.setPaintProperty(layer.id, 'line-color', 'rgba(128, 160, 170, 0.44)');
+        map.setPaintProperty(layer.id, 'line-color', '#26344F');
       } else if (
         layer.type === 'line' &&
         (id.includes('road') || id.includes('highway') || id.includes('rail') || id.includes('aeroway'))
       ) {
         if (id.includes('motorway')) {
-          map.setPaintProperty(layer.id, 'line-color', id.includes('casing') ? '#1A1E1E' : '#6A5D44');
+          map.setPaintProperty(layer.id, 'line-color', id.includes('casing') ? '#0B101B' : '#334155');
           map.setPaintProperty(layer.id, 'line-opacity', [
             'interpolate',
             ['linear'],
@@ -357,7 +357,7 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
             0.88,
           ]);
         } else if (id.includes('major')) {
-          map.setPaintProperty(layer.id, 'line-color', id.includes('casing') ? '#1A1E1E' : '#535147');
+          map.setPaintProperty(layer.id, 'line-color', id.includes('casing') ? '#0B101B' : '#26344F');
           map.setPaintProperty(layer.id, 'line-opacity', [
             'interpolate',
             ['linear'],
@@ -370,7 +370,7 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
             0.85,
           ]);
         } else if (id.includes('rail')) {
-          map.setPaintProperty(layer.id, 'line-color', 'rgba(182, 168, 138, 0.48)');
+          map.setPaintProperty(layer.id, 'line-color', 'rgba(100, 116, 139, 0.45)');
           map.setPaintProperty(layer.id, 'line-opacity', [
             'interpolate',
             ['linear'],
@@ -381,11 +381,11 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
             0.68,
           ]);
         } else if (id.includes('aeroway')) {
-          map.setPaintProperty(layer.id, 'line-color', 'rgba(197, 164, 109, 0.55)');
+          map.setPaintProperty(layer.id, 'line-color', 'rgba(59, 130, 246, 0.55)');
           map.setPaintProperty(layer.id, 'line-opacity', 0.78);
         } else {
           // Local & minor streets become crisp as user zooms into neighbourhoods
-          map.setPaintProperty(layer.id, 'line-color', '#434846');
+          map.setPaintProperty(layer.id, 'line-color', '#1E293B');
           map.setPaintProperty(layer.id, 'line-opacity', [
             'interpolate',
             ['linear'],
@@ -442,7 +442,7 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
         if (isContinent) {
           map.setLayoutProperty(layer.id, 'text-padding', 16);
           map.setLayoutProperty(layer.id, 'text-letter-spacing', 0.16);
-          map.setPaintProperty(layer.id, 'text-color', 'rgba(229, 219, 196, 0.62)');
+          map.setPaintProperty(layer.id, 'text-color', 'rgba(148, 163, 184, 0.56)');
         } else if (isCountry) {
           map.setLayoutProperty(layer.id, 'text-padding', [
             'interpolate',
@@ -469,46 +469,46 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
           map.setLayoutProperty(layer.id, 'text-allow-overlap', false);
           map.setLayoutProperty(layer.id, 'text-ignore-placement', false);
           map.setLayerZoomRange(layer.id, 1.65, 9);
-          map.setPaintProperty(layer.id, 'text-color', '#E5DEC9');
+          map.setPaintProperty(layer.id, 'text-color', '#CBD5E1');
         } else if (isState) {
           map.setLayerZoomRange(layer.id, 3.4, 12);
           map.setLayoutProperty(layer.id, 'text-padding', 8);
           map.setLayoutProperty(layer.id, 'text-letter-spacing', 0.08);
-          map.setPaintProperty(layer.id, 'text-color', 'rgba(214, 206, 186, 0.82)');
+          map.setPaintProperty(layer.id, 'text-color', 'rgba(148, 163, 184, 0.78)');
         } else if (isOcean) {
           map.setLayoutProperty(layer.id, 'text-padding', 14);
-          map.setPaintProperty(layer.id, 'text-color', 'rgba(148, 178, 186, 0.64)');
+          map.setPaintProperty(layer.id, 'text-color', 'rgba(100, 116, 139, 0.72)');
         } else if (isLargeCity) {
           map.setLayerZoomRange(layer.id, 3.2, 14);
           map.setLayoutProperty(layer.id, 'text-padding', 8);
-          map.setPaintProperty(layer.id, 'text-color', '#E2DBC8');
+          map.setPaintProperty(layer.id, 'text-color', '#F8FAFC');
         } else if (isCity) {
           map.setLayerZoomRange(layer.id, 4.5, 16);
           map.setLayoutProperty(layer.id, 'text-padding', 6);
-          map.setPaintProperty(layer.id, 'text-color', '#D2CCBC');
+          map.setPaintProperty(layer.id, 'text-color', '#CBD5E1');
         } else if (isTown) {
           map.setLayerZoomRange(layer.id, 6.5, 17);
           map.setLayoutProperty(layer.id, 'text-padding', 5);
-          map.setPaintProperty(layer.id, 'text-color', '#C5BFB0');
+          map.setPaintProperty(layer.id, 'text-color', '#94A3B8');
         } else if (isVillage) {
           map.setLayerZoomRange(layer.id, 8.5, 18);
           map.setLayoutProperty(layer.id, 'text-padding', 4);
-          map.setPaintProperty(layer.id, 'text-color', '#B7B1A3');
+          map.setPaintProperty(layer.id, 'text-color', '#94A3B8');
         } else if (isSuburb) {
           map.setLayerZoomRange(layer.id, 10.5, 18);
           map.setLayoutProperty(layer.id, 'text-padding', 4);
-          map.setPaintProperty(layer.id, 'text-color', '#ABA598');
+          map.setPaintProperty(layer.id, 'text-color', '#64748B');
         } else if (isHighwayName) {
           const isMotorway = id.includes('motorway') || id.includes('ref');
           map.setLayerZoomRange(layer.id, isMotorway ? 7.5 : 11.5, 18);
           map.setLayoutProperty(layer.id, 'text-padding', 4);
-          map.setPaintProperty(layer.id, 'text-color', isMotorway ? '#D8C39A' : '#BCB7AA');
+          map.setPaintProperty(layer.id, 'text-color', isMotorway ? '#93C5FD' : '#94A3B8');
         } else {
           map.setLayerZoomRange(layer.id, 10, 18);
-          map.setPaintProperty(layer.id, 'text-color', '#B8B4A7');
+          map.setPaintProperty(layer.id, 'text-color', '#94A3B8');
         }
 
-        map.setPaintProperty(layer.id, 'text-halo-color', 'rgba(12, 15, 15, 0.94)');
+        map.setPaintProperty(layer.id, 'text-halo-color', 'rgba(5, 8, 15, 0.94)');
         map.setPaintProperty(layer.id, 'text-halo-width', 1.35);
       }
     } catch {
@@ -519,7 +519,7 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
   // Final pass guaranteeing every text-bearing layer uses Noto Sans Regular
   fixMapGlyphFonts(map);
 
-  // Add subtle 15° lat/lon geographic grid
+  // Add subtle 15° lat/lon geographic grid (#141C2E)
   if (!map.getSource('mausam-global-graticule')) {
     map.addSource('mausam-global-graticule', {
       type: 'geojson',
@@ -536,16 +536,16 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
           'line-color': [
             'case',
             ['==', ['get', 'kind'], 'equator'],
-            'rgba(197, 164, 109, 0.16)',
+            'rgba(59, 130, 246, 0.22)',
             ['==', ['get', 'kind'], 'prime'],
-            'rgba(197, 164, 109, 0.13)',
-            'rgba(226, 219, 200, 0.055)',
+            'rgba(59, 130, 246, 0.16)',
+            '#141C2E',
           ],
           'line-width': [
             'case',
             ['==', ['get', 'kind'], 'equator'],
             1.0,
-            0.65,
+            0.75,
           ],
         },
       },
@@ -553,14 +553,14 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
     );
   }
 
-  // Apply restrained golden-charcoal atmospheric rim lighting when MapLibre sky API is available
+  // Apply deep space royal-blue atmospheric rim lighting when MapLibre sky API is available
   try {
     if (typeof (map as unknown as { setSky?: (cfg: Record<string, unknown>) => void }).setSky === 'function') {
       (map as unknown as { setSky: (cfg: Record<string, unknown>) => void }).setSky({
-        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.78, 3.5, 0.32, 6, 0],
-        'sky-color': '#131717',
-        'horizon-color': '#3A3429',
-        'sky-horizon-blend': 0.52,
+        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.82, 3.5, 0.36, 6, 0],
+        'sky-color': '#04070D',
+        'horizon-color': '#1D4ED8',
+        'sky-horizon-blend': 0.56,
       });
     }
   } catch {

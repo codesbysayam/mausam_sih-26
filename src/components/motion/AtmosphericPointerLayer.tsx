@@ -100,7 +100,7 @@ export const AtmosphericPointerLayer: React.FC = () => {
             points[points.length - 1].x,
             points[points.length - 1].y
           );
-          grad.addColorStop(0, 'rgba(197, 164, 109, 0)');
+          grad.addColorStop(0, 'rgba(59, 130, 246, 0)');
           grad.addColorStop(1, 'rgba(230, 185, 107, 0.28)');
           ctx.strokeStyle = grad;
           ctx.lineWidth = 1.25;

@@ -136,7 +136,7 @@ export const PresentationModeOverlay: React.FC<PresentationModeOverlayProps> = (
             type="button"
             data-tv-focusable="true"
             onClick={() => setBoardCollapsedToMap(false)}
-            className="min-h-[44px] px-3.5 rounded-xl bg-[var(--m-accent)] text-[#111314] text-xs font-bold cursor-pointer m-focus-ring whitespace-nowrap"
+            className="min-h-[44px] px-3.5 rounded-xl bg-[var(--m-accent)] text-[#090A0F] text-xs font-bold cursor-pointer m-focus-ring whitespace-nowrap"
           >
             Open Briefing Board
           </button>
@@ -183,7 +183,7 @@ export const PresentationModeOverlay: React.FC<PresentationModeOverlayProps> = (
       <header className="w-full border-b-2 border-[var(--m-border)] bg-[var(--m-surface-inset)] px-[var(--page-gutter)] py-4 shrink-0">
         <div className="page-container-wide flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            <div className="px-3 py-1.5 rounded-lg bg-[var(--m-accent)] text-[#111314] font-display font-extrabold tracking-tight text-lg shrink-0">
+            <div className="px-3 py-1.5 rounded-lg bg-[var(--m-accent)] text-[#090A0F] font-display font-extrabold tracking-tight text-lg shrink-0">
               MAUSAM
             </div>
             <div className="min-w-0">
@@ -215,7 +215,7 @@ export const PresentationModeOverlay: React.FC<PresentationModeOverlayProps> = (
                 setBoardCollapsedToMap(true);
                 onOpenMapView();
               }}
-              className="min-h-[48px] px-4 rounded-xl bg-[var(--m-accent)] text-[#111314] text-sm font-bold inline-flex items-center gap-2 cursor-pointer m-focus-ring whitespace-nowrap"
+              className="min-h-[48px] px-4 rounded-xl bg-[var(--m-accent)] text-[#090A0F] text-sm font-bold inline-flex items-center gap-2 cursor-pointer m-focus-ring whitespace-nowrap"
             >
               <MapIcon className="w-4 h-4" />
               Live Weather Map

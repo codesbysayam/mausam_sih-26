@@ -47,7 +47,7 @@ export const StationObservationPanel: React.FC<StationObservationPanelProps> = (
     switch (dataStatus) {
       case 'LIVE':
         return (
-          <span className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#22C7A0]/15 text-[#22C7A0]">
+          <span className="flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#3B82F6]/15 text-[#3B82F6]">
             LIVE
           </span>
         );
@@ -124,7 +124,7 @@ export const StationObservationPanel: React.FC<StationObservationPanelProps> = (
 
             <div className="bg-[var(--m-surface-2)] p-2.5 rounded-lg">
               <span className="text-[10px] text-[var(--m-text-muted)] block">Wind Speed</span>
-              <span className="text-sm font-bold font-mono tabular-nums text-[#22C7A0]">
+              <span className="text-sm font-bold font-mono tabular-nums text-[#3B82F6]">
                 {stateData?.windSpeed != null ? `${stateData.windSpeed} km/h ${stateData.windDir || ''}` : 'N/A'}
               </span>
             </div>
@@ -154,7 +154,7 @@ export const StationObservationPanel: React.FC<StationObservationPanelProps> = (
               </div>
               <div className="bg-[var(--m-surface-2)] p-2.5 rounded-lg">
                 <span className="text-[10px] text-[var(--m-text-muted)] block">Antenna Elevation</span>
-                <span className="text-xs font-semibold font-mono tabular-nums text-[#22C7A0]">{station.elevationM ? `${station.elevationM}m ASL` : 'Site ASL'}</span>
+                <span className="text-xs font-semibold font-mono tabular-nums text-[#3B82F6]">{station.elevationM ? `${station.elevationM}m ASL` : 'Site ASL'}</span>
               </div>
               <div className="bg-[var(--m-surface-2)] p-2.5 rounded-lg">
                 <span className="text-[10px] text-[var(--m-text-muted)] block">Scan Cycle</span>

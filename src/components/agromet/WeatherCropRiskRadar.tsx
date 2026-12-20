@@ -97,7 +97,7 @@ export const WeatherCropRiskRadar: React.FC<WeatherCropRiskRadarProps> = ({
     if (color === 'orange') return 'bg-[#F97316]';
     if (color === 'amber') return 'bg-[#F59E0B]';
     if (color === 'slate') return 'bg-[var(--m-surface-2)]';
-    return 'bg-[#22C7A0]';
+    return 'bg-[#3B82F6]';
   };
 
   return (

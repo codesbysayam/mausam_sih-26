@@ -50,13 +50,24 @@ export function subscribeOfflineCacheState(listener: Listener): () => void {
   };
 }
 
+const OFFLINE_CACHE_NAMES = [
+  'mausam-meteorology-api-v1',
+  'mausam-radar-frames-v1',
+  'mausam-radar-tiles-v1',
+  'mausam-mosdac-satellite-v1',
+] as const;
+
 export async function refreshCachedMeteorologyCount(): Promise<number> {
   if (typeof window === 'undefined' || !('caches' in window)) return 0;
   try {
-    const cache = await window.caches.open('mausam-meteorology-api-v1');
-    const keys = await cache.keys();
-    emit({ cachedMeteorologyEntries: keys.length });
-    return keys.length;
+    let total = 0;
+    for (const name of OFFLINE_CACHE_NAMES) {
+      const cache = await window.caches.open(name);
+      const keys = await cache.keys();
+      total += keys.length;
+    }
+    emit({ cachedMeteorologyEntries: total });
+    return total;
   } catch {
     return 0;
   }
