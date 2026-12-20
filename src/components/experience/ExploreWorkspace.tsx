@@ -22,7 +22,17 @@ import { LayerDock } from './LayerDock';
 import { WeatherHUD } from './WeatherHUD';
 import { ForecastTimeline } from './ForecastTimeline';
 import { FirstVisitGuide } from './FirstVisitGuide';
-import { useLiveAccurateLocation } from '../../hooks/useLiveAccurateLocation';
+import { useAtomicLocation } from '../../hooks/useAtomicLocation';
+import { useMinuteWeather } from '../../hooks/useMinuteWeather';
+import { useGoogleWeatherWithFallback } from '../../hooks/useGoogleWeatherWithFallback';
+import { resolveMicroLocation, type MicroLocationDetails } from '../../services/microLocation';
+import {
+  resolveGlobalLocation,
+  isWithinGeocodeRadius,
+  type GlobalResolvedLocation,
+} from '../../services/globalLocationResolver';
+import { subscribeRateLimitStatus } from '../../utils/rateLimitGuard';
+import { withTimeout } from '../../utils/withTimeout';
 
 const GlobalWorldMap = lazyWithRetry(
   () => import('../map/GlobalWorldMap'),
@@ -38,7 +48,7 @@ interface ExploreWorkspaceProps {
   weatherBundle: WeatherDataBundle;
   cyclonePayload?: CyclonePayload | null;
   accuracyMeters?: number | null;
-  onSelectLocation: (loc: LocationRecord) => void;
+  onSelectLocation: (loc: LocationRecord, source?: 'DEVICE_GPS' | 'MANUAL_SEARCH') => void;
   onOpenAnalyzeTab: (tab: MainNavTab) => void;
   onOpenAskMausam: () => void;
 }
@@ -68,6 +78,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
     cameraFlyTarget,
     regionFlyTarget,
     setInspectedFeature,
+    flyCameraTo,
     recenterWorld,
     showControlsGuide,
     openControlsGuide,
@@ -77,31 +88,150 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
   const { state: radarProvider } = useProvider<RadarApiResponse>('RADAR');
   const [infoExpanded, setInfoExpanded] = useState(false);
   const [isDropPinMode, setIsDropPinMode] = useState(false);
+  const [microLocation, setMicroLocation] = useState<MicroLocationDetails | null>(null);
+  const [globalLocation, setGlobalLocation] = useState<GlobalResolvedLocation | null>(null);
+  const [isRateLimited, setIsRateLimited] = useState(false);
 
-  const liveGps = useLiveAccurateLocation({
-    autoStart: false,
-    maxAcceptedAccuracyMeters: 500,
-    onLocationUpdate: (loc) => {
+  useEffect(() => subscribeRateLimitStatus(setIsRateLimited), []);
+
+  const validLat = Number.isFinite(selectedLocation.lat) ? selectedLocation.lat : null;
+  const validLng = Number.isFinite(selectedLocation.lng) ? selectedLocation.lng : null;
+
+  const { data: minuteWeather } = useMinuteWeather(validLat, validLng);
+  const { weather: unifiedWeather } = useGoogleWeatherWithFallback(validLat, validLng);
+
+  useEffect(() => {
+    setMicroLocation(null);
+    setGlobalLocation(null);
+    if (validLat === null || validLng === null) {
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    void withTimeout(resolveMicroLocation(validLat, validLng, controller.signal), 4500, null)
+      .then((details) => {
+        if (!active || controller.signal.aborted || !details) return;
+        if (!isWithinGeocodeRadius(validLat, validLng, details.lat, details.lon)) return;
+        setMicroLocation(details);
+      });
+    void withTimeout(resolveGlobalLocation(validLat, validLng, controller.signal), 4500, null)
+      .then((resolved) => {
+        if (!active || controller.signal.aborted || !resolved) return;
+        if (!isWithinGeocodeRadius(validLat, validLng, resolved.lat, resolved.lon)) return;
+        setGlobalLocation(resolved);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [validLat, validLng]);
+
+  const atomicLocation = useAtomicLocation({
+    onCommit: (loc, meta) => {
+      const displayTitle = loc.subLabel ? `${loc.label}, ${loc.subLabel}` : loc.label;
       const nextRecord: LocationRecord = {
-        id: `live-${loc.lat.toFixed(5)}-${loc.lon.toFixed(5)}`,
-        city: loc.locality || loc.placeLabel,
-        locality: loc.locality || loc.placeLabel,
-        streetLine: loc.streetLine,
-        district: loc.district || loc.placeLabel,
-        state: loc.state || loc.country || 'India',
-        country: loc.country || 'India',
+        id: `${loc.source === 'ip-fallback' ? 'ip' : loc.source === 'map-click' ? 'pin' : 'live'}-${loc.lat.toFixed(5)}-${loc.lon.toFixed(5)}`,
+        city: loc.label,
+        locality: loc.label,
+        district: loc.district || loc.label,
+        state: loc.state || loc.country || '',
+        country: loc.country || '',
         pincode: loc.postcode,
         lat: loc.lat,
         lng: loc.lon,
-        accuracyMeters: Math.round(loc.accuracyMeters),
+        accuracyMeters:
+          loc.accuracyMeters !== null && Number.isFinite(loc.accuracyMeters)
+            ? Math.round(loc.accuracyMeters)
+            : undefined,
         timezone: 'auto',
-        weatherStation: `${loc.placeLabel} Live GPS`,
-        name: loc.subLabel ? `${loc.placeLabel}, ${loc.subLabel}` : loc.placeLabel,
-        displayName: loc.subLabel ? `${loc.placeLabel}, ${loc.subLabel}` : loc.placeLabel,
+        weatherStation:
+          loc.source === 'ip-fallback'
+            ? `${loc.label} Network Estimate`
+            : loc.source === 'map-click'
+            ? `${loc.label} Pinned`
+            : `${loc.label} Live GPS`,
+        name: displayTitle,
+        displayName: displayTitle,
       };
-      onSelectLocation(nextRecord);
+
+      onSelectLocation(nextRecord, loc.source === 'map-click' ? 'MANUAL_SEARCH' : 'DEVICE_GPS');
+
+      if (meta.shouldFlyCamera) {
+        flyCameraTo(loc.lat, loc.lon, 2.9, loc.source === 'ip-fallback' ? 10 : 12.5);
+      }
+
+      if (typeof window !== 'undefined' && loc.source !== 'map-click') {
+        window.dispatchEvent(new CustomEvent('mausam_live_location_synced', { detail: nextRecord }));
+      }
     },
   });
+
+  // Keep atomicLocation locked to any external selection (Search, Map click, Header GPS, Hub click)
+  // and immediately cancel any superseded in-flight GPS lookup so stale coords can never leak back.
+  useEffect(() => {
+    if (validLat === null || validLng === null) return;
+    const current = atomicLocation.activeLocation;
+    const matchesCurrent =
+      current !== null &&
+      Math.abs(current.lat - validLat) < 0.0002 &&
+      Math.abs(current.lon - validLng) < 0.0002;
+    if (matchesCurrent) return;
+
+    atomicLocation.syncExternalSelection({
+      lat: validLat,
+      lon: validLng,
+      label: selectedLocation.locality || selectedLocation.city || selectedLocation.name || 'Selected Location',
+      subLabel: [selectedLocation.district, selectedLocation.state, selectedLocation.country]
+        .filter((v, i, arr) => v && arr.indexOf(v) === i)
+        .join(' · '),
+      district: selectedLocation.district,
+      state: selectedLocation.state,
+      country: selectedLocation.country,
+      postcode: selectedLocation.pincode,
+      accuracyMeters:
+        typeof selectedLocation.accuracyMeters === 'number' &&
+        Number.isFinite(selectedLocation.accuracyMeters)
+          ? selectedLocation.accuracyMeters
+          : null,
+      source: selectedLocation.id?.startsWith('ip-')
+        ? 'ip-fallback'
+        : selectedLocation.id?.startsWith('live-') || selectedLocation.id?.startsWith('gps-')
+        ? 'gps'
+        : 'search',
+    });
+  }, [
+    validLat,
+    validLng,
+    selectedLocation.id,
+    selectedLocation.locality,
+    selectedLocation.city,
+    selectedLocation.name,
+    selectedLocation.district,
+    selectedLocation.state,
+    selectedLocation.country,
+    selectedLocation.pincode,
+    selectedLocation.accuracyMeters,
+    atomicLocation.activeLocation,
+    atomicLocation.syncExternalSelection,
+  ]);
+
+  const isGpsRecord =
+    Boolean(selectedLocation.id?.startsWith('live-')) ||
+    Boolean(selectedLocation.id?.startsWith('gps-'));
+
+  const activeAccuracyMeters =
+    atomicLocation.activeLocation &&
+    validLat !== null &&
+    validLng !== null &&
+    Math.abs(atomicLocation.activeLocation.lat - validLat) < 0.0002 &&
+    Math.abs(atomicLocation.activeLocation.lon - validLng) < 0.0002
+      ? atomicLocation.activeLocation.accuracyMeters
+      : typeof selectedLocation.accuracyMeters === 'number' &&
+        Number.isFinite(selectedLocation.accuracyMeters)
+      ? selectedLocation.accuracyMeters
+      : isGpsRecord
+      ? accuracyMeters ?? null
+      : null;
 
   // Global Observatory keyboard shortcuts (R resets world view, ? toggles guide, Escape clears inspector)
   useEffect(() => {
@@ -181,8 +311,17 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
               dropPinMode={isDropPinMode}
               onPinDropped={(lat, lng) => {
                 setIsDropPinMode(false);
-                liveGps.setManualPinLocation(lat, lng);
+                atomicLocation.setFromMapClick(lat, lng);
               }}
+              activeLocationLabel={
+                validLat !== null &&
+                validLng !== null &&
+                globalLocation &&
+                globalLocation.source !== 'COORDINATES_ONLY' &&
+                isWithinGeocodeRadius(validLat, validLng, globalLocation.lat, globalLocation.lon)
+                  ? globalLocation.primaryArea
+                  : microLocation?.microName || selectedLocation.locality || selectedLocation.city
+              }
             />
           ) : (
             <AccessibleMapFallback
@@ -205,20 +344,60 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         selectedLocation={selectedLocation}
         weatherBundle={weatherBundle}
         cyclonePayload={cyclonePayload}
-        accuracyMeters={liveGps.liveLocation?.accuracyMeters ?? accuracyMeters}
+        accuracyMeters={activeAccuracyMeters}
+        microLocation={
+          validLat !== null &&
+          validLng !== null &&
+          microLocation &&
+          isWithinGeocodeRadius(validLat, validLng, microLocation.lat, microLocation.lon)
+            ? microLocation
+            : null
+        }
+        globalLocation={
+          validLat !== null &&
+          validLng !== null &&
+          globalLocation &&
+          isWithinGeocodeRadius(validLat, validLng, globalLocation.lat, globalLocation.lon)
+            ? globalLocation
+            : null
+        }
+        minuteWeather={minuteWeather}
+        weatherSource={
+          validLat !== null &&
+          validLng !== null &&
+          unifiedWeather &&
+          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon)
+            ? unifiedWeather.source
+            : 'OPEN_METEO'
+        }
+        googleWeather={
+          validLat !== null &&
+          validLng !== null &&
+          unifiedWeather?.source === 'GOOGLE_WEATHER' &&
+          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon)
+            ? unifiedWeather
+            : null
+        }
         liveGps={{
-          liveLocation: liveGps.liveLocation,
-          isWatching: liveGps.isWatching,
-          statusMessage: liveGps.statusMessage,
+          liveLocation: null,
+          isWatching: atomicLocation.isLocating,
+          isLocating: atomicLocation.isLocating,
+          statusMessage: atomicLocation.statusMessage,
           isDropPinMode,
+          isIpFallback:
+            atomicLocation.activeLocation?.source === 'ip-fallback' &&
+            validLat !== null &&
+            validLng !== null &&
+            Math.abs(atomicLocation.activeLocation.lat - validLat) < 0.0002 &&
+            Math.abs(atomicLocation.activeLocation.lon - validLng) < 0.0002,
           onRelock: () => {
             setIsDropPinMode(false);
-            liveGps.startLiveTracking();
+            atomicLocation.relockGps();
           },
-          onStop: liveGps.stopLiveTracking,
+          onStop: atomicLocation.cancelInFlight,
           onToggleDropPin: () => {
             if (!isDropPinMode) {
-              liveGps.stopLiveTracking();
+              atomicLocation.cancelInFlight();
             }
             setIsDropPinMode((v) => !v);
           },
@@ -230,12 +409,43 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
 
       <ForecastTimeline
         hourly={weatherBundle.hourly || []}
-        current={weatherBundle.current}
+        current={
+          validLat !== null &&
+          validLng !== null &&
+          unifiedWeather?.source === 'GOOGLE_WEATHER' &&
+          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon)
+            ? {
+                ...weatherBundle.current,
+                temp: unifiedWeather.tempC,
+                windSpeed: unifiedWeather.windKmh,
+                precipitationProbability:
+                  unifiedWeather.rainProbPct ?? weatherBundle.current.precipitationProbability,
+              }
+            : minuteWeather
+            ? {
+                ...weatherBundle.current,
+                temp: minuteWeather.tempC,
+                windSpeed: minuteWeather.windKmh,
+                precipitationProbability:
+                  minuteWeather.rainProbPct ?? weatherBundle.current.precipitationProbability,
+              }
+            : weatherBundle.current
+        }
         radarData={radarProvider.data}
         locationKey={selectedLocation.id}
       />
 
       <FirstVisitGuide />
+
+      {isRateLimited && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed left-1/2 -translate-x-1/2 top-[68px] z-[30] pointer-events-none px-3 py-1 rounded-full bg-[#070B14]/92 border border-[#F59E0B]/45 text-[10.5px] font-mono text-[#FCD34D] shadow-lg backdrop-blur-md"
+        >
+          Rate-limited — using cached/grid data
+        </div>
+      )}
 
       {/* Bottom-Right Corner Observatory Telemetry Status Micro-Indicator */}
       <div className="obs-live-corner-pill spatial-hud-surface hidden min-[1200px]:inline-flex max-w-[210px]">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { buildPrecisePlaceFromAddress } from '../services/preciseLocation';
+import { resolveMicroLocation } from '../services/microLocation';
 
 export interface LiveLocationState {
   lat: number;
@@ -89,36 +89,8 @@ export function useLiveAccurateLocation(
       }));
 
       try {
-        const url =
-          `https://nominatim.openstreetmap.org/reverse?format=jsonv2` +
-          `&lat=${encodeURIComponent(lat.toFixed(6))}` +
-          `&lon=${encodeURIComponent(lon.toFixed(6))}` +
-          `&zoom=18&addressdetails=1&accept-language=en`;
-
-        const res = await fetch(url, {
-          signal: controller.signal,
-          headers: { Accept: 'application/json' },
-        });
-        if (!res.ok) return;
-
-        const data = await res.json();
+        const micro = await resolveMicroLocation(lat, lon, controller.signal);
         if (controller.signal.aborted) return;
-
-        const addr: Record<string, string | undefined> = data.address || {};
-        const precise = buildPrecisePlaceFromAddress(addr, lat, lon, accuracyMeters);
-
-        const primary =
-          precise.locality ||
-          precise.townOrCity ||
-          precise.displayTitle ||
-          coordFallback;
-
-        const details = [
-          precise.streetLine || '',
-          precise.district || '',
-          precise.state || '',
-          precise.postcode || '',
-        ].filter((item, idx, arr) => item && item !== primary && arr.indexOf(item) === idx);
 
         const nextState: LiveLocationState = {
           lat,
@@ -126,14 +98,13 @@ export function useLiveAccurateLocation(
           accuracyMeters,
           headingDeg,
           speedMps,
-          placeLabel: primary,
-          subLabel: details.join(', '),
-          streetLine: precise.streetLine || undefined,
-          locality: precise.locality || precise.townOrCity || primary,
-          district: precise.district || undefined,
-          state: precise.state || undefined,
-          postcode: precise.postcode || undefined,
-          country: precise.country || undefined,
+          placeLabel: micro.microName || coordFallback,
+          subLabel: micro.breadcrumb,
+          streetLine: micro.road || undefined,
+          locality: micro.microName || micro.locality || micro.town || undefined,
+          district: micro.district || undefined,
+          state: micro.state || undefined,
+          postcode: micro.postcode || undefined,
           timestamp,
           isLiveWatching: watching,
           precisionTier,

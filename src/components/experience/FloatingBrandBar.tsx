@@ -183,6 +183,18 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
     };
   }, []);
 
+  // Clear stale search text whenever a live GPS/IP fix updates the active location
+  useEffect(() => {
+    const onLiveSync = () => {
+      setSearchQuery('');
+      setRemoteSearchResults([]);
+      setHighlightedIndex(0);
+      setIsSearchOpen(false);
+    };
+    window.addEventListener('mausam_live_location_synced', onLiveSync);
+    return () => window.removeEventListener('mausam_live_location_synced', onLiveSync);
+  }, []);
+
   // Derive truthful SACHET / Warning trigger state (strictly distinguish UNAVAILABLE vs VERIFIED ZERO)
   const alertSummary = useMemo(() => {
     const safeAlerts = Array.isArray(alerts) ? alerts : [];
@@ -191,25 +203,28 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
         label: 'Alert Feed Offline',
         tone: 'text-[var(--m-watch)] border-[var(--m-watch)]/40 bg-[var(--m-watch-soft)]',
         kind: 'offline' as const,
+        hasSevere: false,
       };
     }
     const activeCount = safeAlerts.length;
     if (activeCount > 0) {
       const hasSevere = safeAlerts.some((a) =>
-        ['severe', 'extreme', 'red'].includes(String(a?.severity || '').toLowerCase())
+        ['severe', 'extreme', 'red', 'orange', 'high'].includes(String(a?.severity || '').toLowerCase())
       );
       return {
         label: `${activeCount} Alert${activeCount > 1 ? 's' : ''}`,
         tone: hasSevere
-          ? 'text-[var(--m-danger)] border-[var(--m-danger)]/45 bg-[var(--m-danger-soft)]'
+          ? 'text-[var(--m-danger)] border-[var(--m-danger)]/55 bg-[var(--m-danger-soft)] shadow-[0_0_12px_rgba(239,68,68,0.28)]'
           : 'text-[var(--m-alert)] border-[var(--m-alert)]/45 bg-[var(--m-alert-soft)]',
         kind: 'warning' as const,
+        hasSevere,
       };
     }
     return {
       label: 'No Active Alerts',
       tone: 'text-[var(--m-ok)] border-[var(--m-ok)]/35 bg-[var(--m-ok-soft)]',
       kind: 'clear' as const,
+      hasSevere: false,
     };
   }, [sachetAvailability, alerts]);
 
@@ -403,6 +418,9 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
               <button
                 type="button"
                 onClick={async () => {
+                  setSearchQuery('');
+                  setRemoteSearchResults([]);
+                  setIsSearchOpen(false);
                   const res = await onDetectLocation(true);
                   if (res && typeof res.lat === 'number' && typeof res.lng === 'number') {
                     flyCameraTo(res.lat, res.lng, 2.9, 10.5);
@@ -521,11 +539,21 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAlertDrawerOpen(true)}
-                className={`explore-alert-btn rounded-full min-h-[34px] px-2.5 inline-flex items-center gap-1.5 text-[11.5px] font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 ${alertSummary.tone}`}
+                className={`explore-alert-btn rounded-full min-h-[34px] px-2.5 inline-flex items-center gap-1.5 text-[11.5px] font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 ${alertSummary.tone} ${
+                  alertSummary.hasSevere ? 'motion-safe:animate-pulse' : ''
+                }`}
                 title="Open SACHET / IMD Hazard Alerts"
               >
                 {alertSummary.kind === 'warning' ? (
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <>
+                    {alertSummary.hasSevere && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full bg-current shrink-0 motion-safe:animate-ping"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  </>
                 ) : alertSummary.kind === 'offline' ? (
                   <WifiOff className="w-3.5 h-3.5 shrink-0" />
                 ) : (
@@ -751,6 +779,9 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 <button
                   type="button"
                   onClick={async () => {
+                    setSearchQuery('');
+                    setRemoteSearchResults([]);
+                    setIsSearchOpen(false);
                     const res = await onDetectLocation(true);
                     if (res && typeof res.lat === 'number' && typeof res.lng === 'number') {
                       flyCameraTo(res.lat, res.lng, 2.9, 10.5);
@@ -962,11 +993,21 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
           <button
             type="button"
             onClick={() => setIsAlertDrawerOpen(true)}
-            className={`explore-alert-btn ${isExplore ? 'rounded-full min-h-[36px]' : 'rounded-[11px] min-h-[40px]'} px-3 inline-flex items-center gap-1.5 text-xs font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 ${alertSummary.tone}`}
+            className={`explore-alert-btn ${isExplore ? 'rounded-full min-h-[36px]' : 'rounded-[11px] min-h-[40px]'} px-3 inline-flex items-center gap-1.5 text-xs font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 ${alertSummary.tone} ${
+              alertSummary.hasSevere ? 'motion-safe:animate-pulse' : ''
+            }`}
             title="Open SACHET / IMD Hazard Alerts"
           >
             {alertSummary.kind === 'warning' ? (
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <>
+                {alertSummary.hasSevere && (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-current shrink-0 motion-safe:animate-ping"
+                    aria-hidden="true"
+                  />
+                )}
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              </>
             ) : alertSummary.kind === 'offline' ? (
               <WifiOff className="w-3.5 h-3.5 shrink-0" />
             ) : (

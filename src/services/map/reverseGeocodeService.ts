@@ -7,6 +7,8 @@
 // guard, AbortSignal support, and graceful direct fallback.
 // ====================================================================
 
+import { isWithinReverseGeocodeRadius } from '../indianAdminLocation';
+
 export interface ResolvedMapPlace {
   name: string;
   streetLine?: string;
@@ -220,7 +222,14 @@ export async function reverseGeocodeMapLocation(
       signal,
     });
     if (nomRes.ok) {
-      const nomJson = (await nomRes.json()) as { address?: Record<string, string | undefined> };
+      const nomJson = (await nomRes.json()) as {
+        lat?: string | number;
+        lon?: string | number;
+        address?: Record<string, string | undefined>;
+      };
+      if (!isWithinReverseGeocodeRadius(latitude, normalizedLon, nomJson?.lat, nomJson?.lon)) {
+        return null;
+      }
       const addr = nomJson.address || {};
       const pick = (keys: string[]) => {
         for (const k of keys) {

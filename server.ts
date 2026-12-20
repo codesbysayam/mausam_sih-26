@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'crypto';
+import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
@@ -14,6 +15,8 @@ import { weatherNewsRouter } from './server/routes/weatherNewsRoute';
 import { agrometImdRouter } from './server/routes/agrometImdRoute';
 import { geocodeRouter } from './server/routes/geocodeRoutes';
 import weatherHandler from './api/weather';
+import googleWeatherHandler from './api/weather/google';
+import googleGeocodeHandler from './api/geocode/google';
 import warningsHandler from './api/warnings';
 import radarHandler from './api/radar';
 import systemHandler from './api/system';
@@ -57,6 +60,7 @@ async function startServer() {
   });
 
   // Consolidated Vercel Serverless Gateways (5-function architecture)
+  app.get('/api/weather/google', (req, res) => googleWeatherHandler(req, res));
   app.all('/api/weather', (req, res) => weatherHandler(req, res));
   app.all('/api/warnings', (req, res) => warningsHandler(req, res));
   app.all('/api/radar', (req, res, next) => {
@@ -110,6 +114,7 @@ async function startServer() {
   app.use('/api/agromet', agrometImdRouter);
 
   // Global Geocoding & Reverse Geocoding Gateway (Photon/OSM + BigDataCloud/Open-Meteo fallback)
+  app.get('/api/geocode/google', (req, res) => googleGeocodeHandler(req, res));
   app.use('/api/geocode', geocodeRouter);
 
   // Broadcast TTS Endpoint (gracefully instructs client to use Web Speech API when server TTS is not configured)
@@ -698,8 +703,19 @@ Live assistant narrative is not configured; consult the active IMD / SACHET Warn
   }));
   app.use(express.static(path.join(process.cwd(), 'public')));
 
-  // Vite middleware for development (disable HMR automatically in Cloud Run preview / DISABLE_HMR)
-  if (process.env.NODE_ENV !== 'production') {
+  // Serve pre-built bundle when in production OR when running inside a Cloud Run preview
+  // container (HMR disabled) with a compiled dist/index.html. This cuts initial page load
+  // from hundreds of unbundled Vite module requests down to ~5 cached chunks, preventing
+  // preview-gateway "Rate exceeded." responses while preserving Vite dev mode locally.
+  const distPath = path.join(process.cwd(), 'dist');
+  const distIndexPath = path.join(distPath, 'index.html');
+  const isHmrDisabled =
+    process.env.DISABLE_HMR === 'true' ||
+    Boolean(process.env.K_SERVICE || process.env.K_REVISION);
+  const hasBuiltDist = fs.existsSync(distIndexPath);
+  const useBundledDist = process.env.NODE_ENV === 'production' || (isHmrDisabled && hasBuiltDist);
+
+  if (!useBundledDist) {
     // Serve raw untouched MapLibre worker script (avoid Vite injecting /@vite/client into Web Workers)
     app.get('/node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs', (req, res, next) => {
       if (Object.prototype.hasOwnProperty.call(req.query, 'url')) {
@@ -735,9 +751,6 @@ Live assistant narrative is not configured; consult the active IMD / SACHET Warn
       res.status(404).type('text/plain').send('Not Found');
     });
 
-    const isHmrDisabled =
-      process.env.DISABLE_HMR === 'true' ||
-      Boolean(process.env.K_SERVICE || process.env.K_REVISION);
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -749,25 +762,47 @@ Live assistant narrative is not configured; consult the active IMD / SACHET Warn
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath, {
-      setHeaders: (res, filePath) => {
-        if (
-          filePath.endsWith('index.html') ||
-          filePath.endsWith('sw.js') ||
-          filePath.endsWith('registerSW.js') ||
-          filePath.endsWith('manifest.webmanifest')
-        ) {
-          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-        }
-      },
-    }));
+    // Keep preview SW disabled so stale cached HTML never blocks updated builds
+    if (process.env.NODE_ENV !== 'production') {
+      app.get('/registerSW.js', (_req, res) => {
+        res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.send('// Preview mode: Service Worker disabled\n');
+      });
+      app.get(['/sw.js', '/dev-sw.js'], (_req, res) => {
+        res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(
+          'self.addEventListener("install",()=>self.skipWaiting());self.addEventListener("activate",(e)=>e.waitUntil(self.registration.unregister()));\n'
+        );
+      });
+    }
+
+    app.use(
+      express.static(distPath, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.mjs')) {
+            res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+          }
+          if (
+            filePath.endsWith('index.html') ||
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('registerSW.js') ||
+            filePath.endsWith('manifest.webmanifest')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          }
+        },
+      })
+    );
     app.get('*', (req, res) => {
       if (/\.(js|mjs|css|map|json|png|jpe?g|webp|svg|ico|woff2?|pbf|webmanifest)$/i.test(req.path)) {
         return res.status(404).type('text/plain').send('Not Found');
       }
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.sendFile(distIndexPath);
     });
   }
 

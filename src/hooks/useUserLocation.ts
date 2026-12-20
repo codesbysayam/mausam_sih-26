@@ -156,10 +156,13 @@ export function useUserLocation(
         const resolved: ResolvedUserLocation = await geolocationService.detectUserLocation(forceRefresh);
 
         const fixAccuracy = resolved.rawCoordinates.accuracy;
+        const isIpFallback = resolved.source === 'IP_FALLBACK';
         const hasLockedStation =
           locationSource === 'MANUAL_SEARCH' ||
           (typeof accuracyMeters === 'number' && Number.isFinite(accuracyMeters) && accuracyMeters <= 500);
         if (
+          !forceRefresh &&
+          !isIpFallback &&
           hasLockedStation &&
           typeof fixAccuracy === 'number' &&
           Number.isFinite(fixAccuracy) &&
@@ -175,10 +178,9 @@ export function useUserLocation(
         }
 
         setLocatePhase('geocoding');
-        // Brief visual transition for UI responsiveness
-        await new Promise((r) => setTimeout(r, 200));
+        await new Promise((r) => setTimeout(r, 120));
 
-        setAccuracyMeters(fixAccuracy);
+        setAccuracyMeters(isIpFallback ? null : fixAccuracy);
         setLastDetectedAt(resolved.detectedAt);
         setNearestStationInfo(resolved.nearestStation);
         setLocationSource('DEVICE_GPS');
@@ -186,6 +188,10 @@ export function useUserLocation(
         const updated = locationService.setSelectedLocation(resolved.record, 'DEVICE_GPS');
         setSelectedLocationState(updated);
         setLocatePhase('success');
+
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('mausam_live_location_synced', { detail: updated }));
+        }
 
         if (onLocationChanged) {
           onLocationChanged(updated);

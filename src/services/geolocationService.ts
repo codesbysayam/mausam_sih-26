@@ -2,6 +2,8 @@ import { LocationRecord } from '../types';
 import { ALL_INDIA_LOCATIONS } from '../data/allIndiaLocations';
 import { INDIA_STATES_UTS, IndiaRegion } from '../data/indiaRegions';
 import { ODISHA_LOCATIONS } from '../data/odishaLocations';
+import { isWithinReverseGeocodeRadius } from './indianAdminLocation';
+import { formatCoordLabel } from './globalLocationResolver';
 
 export interface GeolocationPositionResult {
   latitude: number;
@@ -54,7 +56,7 @@ export interface ResolvedUserLocation {
   address: GeocodedAddress;
   nearestStation: NearestStationResult;
   detectedAt: Date;
-  source: 'DEVICE_GPS' | 'MANUAL_SEARCH';
+  source: 'DEVICE_GPS' | 'IP_FALLBACK' | 'MANUAL_SEARCH';
 }
 
 export interface GeolocationServiceError {
@@ -182,7 +184,7 @@ class GeolocationService {
     return new Promise((resolve, reject) => {
       const options: PositionOptions = {
         enableHighAccuracy: true,
-        timeout: 12000,
+        timeout: 8000,
         maximumAge: 0,
       };
 
@@ -257,6 +259,9 @@ class GeolocationService {
 
       if (res.ok) {
         const data = await res.json();
+        if (!isWithinReverseGeocodeRadius(lat, lng, data?.lat, data?.lon)) {
+          throw new Error('Reverse geocode mismatch rejected (>3 km away)');
+        }
         const addr = data.address || {};
         const countryCode = (addr.country_code || '').toUpperCase() || 'IN';
         const country = addr.country || (countryCode === 'IN' ? 'India' : 'Unknown');
@@ -462,40 +467,97 @@ class GeolocationService {
 
     this.pendingRequest = (async () => {
       try {
-        const coords = await this.getCurrentCoordinates();
+        let coords: GeolocationPositionResult;
+        let resolvedSource: 'DEVICE_GPS' | 'IP_FALLBACK' = 'DEVICE_GPS';
+        let ipHint: { city?: string; region?: string; country?: string } | null = null;
+
+        try {
+          coords = await this.getCurrentCoordinates();
+        } catch (gpsErr) {
+          // If browser GPS is blocked, denied, unavailable, or times out in an embedded preview,
+          // immediately fall back to a real IP/network geolocation lookup — never a hardcoded city.
+          const ipUrls = ['https://get.geojs.io/v1/ip/geo.json', 'https://ipapi.co/json/'];
+          let ipResolved: GeolocationPositionResult | null = null;
+          for (const url of ipUrls) {
+            try {
+              const controller = new AbortController();
+              const t = setTimeout(() => controller.abort(), 5000);
+              const res = await fetch(url, { signal: controller.signal });
+              clearTimeout(t);
+              if (!res.ok) continue;
+              const data = await res.json();
+              const lat = Number(data?.latitude);
+              const lon = Number(data?.longitude);
+              if (Number.isFinite(lat) && Number.isFinite(lon)) {
+                ipResolved = {
+                  latitude: lat,
+                  longitude: lon,
+                  accuracy: 5000,
+                  timestamp: Date.now(),
+                };
+                ipHint = {
+                  city: String(data?.city || '').trim() || undefined,
+                  region: String(data?.region || '').trim() || undefined,
+                  country: String(data?.country_name || data?.country || '').trim() || undefined,
+                };
+                break;
+              }
+            } catch {
+              // Try next IP geo endpoint
+            }
+          }
+          if (!ipResolved) {
+            throw gpsErr;
+          }
+          coords = ipResolved;
+          resolvedSource = 'IP_FALLBACK';
+        }
+
         const address = await this.reverseGeocode(coords.latitude, coords.longitude);
         const nearest = this.findNearestStation(coords.latitude, coords.longitude);
 
         const isIndia = address.countryCode === 'IN';
+        const effectiveCity =
+          address.city && address.city !== 'Local Station'
+            ? address.city
+            : ipHint?.city || ipHint?.region || formatCoordLabel(coords.latitude, coords.longitude);
+        const effectiveState = address.state || ipHint?.region || '';
+        const effectiveCountry = address.country || ipHint?.country || '';
+
         // Determine coastal status based on distance to nearest coastal station or state
         const isCoastal =
           isIndia &&
           (nearest.station.coastalStatus === 'coastal' ||
             ['Odisha', 'Goa', 'Kerala', 'Tamil Nadu', 'Andhra Pradesh', 'Maharashtra', 'Gujarat', 'West Bengal'].includes(
-              address.state
+              effectiveState
             ));
 
         // Build exact location record (never round away street-level precision)
-        const locationId = `gps-${coords.latitude.toFixed(5)}-${coords.longitude.toFixed(5)}`;
-        const isLowAccuracy = coords.accuracy > 1500;
+        const locationId = `${resolvedSource === 'IP_FALLBACK' ? 'ip' : 'gps'}-${coords.latitude.toFixed(5)}-${coords.longitude.toFixed(5)}`;
+        const isLowAccuracy = resolvedSource === 'IP_FALLBACK' || coords.accuracy > 1500;
         const record: LocationRecord = {
           id: locationId,
-          city: address.city,
-          locality: address.locality || address.city,
+          city: effectiveCity,
+          locality: address.locality || effectiveCity,
           streetLine: address.streetLine,
-          district: address.district,
-          state: address.state,
-          country: address.country,
+          district: address.district || ipHint?.city || effectiveCity,
+          state: effectiveState,
+          country: effectiveCountry,
           lat: coords.latitude,
           lng: coords.longitude,
           pincode: address.pincode,
-          accuracyMeters: coords.accuracy,
+          accuracyMeters: resolvedSource === 'IP_FALLBACK' ? undefined : coords.accuracy,
           timezone: isIndia ? 'Asia/Kolkata' : Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-          displayName: [address.city, address.district !== address.city ? address.district : '', address.state]
+          displayName: [effectiveCity, address.district !== effectiveCity ? address.district : '', effectiveState]
             .filter(Boolean)
             .join(', '),
           elevation: nearest.distanceKm <= 250 ? (nearest.station.elevation || '45m ASL') : undefined,
-          weatherStation: nearest.distanceKm <= 250 ? nearest.name : `${address.city} Grid Point`,
+          weatherStation:
+            resolvedSource === 'IP_FALLBACK'
+              ? `${effectiveCity} Network Estimate`
+              : nearest.distanceKm <= 250
+              ? nearest.name
+              : `${effectiveCity} Grid Point`,
           imdStation: isIndia && nearest.distanceKm <= 250 ? nearest.code : null,
           radarCoverage: isIndia && nearest.distanceKm <= 250 ? nearest.station.radarCoverage : null,
           coastalStatus: isCoastal ? 'coastal' : 'inland',
@@ -510,10 +572,15 @@ class GeolocationService {
             accuracy: coords.accuracy,
             isLowAccuracy,
           },
-          address,
+          address: {
+            ...address,
+            city: effectiveCity,
+            state: effectiveState,
+            country: effectiveCountry,
+          },
           nearestStation: nearest,
           detectedAt: new Date(),
-          source: 'DEVICE_GPS',
+          source: resolvedSource,
         };
 
         this.lastResolvedLocation = result;

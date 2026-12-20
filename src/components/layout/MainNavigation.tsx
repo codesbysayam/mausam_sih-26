@@ -170,7 +170,7 @@ export const MainNavigation: React.FC<MainNavigationProps> = ({
 
                 {badgeCount > 0 && (
                   <span
-                    className="ml-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums font-semibold leading-none bg-[var(--m-danger-soft)] text-[var(--m-danger)] border border-[var(--m-danger)]/35"
+                    className="ml-0.5 px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums font-semibold leading-none bg-[var(--m-danger-soft)] text-[var(--m-danger)] border border-[var(--m-danger)]/45 motion-safe:animate-pulse"
                   >
                     {badgeCount}
                   </span>

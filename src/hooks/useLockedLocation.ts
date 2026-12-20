@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { buildPrecisePlaceFromAddress } from '../services/preciseLocation';
+import { isWithinReverseGeocodeRadius } from '../services/indianAdminLocation';
 
 export type LockedLocationSource = 'search' | 'pin' | 'gps';
 
@@ -42,6 +43,9 @@ async function reverseGeocodeZoom18(
   }
 
   const data = await response.json();
+  if (!isWithinReverseGeocodeRadius(lat, lon, data?.lat, data?.lon)) {
+    throw new Error('Reverse geocode mismatch rejected (>3 km away)');
+  }
   const precise = buildPrecisePlaceFromAddress(data?.address || {}, lat, lon);
   const locality = precise.locality || precise.townOrCity || precise.displayTitle || 'Selected Location';
   const label = [precise.streetLine || locality, precise.state, precise.postcode]

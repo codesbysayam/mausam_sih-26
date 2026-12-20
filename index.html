@@ -248,7 +248,10 @@
         window.addEventListener('error', function (ev) {
           if (mounted) return;
           var msg = (ev && ev.message) ? String(ev.message) : '';
-          if (msg.indexOf("Unexpected token '<'") !== -1 || msg.indexOf('Failed to fetch dynamically imported module') !== -1) {
+          if (/rate exceeded|429|too many requests/i.test(msg)) {
+            earlyErrorDetail =
+              'Preview proxy rate limit reached momentarily. Wait a few seconds and click Reload.';
+          } else if (msg.indexOf("Unexpected token '<'") !== -1 || msg.indexOf('Failed to fetch dynamically imported module') !== -1) {
             earlyErrorDetail =
               'A cached application module failed to load cleanly. Clear cache and reload to restore MAUSAM.';
           }

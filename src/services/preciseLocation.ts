@@ -6,6 +6,8 @@
 // returning "Cossipore" or "Kolkata" for a pin in Konnagar).
 // ====================================================================
 
+import { isWithinReverseGeocodeRadius } from './indianAdminLocation';
+
 export interface PrecisePlace {
   streetLine: string;
   locality: string;
@@ -159,7 +161,14 @@ export async function resolvePrecisePlace(
     throw new Error(`Reverse geocode error (${res.status})`);
   }
 
-  const data = (await res.json()) as { address?: Record<string, string | undefined> };
+  const data = (await res.json()) as {
+    lat?: string | number;
+    lon?: string | number;
+    address?: Record<string, string | undefined>;
+  };
+  if (!isWithinReverseGeocodeRadius(lat, lon, data?.lat, data?.lon)) {
+    return buildPrecisePlaceFromAddress({}, lat, lon, options?.accuracyMeters);
+  }
   const resolved = buildPrecisePlaceFromAddress(
     data.address || {},
     lat,

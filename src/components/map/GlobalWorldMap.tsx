@@ -10,6 +10,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Map as MapLibreMap,
+  Marker,
   NavigationControl,
   ScaleControl,
   setWorkerUrl,
@@ -47,6 +48,11 @@ import {
 import { fixMapGlyphFonts, MAUSAM_MAP_FONT } from '../../utils/map/fixGlyphFonts';
 import { registerMissingStyleImageResolver } from '../../utils/map/missingStyleImageResolver';
 import { sanitizeWoodPatternLayers } from '../../utils/mapImageGuard';
+import {
+  ensureLocalPlacesLayer,
+  fetchLocalPlaceGeoJSON,
+  updateLocalPlacesSource,
+} from '../../utils/mapLocalLabels';
 import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 import {
   classifyMapError,
@@ -117,6 +123,7 @@ export interface GlobalWorldMapProps {
   embedded?: boolean;
   dropPinMode?: boolean;
   onPinDropped?: (lat: number, lng: number) => void;
+  activeLocationLabel?: string;
 }
 
 interface WindParticle {
@@ -236,6 +243,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   embedded = false,
   dropPinMode = false,
   onPinDropped,
+  activeLocationLabel,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const windCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -264,6 +272,9 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const clickGeocodeControllerRef = useRef<AbortController | null>(null);
   const poiControllerRef = useRef<AbortController | null>(null);
   const poiTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localLabelsControllerRef = useRef<AbortController | null>(null);
+  const localLabelsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activePinMarkerRef = useRef<Marker | null>(null);
   const lastGeocodedCenterRef = useRef<{ lat: number; lng: number } | null>(null);
   const lastGeocodedZoomRef = useRef<number | null>(null);
   const lastMosdacImageUrlRef = useRef<string | null>(null);
@@ -535,29 +546,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       },
     });
 
-    addMausamMapLayer({
-      id: 'mausam-selected-anchor-label',
-      type: 'symbol',
-      source: 'mausam-global-anchors',
-      minzoom: 1.5,
-      filter: ['boolean', ['get', 'isSelected'], false],
-      layout: {
-        'text-field': ['get', 'city'],
-        'text-font': [...MAUSAM_MAP_FONT],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 1.5, 10.5, 6, 12.5, 14, 13.5],
-        'text-offset': [0, 1.2],
-        'text-anchor': 'top',
-        'text-padding': 6,
-        'text-allow-overlap': false,
-        'text-ignore-placement': false,
-        'text-optional': true,
-      },
-      paint: {
-        'text-color': '#F8FAFC',
-        'text-halo-color': 'rgba(5, 8, 15, 0.95)',
-        'text-halo-width': 1.5,
-      },
-    });
+    // Note: active location label is rendered once via the crisp XSS-safe HTML Marker
+    // above the pin dot to prevent duplicate overlapping labels beneath the dot.
 
     // Dynamic OpenStreetMap Overpass POIs (roads z14+, shops/landmarks/amenities z15.5+)
     if (!map.getSource('mausam-overpass-pois')) {
@@ -629,6 +619,9 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         'text-halo-width': 1.4,
       },
     });
+
+    // Dynamic sub-locality / neighbourhood / village / town labels (zoom >= 11)
+    ensureLocalPlacesLayer(map);
 
     // Guarantee every text-bearing layer uses Noto Sans Regular (eliminates 404 glyph requests)
     fixMapGlyphFonts(map);
@@ -717,13 +710,46 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
           return;
         }
       }
-    }, 650);
+    }, 900);
+
+    // Fetch named sub-localities/neighbourhoods/villages/towns directly on canvas (z >= 11)
+    if (localLabelsTimerRef.current) {
+      clearTimeout(localLabelsTimerRef.current);
+    }
+    const z = map.getZoom();
+    ensureLocalPlacesLayer(map);
+    if (z < 11) {
+      localLabelsControllerRef.current?.abort();
+      updateLocalPlacesSource(map, { type: 'FeatureCollection', features: [] });
+    } else {
+      localLabelsTimerRef.current = setTimeout(() => {
+        if (map.getZoom() < 11) return;
+        const b = map.getBounds();
+        localLabelsControllerRef.current?.abort();
+        const controller = new AbortController();
+        localLabelsControllerRef.current = controller;
+        void fetchLocalPlaceGeoJSON(
+          b.getSouth(),
+          b.getWest(),
+          b.getNorth(),
+          b.getEast(),
+          controller.signal
+        )
+          .then((fc) => {
+            if (!controller.signal.aborted) {
+              updateLocalPlacesSource(map, fc);
+            }
+          })
+          .catch(() => {
+            // Ignore aborted or transient Overpass requests cleanly
+          });
+      }, 950);
+    }
 
     // Fetch live OpenStreetMap Overpass roads (z14+) & shops/landmarks/amenities (z15.5+)
     if (poiTimerRef.current) {
       clearTimeout(poiTimerRef.current);
     }
-    const z = map.getZoom();
     if (z < 14) {
       poiControllerRef.current?.abort();
       setNearbyPois([]);
@@ -775,7 +801,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       } catch {
         // Ignore aborted or offline Overpass requests cleanly
       }
-    }, 520);
+    }, 1100);
   }, []);
 
   // Initialize MapLibre GL JS once (strict single-mount, full cleanup)
@@ -855,6 +881,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       setIsStyleLoading(false);
       setMapError(null);
       setStyleRevision((r) => r + 1);
+      resolveCurrentMapLocation(map);
     };
 
     const handleStyleData = () => {
@@ -1186,12 +1213,22 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         clearTimeout(poiTimerRef.current);
         poiTimerRef.current = null;
       }
+      if (localLabelsTimerRef.current) {
+        clearTimeout(localLabelsTimerRef.current);
+        localLabelsTimerRef.current = null;
+      }
       geocodeControllerRef.current?.abort();
       geocodeControllerRef.current = null;
       clickGeocodeControllerRef.current?.abort();
       clickGeocodeControllerRef.current = null;
       poiControllerRef.current?.abort();
       poiControllerRef.current = null;
+      localLabelsControllerRef.current?.abort();
+      localLabelsControllerRef.current = null;
+      if (activePinMarkerRef.current) {
+        activePinMarkerRef.current.remove();
+        activePinMarkerRef.current = null;
+      }
       detachViewportSync();
       unregisterMissingImageResolver();
       stopObservingResize();
@@ -1234,6 +1271,90 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       anchorSrc.setData(buildGlobalAnchorGeoJSON(selectedLocation));
     }
   }, [selectedLocation, styleRevision]);
+
+  // Guaranteed visible HTML Marker label for the active resolved location (XSS-safe textContent)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (
+      !map ||
+      !Number.isFinite(selectedLocation.lat) ||
+      !Number.isFinite(selectedLocation.lng)
+    ) {
+      return;
+    }
+
+    const label = (
+      activeLocationLabel ||
+      selectedLocation.locality ||
+      selectedLocation.city ||
+      ''
+    ).trim();
+    if (!label) return;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'flex flex-col items-center pointer-events-none select-none -translate-y-4';
+
+    const pill = document.createElement('div');
+    pill.className =
+      'px-2 py-0.5 rounded-md bg-[#05080F]/90 border border-[#60A5FA]/45 text-[#F8FAFC] text-[11px] font-semibold tracking-tight whitespace-nowrap shadow-[0_2px_10px_rgba(5,8,15,0.7)]';
+    pill.textContent = label;
+
+    const dot = document.createElement('div');
+    dot.className =
+      'mt-1 w-2.5 h-2.5 rounded-full bg-[#F59E0B] border-2 border-[#05080F] shadow-[0_0_10px_rgba(245,158,11,0.85)]';
+
+    wrapper.appendChild(pill);
+    wrapper.appendChild(dot);
+
+    if (activePinMarkerRef.current) {
+      activePinMarkerRef.current.remove();
+    }
+
+    activePinMarkerRef.current = new Marker({ element: wrapper, anchor: 'bottom' })
+      .setLngLat([selectedLocation.lng, selectedLocation.lat])
+      .addTo(map);
+
+    // Keep the top-center readout pill synchronized with the active live/pinned location
+    const subParts = [
+      selectedLocation.district && selectedLocation.district !== label
+        ? selectedLocation.district
+        : '',
+      selectedLocation.state &&
+      selectedLocation.state !== label &&
+      selectedLocation.state !== selectedLocation.district
+        ? selectedLocation.state
+        : '',
+    ].filter(Boolean);
+    setResolvedMapPlace({
+      name: label,
+      displayName: subParts.length > 0 ? `${label}, ${subParts.join(', ')}` : label,
+      locality: selectedLocation.locality || label,
+      streetLine: selectedLocation.streetLine,
+      postcode: selectedLocation.pincode,
+      district: selectedLocation.district || '',
+      state: selectedLocation.state || '',
+      country: selectedLocation.country || '',
+      latitude: selectedLocation.lat,
+      longitude: selectedLocation.lng,
+      category: selectedLocation.category || 'Live Station',
+      dataAvailability: 'LIVE',
+      attribution: selectedLocation.weatherStation || 'Live Location',
+    });
+  }, [
+    activeLocationLabel,
+    selectedLocation.lat,
+    selectedLocation.lng,
+    selectedLocation.locality,
+    selectedLocation.city,
+    selectedLocation.district,
+    selectedLocation.state,
+    selectedLocation.country,
+    selectedLocation.streetLine,
+    selectedLocation.pincode,
+    selectedLocation.category,
+    selectedLocation.weatherStation,
+    styleRevision,
+  ]);
 
   // Update atmospheric grid GeoJSON only when globalField or styleRevision actually changes
   useEffect(() => {

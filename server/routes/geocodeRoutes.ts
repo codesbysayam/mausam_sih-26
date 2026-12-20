@@ -314,10 +314,24 @@ async function fetchNominatimReverse(
     });
     if (!res.ok) return null;
     const data = (await res.json()) as {
+      lat?: string | number;
+      lon?: string | number;
       address?: Record<string, string | undefined>;
       category?: string;
       type?: string;
     };
+    const rLat = Number(data?.lat);
+    const rLon = Number(data?.lon);
+    if (!Number.isFinite(rLat) || !Number.isFinite(rLon)) return null;
+    const dLat = ((rLat - lat) * Math.PI) / 180;
+    const dLon = ((rLon - lon) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat * Math.PI) / 180) *
+        Math.cos((rLat * Math.PI) / 180) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    if (6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) > 3) return null;
     const addr = data?.address || {};
     const pick = (keys: string[]) => {
       for (const k of keys) {

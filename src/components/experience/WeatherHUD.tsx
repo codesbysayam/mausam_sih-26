@@ -29,12 +29,18 @@ import { AnimatePresence, motion } from 'motion/react';
 import { AnimatedCounter, MOTION_DURATION, MOTION_EASE, WeatherTransition, useMausamMotion } from '../../motion';
 import { LiveGpsStatusBar } from '../mausam/LiveGpsStatusBar';
 import type { LiveLocationState } from '../../hooks/useLiveAccurateLocation';
+import type { FullMinuteWeather } from '../../hooks/useMinuteWeather';
+import type { UnifiedWeather } from '../../hooks/useGoogleWeatherWithFallback';
+import type { MicroLocationDetails } from '../../services/microLocation';
+import type { GlobalResolvedLocation } from '../../services/globalLocationResolver';
 
 export interface WeatherHudLiveGpsProps {
   liveLocation: LiveLocationState | null;
   isWatching: boolean;
+  isLocating?: boolean;
   statusMessage: string;
   isDropPinMode: boolean;
+  isIpFallback?: boolean;
   onRelock: () => void;
   onStop: () => void;
   onToggleDropPin: () => void;
@@ -45,10 +51,20 @@ interface WeatherHUDProps {
   weatherBundle: WeatherDataBundle;
   cyclonePayload?: CyclonePayload | null;
   accuracyMeters?: number | null;
+  microLocation?: MicroLocationDetails | null;
+  globalLocation?: GlobalResolvedLocation | null;
+  minuteWeather?: FullMinuteWeather | null;
+  weatherSource?: 'GOOGLE_WEATHER' | 'OPEN_METEO';
+  googleWeather?: UnifiedWeather | null;
   liveGps?: WeatherHudLiveGpsProps;
   onSelectLocation: (loc: LocationRecord) => void;
   onInspectInAnalyze: (tab: MainNavTab) => void;
   onOpenAskMausam: () => void;
+}
+
+function degToCompassShort(deg: number): string {
+  const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+  return dirs[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
 }
 
 export const WeatherHUD: React.FC<WeatherHUDProps> = ({
@@ -56,6 +72,11 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   weatherBundle,
   cyclonePayload,
   accuracyMeters,
+  microLocation,
+  globalLocation,
+  minuteWeather,
+  weatherSource = 'OPEN_METEO',
+  googleWeather,
   liveGps,
   onSelectLocation,
   onInspectInAnalyze,
@@ -72,13 +93,22 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
+  const [showFullMinuteDetails, setShowFullMinuteDetails] = useState(false);
   const { reducedMotion } = useMausamMotion();
 
   const current = weatherBundle.current;
   const activeHour = weatherBundle.hourly?.[timelineIndex];
+  const useGoogleSnapshot =
+    timelineIndex === 0 && weatherSource === 'GOOGLE_WEATHER' && Boolean(googleWeather);
+  const useMinuteSnapshot = timelineIndex === 0 && !useGoogleSnapshot && Boolean(minuteWeather);
+
   const displayTemp =
     timelineIndex > 0 && typeof activeHour?.temp === 'number' && Number.isFinite(activeHour.temp)
       ? activeHour.temp
+      : useGoogleSnapshot
+      ? googleWeather!.tempC
+      : useMinuteSnapshot
+      ? minuteWeather!.tempC
       : typeof current.temp === 'number' && Number.isFinite(current.temp)
       ? current.temp
       : null;
@@ -86,7 +116,11 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const hasValidTemp = displayTemp !== null;
 
   const rawCond =
-    timelineIndex > 0 && activeHour?.condition ? activeHour.condition : current.condition;
+    timelineIndex > 0 && activeHour?.condition
+      ? activeHour.condition
+      : useGoogleSnapshot && googleWeather!.conditionText
+      ? googleWeather!.conditionText
+      : current.condition;
   const displayCond =
     hasValidTemp && rawCond && rawCond !== '—'
       ? rawCond
@@ -99,18 +133,30 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     typeof activeHour?.windSpeed === 'number' &&
     Number.isFinite(activeHour.windSpeed)
       ? activeHour.windSpeed
+      : useGoogleSnapshot
+      ? googleWeather!.windKmh
+      : useMinuteSnapshot
+      ? minuteWeather!.windKmh
       : typeof current.windSpeed === 'number' && Number.isFinite(current.windSpeed)
       ? current.windSpeed
       : null;
   const displayWindDir =
     timelineIndex > 0 && activeHour?.windDirection
       ? activeHour.windDirection
+      : useGoogleSnapshot
+      ? googleWeather!.windDirCardinal
+      : useMinuteSnapshot
+      ? `${degToCompassShort(minuteWeather!.windDeg)} (${Math.round(minuteWeather!.windDeg)}°)`
       : current.windDirection;
   const displayHumidity =
     timelineIndex > 0 &&
     typeof activeHour?.humidity === 'number' &&
     Number.isFinite(activeHour.humidity)
       ? activeHour.humidity
+      : useGoogleSnapshot
+      ? googleWeather!.humidityPct
+      : useMinuteSnapshot
+      ? minuteWeather!.humidityPct
       : typeof current.humidity === 'number' && Number.isFinite(current.humidity)
       ? current.humidity
       : null;
@@ -119,6 +165,10 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     typeof activeHour?.rainProb === 'number' &&
     Number.isFinite(activeHour.rainProb)
       ? activeHour.rainProb
+      : useGoogleSnapshot && googleWeather!.rainProbPct !== null
+      ? googleWeather!.rainProbPct
+      : useMinuteSnapshot && minuteWeather!.rainProbPct !== null
+      ? minuteWeather!.rainProbPct
       : typeof current.precipitationProbability === 'number' &&
         Number.isFinite(current.precipitationProbability)
       ? current.precipitationProbability
@@ -126,21 +176,22 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
 
   const isStationObserved = current.dataSource === 'IMD';
 
-  const obsStatus =
-    current.observationStatus === 'LOADING'
-      ? 'LOADING'
-      : !hasValidTemp
-      ? 'UNAVAILABLE'
-      : isStationObserved
-      ? 'OBSERVED'
-      : current.observationStatus === 'STALE'
-      ? 'STALE'
-      : 'MODEL GRID';
+  const obsStatus = useGoogleSnapshot
+    ? 'GOOGLE WEATHER'
+    : current.observationStatus === 'LOADING'
+    ? 'LOADING'
+    : !hasValidTemp
+    ? 'UNAVAILABLE'
+    : isStationObserved
+    ? 'OBSERVED'
+    : current.observationStatus === 'STALE'
+    ? 'STALE'
+    : 'OPEN-METEO FALLBACK';
 
   const statusColorClass =
-    obsStatus === 'OBSERVED'
-      ? 'text-[var(--m-ok)]'
-      : obsStatus === 'MODEL GRID'
+    obsStatus === 'OBSERVED' || obsStatus === 'GOOGLE WEATHER'
+      ? 'text-[#60A5FA]'
+      : obsStatus === 'OPEN-METEO FALLBACK'
       ? 'text-[var(--m-accent)]'
       : obsStatus === 'LOADING' || obsStatus === 'STALE'
       ? 'text-[var(--m-watch)]'
@@ -150,6 +201,13 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const timestampLine =
     timelineIndex > 0 && activeHour
       ? `Model forecast · ${activeHour.time}`
+      : useGoogleSnapshot && googleWeather?.updatedAt
+      ? `Google Weather · ${(() => {
+          const d = new Date(googleWeather.updatedAt);
+          return Number.isNaN(d.getTime())
+            ? googleWeather.updatedAt
+            : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        })()}`
       : hasValidTemp && current.lastUpdated
       ? isStationObserved
         ? `Observed: ${current.lastUpdated}`
@@ -179,8 +237,22 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     selectedLocation.lng
   );
 
-  const locationFullTitle = formatLocationTitle(selectedLocation);
-  const locationShortTitle = formatLocationShort(selectedLocation);
+  const hasResolvedGlobal =
+    Boolean(globalLocation) &&
+    globalLocation!.source !== 'COORDINATES_ONLY' &&
+    Boolean(globalLocation!.primaryArea);
+  const locationFullTitle = hasResolvedGlobal
+    ? globalLocation!.primaryArea
+    : microLocation?.microName ||
+      (globalLocation?.source === 'COORDINATES_ONLY'
+        ? globalLocation.primaryArea
+        : formatLocationTitle(selectedLocation));
+  const locationShortTitle = hasResolvedGlobal
+    ? globalLocation!.primaryArea
+    : microLocation?.microName ||
+      (globalLocation?.source === 'COORDINATES_ONLY'
+        ? globalLocation.primaryArea
+        : formatLocationShort(selectedLocation));
   const resolvedAccuracyMeters =
     typeof accuracyMeters === 'number' && Number.isFinite(accuracyMeters)
       ? Math.round(accuracyMeters)
@@ -189,31 +261,53 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       ? Math.round(selectedLocation.accuracyMeters)
       : null;
   const isLowAccuracyFix = resolvedAccuracyMeters !== null && resolvedAccuracyMeters > 1500;
-  const streetOrPostcodeLine = [
-    selectedLocation.streetLine &&
-    !locationFullTitle.toLowerCase().includes(selectedLocation.streetLine.toLowerCase())
-      ? selectedLocation.streetLine
-      : '',
-    selectedLocation.pincode ? `PIN ${selectedLocation.pincode}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const streetOrPostcodeLine =
+    (hasResolvedGlobal ? globalLocation!.breadcrumb : '') ||
+    microLocation?.breadcrumb ||
+    (globalLocation?.source === 'COORDINATES_ONLY' ? globalLocation.breadcrumb : '') ||
+    [
+      selectedLocation.streetLine &&
+      !locationFullTitle.toLowerCase().includes(selectedLocation.streetLine.toLowerCase())
+        ? selectedLocation.streetLine
+        : '',
+      selectedLocation.pincode ? selectedLocation.pincode : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  const topRegionLine = (() => {
+    const r = hasResolvedGlobal ? globalLocation!.region : selectedLocation.state || '';
+    const c = hasResolvedGlobal ? globalLocation!.country : selectedLocation.country || '';
+    if (c && r && c.toLowerCase() !== r.toLowerCase()) return `${r}, ${c}`;
+    return c || r || 'Global Observatory';
+  })();
 
   const displayFeelsLike =
     timelineIndex > 0 && typeof activeHour?.feelsLike === 'number' && Number.isFinite(activeHour.feelsLike)
       ? activeHour.feelsLike
+      : useGoogleSnapshot
+      ? googleWeather!.feelsLikeC
+      : useMinuteSnapshot
+      ? minuteWeather!.feelsLikeC
       : typeof current.feelsLike === 'number' && Number.isFinite(current.feelsLike)
       ? current.feelsLike
       : null;
   const displayGusts =
     timelineIndex > 0 && typeof activeHour?.windGusts === 'number' && Number.isFinite(activeHour.windGusts)
       ? activeHour.windGusts
+      : useGoogleSnapshot
+      ? googleWeather!.windGustKmh
+      : useMinuteSnapshot
+      ? minuteWeather!.windGustKmh
       : typeof current.windGusts === 'number' && Number.isFinite(current.windGusts)
       ? current.windGusts
       : null;
   const displayPressure =
     timelineIndex > 0 && typeof activeHour?.pressure === 'number' && Number.isFinite(activeHour.pressure)
       ? activeHour.pressure
+      : useGoogleSnapshot && googleWeather!.pressureHpa !== null
+      ? googleWeather!.pressureHpa
+      : useMinuteSnapshot && minuteWeather!.mslPressureHpa !== null
+      ? minuteWeather!.mslPressureHpa
       : typeof current.pressure === 'number' && Number.isFinite(current.pressure)
       ? current.pressure
       : null;
@@ -222,6 +316,8 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     typeof activeHour?.precipitation === 'number' &&
     Number.isFinite(activeHour.precipitation)
       ? activeHour.precipitation
+      : useMinuteSnapshot
+      ? minuteWeather!.precipMm
       : typeof current.precipitation === 'number' && Number.isFinite(current.precipitation)
       ? current.precipitation
       : typeof current.precipitationMm === 'number' && Number.isFinite(current.precipitationMm)
@@ -232,12 +328,20 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     typeof activeHour?.cloudCover === 'number' &&
     Number.isFinite(activeHour.cloudCover)
       ? activeHour.cloudCover
+      : useGoogleSnapshot
+      ? googleWeather!.cloudCoverPct
+      : useMinuteSnapshot
+      ? minuteWeather!.cloudTotalPct
       : typeof current.cloudCover === 'number' && Number.isFinite(current.cloudCover)
       ? current.cloudCover
       : null;
   const displayUv =
     timelineIndex > 0 && typeof activeHour?.uv === 'number' && Number.isFinite(activeHour.uv)
       ? activeHour.uv
+      : useGoogleSnapshot && googleWeather!.uvIndex !== null
+      ? googleWeather!.uvIndex
+      : useMinuteSnapshot && minuteWeather!.uvIndex !== null
+      ? minuteWeather!.uvIndex
       : typeof current.uvIndex === 'number' && Number.isFinite(current.uvIndex)
       ? current.uvIndex
       : null;
@@ -246,10 +350,22 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     typeof activeHour?.visibilityKm === 'number' &&
     Number.isFinite(activeHour.visibilityKm)
       ? activeHour.visibilityKm
+      : useGoogleSnapshot && googleWeather!.visibilityKm !== null
+      ? googleWeather!.visibilityKm
+      : useMinuteSnapshot && minuteWeather!.visibilityKm !== null
+      ? minuteWeather!.visibilityKm
       : typeof current.visibilityKm === 'number' && Number.isFinite(current.visibilityKm)
       ? current.visibilityKm
       : typeof current.visibility === 'number' && Number.isFinite(current.visibility)
       ? Math.round(current.visibility / 100) / 10
+      : null;
+  const displayAqiValue =
+    useMinuteSnapshot && minuteWeather!.usAqi !== null
+      ? minuteWeather!.usAqi
+      : typeof current.aqiIndex === 'number' && Number.isFinite(current.aqiIndex)
+      ? current.aqiIndex
+      : typeof current.aqi === 'number' && Number.isFinite(current.aqi)
+      ? current.aqi
       : null;
 
   const targetAnalyzeTab: MainNavTab =
@@ -338,13 +454,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 text-[11px] text-[var(--m-accent)] font-medium">
                   <MapPin className="w-3 h-3 shrink-0" />
-                  <span className="truncate">
-                    {selectedLocation.country &&
-                    selectedLocation.state &&
-                    selectedLocation.country.toLowerCase() !== selectedLocation.state.toLowerCase()
-                      ? `${selectedLocation.state}, ${selectedLocation.country}`
-                      : selectedLocation.country || selectedLocation.state || 'Global Observatory'}
-                  </span>
+                  <span className="truncate">{topRegionLine}</span>
                 </div>
                 <WeatherTransition transitionKey={selectedLocation.id}>
                   <h2
@@ -356,12 +466,12 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 </WeatherTransition>
                 <div className="text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums mt-0.5 leading-snug">
                   <div>
-                    {formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 4)}
+                    {formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 5)}
                     {resolvedAccuracyMeters !== null ? ` · ±${resolvedAccuracyMeters}m` : ''}
                     {elevationMeters !== null ? ` · ${elevationMeters}m ASL` : ''}
                   </div>
                   {streetOrPostcodeLine && (
-                    <div className="text-[var(--m-text-secondary)] truncate mt-0.5" title={streetOrPostcodeLine}>
+                    <div className="text-[var(--m-text-secondary)] leading-tight mt-0.5 break-words" title={streetOrPostcodeLine}>
                       {streetOrPostcodeLine}
                     </div>
                   )}
@@ -385,7 +495,9 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 fallbackLat={selectedLocation.lat}
                 fallbackLng={selectedLocation.lng}
                 isWatching={liveGps.isWatching}
+                isLocating={liveGps.isLocating}
                 isDropPinMode={liveGps.isDropPinMode}
+                isIpFallback={liveGps.isIpFallback}
                 statusMessage={liveGps.statusMessage}
                 onRelock={liveGps.onRelock}
                 onStop={liveGps.onStop}
@@ -505,10 +617,8 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   AQI (US EPA)
                 </div>
                 <div className="font-mono font-semibold text-[var(--m-text-primary)] tabular-nums">
-                  {typeof current.aqiIndex === 'number' && Number.isFinite(current.aqiIndex) ? (
-                    <AnimatedCounter value={Math.round(current.aqiIndex)} />
-                  ) : typeof current.aqi === 'number' && Number.isFinite(current.aqi) ? (
-                    <AnimatedCounter value={Math.round(current.aqi)} />
+                  {displayAqiValue !== null ? (
+                    <AnimatedCounter value={Math.round(displayAqiValue)} />
                   ) : (
                     'Not reported'
                   )}
@@ -558,6 +668,119 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
               </div>
             </div>
 
+            {/* Next 60-Min Micro-Forecast Strip (15-min intervals from Open-Meteo) */}
+            {minuteWeather && minuteWeather.next15MinSteps.length > 0 && (
+              <div className="pt-2 border-t border-[var(--m-border)]">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-[9.5px] font-mono uppercase tracking-wider text-[#60A5FA]">
+                    Next 60-Min (15m Steps)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowFullMinuteDetails((v) => !v)}
+                    className="text-[9.5px] font-mono text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] cursor-pointer m-focus-ring rounded px-1"
+                  >
+                    {showFullMinuteDetails ? 'Hide details ▲' : 'Full AQI & Sky ▼'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-4 gap-1 text-[9.5px] font-mono tabular-nums">
+                  {minuteWeather.next15MinSteps.map((step, idx) => (
+                    <div
+                      key={`${step.time}-${idx}`}
+                      className="rounded-md bg-[#070B14]/85 border border-[var(--m-border)] px-1 py-1 text-center"
+                    >
+                      <div className="text-[#94A3B8]">{idx === 0 ? 'Now' : step.time}</div>
+                      <div className="text-[#F8FAFC] font-semibold">
+                        {Math.round(step.tempC)}°
+                      </div>
+                      <div className="text-[9px] text-[#60A5FA]">
+                        {step.precipMm.toFixed(1)}mm
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {showFullMinuteDetails && (
+                  <div className="mt-1.5 rounded-lg bg-[#070B14]/85 border border-[var(--m-border)] p-2 flex flex-col gap-1.5 text-[9.5px] font-mono tabular-nums">
+                    <div className="grid grid-cols-3 gap-x-2 gap-y-1">
+                      <div>
+                        <span className="text-[#64748B] block">DEW PT</span>
+                        <span className="text-[#F8FAFC] font-semibold">
+                          {minuteWeather.dewPointC !== null ? `${minuteWeather.dewPointC.toFixed(1)}°C` : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#64748B] block">SFC PRESS</span>
+                        <span className="text-[#F8FAFC] font-semibold">
+                          {minuteWeather.surfacePressureHpa !== null
+                            ? `${Math.round(minuteWeather.surfacePressureHpa)} hPa`
+                            : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#64748B] block">SOLAR</span>
+                        <span className="text-[#F8FAFC] font-semibold">
+                          {minuteWeather.solarRadiationWm2 !== null
+                            ? `${Math.round(minuteWeather.solarRadiationWm2)} W/m²`
+                            : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#64748B] block">RAIN / SHW</span>
+                        <span className="text-[#F8FAFC] font-semibold">
+                          {minuteWeather.rainMm.toFixed(1)}/{minuteWeather.showersMm.toFixed(1)}mm
+                        </span>
+                      </div>
+                      <div className="col-span-2">
+                        <span className="text-[#64748B] block">CLOUDS L / M / H</span>
+                        <span className="text-[#F8FAFC] font-semibold">
+                          {minuteWeather.cloudLowPct ?? '—'}% / {minuteWeather.cloudMidPct ?? '—'}% / {minuteWeather.cloudHighPct ?? '—'}%
+                        </span>
+                      </div>
+                    </div>
+                    <div className="pt-1 border-t border-[var(--m-border)] grid grid-cols-3 gap-x-2 gap-y-1">
+                      <div>
+                        <span className="text-[#64748B] block">PM2.5</span>
+                        <span className="text-[#F8FAFC] font-semibold">
+                          {minuteWeather.pm25 !== null ? minuteWeather.pm25.toFixed(1) : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#64748B] block">PM10</span>
+                        <span className="text-[#F8FAFC] font-semibold">
+                          {minuteWeather.pm10 !== null ? minuteWeather.pm10.toFixed(1) : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#64748B] block">NO₂</span>
+                        <span className="text-[#F8FAFC] font-semibold">
+                          {minuteWeather.no2 !== null ? minuteWeather.no2.toFixed(1) : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#64748B] block">O₃</span>
+                        <span className="text-[#F8FAFC] font-semibold">
+                          {minuteWeather.o3 !== null ? minuteWeather.o3.toFixed(1) : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#64748B] block">SO₂</span>
+                        <span className="text-[#F8FAFC] font-semibold">
+                          {minuteWeather.so2 !== null ? minuteWeather.so2.toFixed(1) : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#64748B] block">CO</span>
+                        <span className="text-[#F8FAFC] font-semibold">
+                          {minuteWeather.co !== null ? Math.round(minuteWeather.co) : '—'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Compact Astronomical Ephemeris Row: Sunrise · Zenith · Sunset */}
             <div className="pt-2 border-t border-[var(--m-border)] grid grid-cols-3 gap-1 text-[10px] font-mono tabular-nums">
               <div>
@@ -579,10 +802,29 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             {/* Provenance line */}
             <div className="text-[10px] text-[var(--m-text-muted)] leading-snug pt-2 border-t border-[var(--m-border)] flex items-center justify-between gap-2">
               <span className="truncate">
-                {current.dataSource || current.source || 'Open-Meteo Model Grid'}
+                {useGoogleSnapshot
+                  ? 'Google Weather API'
+                  : current.dataSource || current.source || 'Open-Meteo Model Grid'}
               </span>
-              <span className={`font-mono shrink-0 font-semibold ${statusColorClass}`}>
-                {obsStatus}
+              <span
+                className={`inline-flex items-center gap-1.5 font-mono shrink-0 font-semibold text-[9px] px-1.5 py-0.5 rounded border ${
+                  obsStatus === 'GOOGLE WEATHER'
+                    ? 'bg-[#1E3A5F]/60 border-[#3B82F6]/45 text-[#93C5FD]'
+                    : 'bg-[#0F172A]/80 border-[var(--m-border)]'
+                } ${statusColorClass}`}
+              >
+                {(obsStatus === 'GOOGLE WEATHER' ||
+                  obsStatus === 'OBSERVED' ||
+                  obsStatus === 'OPEN-METEO FALLBACK') && (
+                  <span
+                    className="relative inline-flex h-2 w-2 items-center justify-center shrink-0"
+                    aria-hidden="true"
+                  >
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-[#60A5FA]/65 motion-safe:animate-ping" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#60A5FA]" />
+                  </span>
+                )}
+                <span>{obsStatus}</span>
               </span>
             </div>
 

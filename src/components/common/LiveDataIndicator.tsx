@@ -52,7 +52,13 @@ export const LiveDataIndicator: React.FC<LiveDataIndicatorProps> = ({
           : 'bg-[var(--m-danger-soft)] text-[var(--m-danger)] border-[var(--m-danger)]/30'
       } ${className}`}
     >
-      <span className="font-semibold tracking-wide uppercase">
+      <span className="inline-flex items-center gap-1.5 font-semibold tracking-wide uppercase">
+        {status === 'live' && (
+          <span className="relative inline-flex h-2 w-2 items-center justify-center shrink-0" aria-hidden="true">
+            <span className="absolute inline-flex h-full w-full rounded-full bg-[#60A5FA]/70 motion-safe:animate-ping" />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#60A5FA]" />
+          </span>
+        )}
         {status === 'live' && 'LIVE'}
         {status === 'updating' && 'UPDATING…'}
         {status === 'stale' && 'STALE CACHE'}

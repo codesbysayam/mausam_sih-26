@@ -7,6 +7,8 @@
 // ====================================================================
 
 import { buildPrecisePlaceFromAddress } from './preciseLocation';
+import { isWithinReverseGeocodeRadius } from './indianAdminLocation';
+import { fetchOverpassSafe } from './rateSafeGeo';
 
 export interface ResolvedLocation {
   name: string;
@@ -65,9 +67,14 @@ export async function reverseGeocodeExact(
   }
 
   const data = (await res.json()) as {
+    lat?: string | number;
+    lon?: string | number;
     display_name?: string;
     address?: Record<string, string | undefined>;
   };
+  if (!isWithinReverseGeocodeRadius(lat, lon, data?.lat, data?.lon)) {
+    throw new Error('Reverse geocode mismatch rejected (>3 km away)');
+  }
   const precise = buildPrecisePlaceFromAddress(data.address || {}, lat, lon);
   const locality = precise.locality || precise.townOrCity || precise.streetLine || precise.district || formatCoordinatesLabel(lat, lon);
 
@@ -170,20 +177,7 @@ export async function fetchZoomDetailsInBbox(
   `;
 
   try {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      signal,
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: `data=${encodeURIComponent(overpassQuery)}`,
-    });
-
-    if (res.status === 429 || res.status === 504) {
-      overpassRateLimitedUntil = Date.now() + OVERPASS_COOLDOWN_MS;
-      return [];
-    }
-    if (!res.ok) return [];
-
-    const data = await res.json();
+    const data = await fetchOverpassSafe(overpassQuery, `poi_${bboxKey}`, signal, 20 * 60 * 1000);
     const elements = Array.isArray(data?.elements) ? data.elements : [];
 
     const items: MapPoiItem[] = [];
