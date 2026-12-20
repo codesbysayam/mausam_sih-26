@@ -162,10 +162,10 @@ export const PrecipitationPanel: React.FC<PrecipitationPanelProps> = ({ points }
                   stroke="rgba(226, 219, 200, 0.14)"
                   strokeDasharray="3 3"
                 />
-                <text x={paddingX - 6} y={y + 3} textAnchor="end" fill="#60A5FA" fontSize="9" fontFamily="monospace">
+                <text x={paddingX - 6} y={y + 3} textAnchor="end" fill="#60A5FA" fontSize="9" fontFamily="var(--font-mono)">
                   {mmVal}
                 </text>
-                <text x={svgWidth - paddingX + 6} y={y + 3} textAnchor="start" fill="#E6B96B" fontSize="9" fontFamily="monospace">
+                <text x={svgWidth - paddingX + 6} y={y + 3} textAnchor="start" fill="#E6B96B" fontSize="9" fontFamily="var(--font-mono)">
                   {pctVal}%
                 </text>
               </g>
@@ -243,7 +243,7 @@ export const PrecipitationPanel: React.FC<PrecipitationPanelProps> = ({ points }
                 textAnchor="middle"
                 fill="#898B83"
                 fontSize="9"
-                fontFamily="monospace"
+                fontFamily="var(--font-mono)"
               >
                 {formatHour(p.validTime)}
               </text>

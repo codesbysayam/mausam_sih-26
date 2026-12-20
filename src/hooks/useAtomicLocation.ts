@@ -4,7 +4,11 @@ import {
   resolveGlobalLocation,
 } from '../services/globalLocationResolver';
 import { withTimeout } from '../utils/withTimeout';
-import { fetchIpFallbackLocation } from './useReliableLiveLocation';
+import {
+  MAX_LIVE_GEOCODE_KM,
+  isWithinLiveGeocodeRadius,
+  shouldAcceptLiveFix,
+} from './useActualLiveLocationOnly';
 
 export type AtomicLocationSource = 'gps' | 'ip-fallback' | 'search' | 'map-click';
 
@@ -28,10 +32,13 @@ export interface UseAtomicLocationOptions {
 }
 
 /**
- * Single-source-of-truth location manager.
- * Uses a monotonic requestId + AbortController so stale reverse-geocode
- * responses, delayed callbacks, or fallbacks can NEVER overwrite the
- * active location with a different place's coordinates or label.
+ * Single-source-of-truth location manager with strict live-only GPS lock.
+ * - Uses monotonic requestId + AbortController so stale reverse-geocode
+ *   responses or delayed callbacks can NEVER overwrite activeLocation.
+ * - NEVER falls back to IP geolocation, presets, or unrelated cities.
+ * - Uses getCurrentPosition + watchPosition with a > 2 km jump guard
+ *   (rejects jumps unless reported accuracy genuinely improves).
+ * - Rejects reverse-geocode results > 1.5 km away from the fetched coords.
  */
 export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
   const onCommitRef = useRef(options.onCommit);
@@ -40,16 +47,31 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
   const [activeLocation, setActiveLocation] = useState<AtomicLocation | null>(null);
   const [statusMessage, setStatusMessage] = useState<string>('Ready');
   const [isLocating, setIsLocating] = useState<boolean>(false);
+  const [liveOnlyMode, setLiveOnlyMode] = useState<boolean>(false);
 
   const reqCounterRef = useRef<number>(0);
+  const watchSessionRef = useRef<number>(0);
   const abortRef = useRef<AbortController | null>(null);
+  const watchIdRef = useRef<number | null>(null);
+  const anchorRef = useRef<{ lat: number; lon: number; accuracy: number } | null>(null);
+
+  const clearWatch = useCallback(() => {
+    watchSessionRef.current += 1;
+    if (watchIdRef.current !== null && typeof navigator !== 'undefined' && 'geolocation' in navigator) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+  }, []);
 
   const cancelInFlight = useCallback(() => {
     reqCounterRef.current += 1;
+    clearWatch();
     abortRef.current?.abort();
     abortRef.current = null;
+    anchorRef.current = null;
     setIsLocating(false);
-  }, []);
+    setLiveOnlyMode(false);
+  }, [clearWatch]);
 
   const commit = useCallback(
     (next: AtomicLocation, shouldFlyCamera: boolean) => {
@@ -81,9 +103,7 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
       const immediateSubLabel =
         initialHint?.subLabel?.trim() ||
         (accuracyMeters != null
-          ? `GPS ±${Math.round(accuracyMeters)}m`
-          : source === 'ip-fallback'
-          ? 'Network estimate'
+          ? `Live GPS · ±${Math.round(accuracyMeters)}m`
           : 'Selected point');
 
       // Immediately commit atomic coordinates so header, pin, card, and weather share identical lat/lon
@@ -112,12 +132,15 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
 
         if (controller.signal.aborted || myReqId !== reqCounterRef.current) return;
 
-        if (!resolved || resolved.source === 'COORDINATES_ONLY') {
+        // Strictly reject any geocoder result outside 1.5 km from fetched coordinates
+        if (
+          !resolved ||
+          resolved.source === 'COORDINATES_ONLY' ||
+          !isWithinLiveGeocodeRadius(lat, lon, resolved.lat, resolved.lon, MAX_LIVE_GEOCODE_KM)
+        ) {
           setStatusMessage(
             source === 'gps' && accuracyMeters != null
-              ? `GPS synced (±${Math.round(accuracyMeters)}m)`
-              : source === 'ip-fallback'
-              ? `Network location synced`
+              ? `Live location locked (±${Math.round(accuracyMeters)}m)`
               : `Using coordinates ${coordFallback}`
           );
           return;
@@ -146,14 +169,16 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
 
         setStatusMessage(
           source === 'gps' && accuracyMeters != null
-            ? `GPS synced (±${Math.round(accuracyMeters)}m)`
-            : source === 'ip-fallback'
-            ? `Network location: ${finalLabel}`
+            ? `Live location locked (±${Math.round(accuracyMeters)}m)`
             : `Location set: ${finalLabel}`
         );
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError' && myReqId === reqCounterRef.current) {
-          setStatusMessage(`Using coordinates ${coordFallback}`);
+          setStatusMessage(
+            source === 'gps' && accuracyMeters != null
+              ? `Live GPS active (±${Math.round(accuracyMeters)}m)`
+              : `Using coordinates ${coordFallback}`
+          );
         }
       } finally {
         if (myReqId === reqCounterRef.current) {
@@ -165,68 +190,88 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
   );
 
   const relockGps = useCallback(() => {
+    clearWatch();
+    const myWatchSession = watchSessionRef.current;
     const myReqId = ++reqCounterRef.current;
     abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    setIsLocating(true);
-    setStatusMessage('Fetching live GPS location...');
-
-    const runIpFallback = async (reason: string) => {
-      if (controller.signal.aborted || myReqId !== reqCounterRef.current) return;
-      setStatusMessage(`${reason} — checking network location...`);
-      const ipLoc = await fetchIpFallbackLocation(controller.signal);
-      if (controller.signal.aborted || myReqId !== reqCounterRef.current) return;
-      if (ipLoc) {
-        await resolveAndCommit(ipLoc.lat, ipLoc.lon, null, 'ip-fallback', true, {
-          label: ipLoc.label,
-          subLabel: ipLoc.subLabel,
-          state: ipLoc.state,
-          country: ipLoc.country,
-        });
-      } else {
-        setIsLocating(false);
-        setStatusMessage('Could not detect live location. Click map to pin.');
-      }
-    };
+    abortRef.current = null;
+    anchorRef.current = null;
 
     if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
-      void runIpFallback('Geolocation unavailable');
+      setIsLocating(false);
+      setLiveOnlyMode(false);
+      setStatusMessage('Geolocation is not supported on this device.');
       return;
     }
 
+    setIsLocating(true);
+    setLiveOnlyMode(true);
+    setStatusMessage('Fetching your actual live location...');
+
+    const handlePos = (pos: GeolocationPosition, isInitial: boolean) => {
+      if (myWatchSession !== watchSessionRef.current) {
+        return;
+      }
+      const { latitude, longitude, accuracy } = pos.coords;
+      const safeAcc = Number.isFinite(accuracy) && accuracy >= 0 ? accuracy : 0;
+
+      if (!shouldAcceptLiveFix(anchorRef.current, latitude, longitude, safeAcc)) {
+        return;
+      }
+
+      anchorRef.current = { lat: latitude, lon: longitude, accuracy: safeAcc };
+      void resolveAndCommit(
+        latitude,
+        longitude,
+        Number.isFinite(accuracy) ? accuracy : null,
+        'gps',
+        isInitial
+      );
+    };
+
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        if (controller.signal.aborted || myReqId !== reqCounterRef.current) return;
-        const { latitude, longitude, accuracy } = pos.coords;
-        void resolveAndCommit(
-          latitude,
-          longitude,
-          Number.isFinite(accuracy) ? accuracy : null,
-          'gps',
-          true
+        if (myWatchSession !== watchSessionRef.current || myReqId !== reqCounterRef.current) return;
+        handlePos(pos, true);
+
+        watchIdRef.current = navigator.geolocation.watchPosition(
+          (nextPos) => {
+            if (myWatchSession !== watchSessionRef.current) return;
+            handlePos(nextPos, false);
+          },
+          () => {
+            // Keep the current verified actual position on transient watch errors
+          },
+          { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
         );
       },
       (err) => {
-        if (controller.signal.aborted || myReqId !== reqCounterRef.current) return;
-        void runIpFallback(err.message || 'GPS unavailable');
+        if (myWatchSession !== watchSessionRef.current || myReqId !== reqCounterRef.current) return;
+        setIsLocating(false);
+        setLiveOnlyMode(false);
+        setStatusMessage(
+          err.message ||
+            'Location permission denied. Enable location access to fetch live position.'
+        );
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
-  }, [resolveAndCommit]);
+  }, [clearWatch, resolveAndCommit]);
 
   const setFromMapClick = useCallback(
     (lat: number, lon: number) => {
+      clearWatch();
+      anchorRef.current = null;
+      setLiveOnlyMode(false);
       void resolveAndCommit(lat, lon, null, 'map-click', false);
     },
-    [resolveAndCommit]
+    [clearWatch, resolveAndCommit]
   );
 
   /**
    * Aligns atomic state to an externally selected location (e.g. search bar,
    * directory modal, or map anchor click) and cancels any in-flight GPS lookup
-   * so it can never overwrite the user's chosen place.
+   * or watchPosition stream so it can never overwrite the user's chosen place.
    */
   const syncExternalSelection = useCallback(
     (params: {
@@ -241,11 +286,14 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
       accuracyMeters?: number | null;
       source?: AtomicLocationSource;
     }) => {
+      clearWatch();
+      anchorRef.current = null;
       const nextReqId = ++reqCounterRef.current;
       abortRef.current?.abort();
       abortRef.current = null;
       setIsLocating(false);
       const nextSource = params.source ?? 'search';
+      setLiveOnlyMode(nextSource === 'gps');
       setActiveLocation({
         requestId: nextReqId,
         lat: params.lat,
@@ -265,24 +313,24 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
       });
       setStatusMessage(
         nextSource === 'gps' && params.accuracyMeters != null
-          ? `GPS synced (±${Math.round(params.accuracyMeters)}m)`
-          : nextSource === 'ip-fallback'
-          ? `Network location: ${params.label}`
+          ? `Live location locked (±${Math.round(params.accuracyMeters)}m)`
           : `Location set: ${params.label}`
       );
     },
-    []
+    [clearWatch]
   );
 
   useEffect(() => {
     return () => {
+      clearWatch();
       abortRef.current?.abort();
     };
-  }, []);
+  }, [clearWatch]);
 
   return {
     activeLocation,
     isLocating,
+    liveOnlyMode,
     statusMessage,
     relockGps,
     setFromMapClick,

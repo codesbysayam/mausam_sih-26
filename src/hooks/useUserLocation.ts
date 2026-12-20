@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { LocationRecord } from '../types';
 import { locationService } from '../services/locationService';
 import {
@@ -7,7 +7,6 @@ import {
   GeolocationServiceError,
   NearestStationResult,
 } from '../services/geolocationService';
-import { reverseGeocodeExact } from '../services/locationAndPoi';
 
 export type LocatingPhase =
   | 'idle'
@@ -61,57 +60,6 @@ export function useUserLocation(
   });
 
   const isGeolocationSupported = geolocationService.isGeolocationSupported();
-
-  // Auto-correct any previously saved DEVICE_GPS location whose city collapsed to a broad metro/wrong borough name
-  useEffect(() => {
-    if (locationSource !== 'DEVICE_GPS' || !selectedLocation?.id?.startsWith('gps-')) return;
-    if (!Number.isFinite(selectedLocation.lat) || !Number.isFinite(selectedLocation.lng)) return;
-
-    const controller = new AbortController();
-    let active = true;
-
-    reverseGeocodeExact(selectedLocation.lat, selectedLocation.lng, controller.signal)
-      .then((exact) => {
-        if (!active || !exact?.name) return;
-        // Never overwrite if the user manually switched location while this lookup was in flight
-        if (locationService.getLocationSource() !== 'DEVICE_GPS') return;
-        const currentCity = (selectedLocation.city || '').trim().toLowerCase();
-        const exactLocality = exact.suburbOrLocality.trim();
-        const exactDistrict = exact.district.trim();
-        const exactState = exact.state.trim();
-        const needsMetadataUpdate =
-          (!selectedLocation.streetLine && Boolean(exact.streetLine)) ||
-          (!selectedLocation.pincode && Boolean(exact.postcode)) ||
-          (!selectedLocation.locality && Boolean(exactLocality));
-        if (exactLocality.toLowerCase() === currentCity && !needsMetadataUpdate) return;
-
-        const refined: LocationRecord = {
-          ...selectedLocation,
-          city: exactLocality,
-          locality: exactLocality,
-          streetLine: exact.streetLine || selectedLocation.streetLine,
-          district: exactDistrict || selectedLocation.district,
-          state: exactState || selectedLocation.state,
-          pincode: exact.postcode || selectedLocation.pincode,
-          country: exact.country || selectedLocation.country,
-          name: exact.displayLabel,
-          displayName: exact.displayLabel,
-        };
-        const updated = locationService.setSelectedLocation(refined, 'DEVICE_GPS');
-        setSelectedLocationState(updated);
-        if (onLocationChanged) {
-          onLocationChanged(updated);
-        }
-      })
-      .catch(() => {
-        // Ignore abort / offline errors gracefully
-      });
-
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, []);
 
   const resetError = useCallback(() => {
     setLocateError(null);

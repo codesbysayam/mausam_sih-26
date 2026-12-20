@@ -1,0 +1,174 @@
+/* ====================================================================
+   MAUSAM — Unified Global Typography System
+   Exact font match with https://sayammukherjee.in/:
+     Display / UI Sans:       Manrope (400–800)
+     Editorial Serif Accent:  DM Serif Display (400, italic)
+     Telemetry & Monospace:   IBM Plex Mono (400–600, tabular-nums)
+   Loaded once in src/main.tsx before all component stylesheets.
+   ==================================================================== */
+
+:root {
+  /* Core Font Stacks (exact match from sayammukherjee.in) */
+  --font-display: "Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "DM Serif Display", Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Backward-compatible aliases so every module shares one source of truth */
+  --font-body: var(--font-sans);
+  --font-data: var(--font-mono);
+  --font: var(--font-sans);
+  --ms-font-display: var(--font-display);
+  --ms-font-sans: var(--font-sans);
+  --ms-font-serif: var(--font-serif);
+  --ms-font-mono: var(--font-mono);
+  --obs-font-sans: var(--font-sans);
+  --obs-font-mono: var(--font-mono);
+
+  /* Fluid Type Scale */
+  --text-hero: clamp(1.75rem, 2.8vw, 2.5rem);
+  --text-h1: clamp(1.35rem, 2vw, 1.85rem);
+  --text-h2: clamp(1.1rem, 1.4vw, 1.35rem);
+  --text-h3: 0.95rem;
+  --text-body: 0.875rem;      /* 14px */
+  --text-ui: 0.8125rem;       /* 13px */
+  --text-sm: 0.75rem;         /* 12px */
+  --text-xs: 0.6875rem;       /* 11px */
+  --text-micro: 0.625rem;     /* 10px */
+
+  /* Tracking & Line Heights (matched to sayammukherjee.in) */
+  --track-tight: -0.025em;
+  --track-hero: -0.035em;
+  --track-normal: 0;
+  --track-wide: 0.04em;
+  --track-caps: 0.1em;
+
+  --lead-tight: 1.08;
+  --lead-heading: 1.14;
+  --lead-snug: 1.25;
+  --lead-normal: 1.5;
+}
+
+/* Base Enforcement (kept inside @layer base so Tailwind utilities still win cleanly) */
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: var(--lead-normal);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body,
+  #root {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+  }
+
+  /* Force form controls & buttons to inherit typography instead of browser defaults */
+  button,
+  input,
+  select,
+  textarea,
+  optgroup,
+  option {
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    letter-spacing: inherit;
+  }
+
+  /* Semantic Headings */
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: var(--track-tight);
+    line-height: var(--lead-heading);
+  }
+
+  h1 { font-size: var(--text-h1); font-weight: 800; letter-spacing: var(--track-hero); line-height: var(--lead-tight); }
+  h2 { font-size: var(--text-h2); font-weight: 700; }
+  h3 { font-size: var(--text-h3); font-weight: 600; }
+
+  code,
+  pre,
+  kbd,
+  samp {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+}
+
+/* Explicit Display & Editorial Serif Classes */
+.font-display,
+.obs-brand-title,
+.obs-station-city,
+.mausam-station-title {
+  font-family: var(--font-display);
+  letter-spacing: var(--track-tight);
+  line-height: var(--lead-heading);
+}
+
+.font-serif-editorial {
+  font-family: var(--font-serif);
+  letter-spacing: -0.015em;
+  line-height: var(--lead-tight);
+}
+
+/* Monospace & Tabular Numeric Data */
+.font-mono,
+.obs-mono,
+.ms-tabular,
+.tabular-nums,
+.obs-station-temp,
+.obs-ctrl-btn,
+.obs-model-badge,
+.mausam-nav-status {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Micro & Uppercase Observatory Labels */
+.text-micro-caps,
+.obs-brand-sub,
+.obs-model-badge {
+  font-family: var(--font-mono);
+  font-size: var(--text-micro);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+/* UI Controls & Pills */
+.obs-btn,
+.mausam-nav-link,
+.mausam-rail-item {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  letter-spacing: var(--track-normal);
+}
+
+/* Search Input Consistency */
+.obs-search-input {
+  font-family: var(--font-sans);
+  font-size: var(--text-ui);
+  font-weight: 500;
+}
+
+/* MapLibre & Leaflet UI Font Normalization */
+.maplibregl-map,
+.maplibregl-popup-content,
+.maplibregl-ctrl,
+.leaflet-container,
+.leaflet-popup-content {
+  font-family: var(--font-sans) !important;
+}
+
+.maplibregl-ctrl-attrib,
+.leaflet-control-attribution {
+  font-family: var(--font-mono) !important;
+  font-size: 9.5px !important;
+  font-variant-numeric: tabular-nums lining-nums;
+}

@@ -22,7 +22,9 @@ import { LayerDock } from './LayerDock';
 import { WeatherHUD } from './WeatherHUD';
 import { ForecastTimeline } from './ForecastTimeline';
 import { FirstVisitGuide } from './FirstVisitGuide';
+import { MobileObservatoryDock, type MobilePanelId } from '../mausam/MobileObservatoryDock';
 import { useAtomicLocation } from '../../hooks/useAtomicLocation';
+import { MAX_LIVE_GEOCODE_KM } from '../../hooks/useActualLiveLocationOnly';
 import { useMinuteWeather } from '../../hooks/useMinuteWeather';
 import { useGoogleWeatherWithFallback } from '../../hooks/useGoogleWeatherWithFallback';
 import { resolveMicroLocation, type MicroLocationDetails } from '../../services/microLocation';
@@ -83,6 +85,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
     showControlsGuide,
     openControlsGuide,
     dismissControlsGuide,
+    setIsAlertDrawerOpen,
   } = useExperience();
 
   const { state: radarProvider } = useProvider<RadarApiResponse>('RADAR');
@@ -91,6 +94,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
   const [microLocation, setMicroLocation] = useState<MicroLocationDetails | null>(null);
   const [globalLocation, setGlobalLocation] = useState<GlobalResolvedLocation | null>(null);
   const [isRateLimited, setIsRateLimited] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState<MobilePanelId>('map');
 
   useEffect(() => subscribeRateLimitStatus(setIsRateLimited), []);
 
@@ -100,37 +104,11 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
   const { data: minuteWeather } = useMinuteWeather(validLat, validLng);
   const { weather: unifiedWeather } = useGoogleWeatherWithFallback(validLat, validLng);
 
-  useEffect(() => {
-    setMicroLocation(null);
-    setGlobalLocation(null);
-    if (validLat === null || validLng === null) {
-      return;
-    }
-    const controller = new AbortController();
-    let active = true;
-    void withTimeout(resolveMicroLocation(validLat, validLng, controller.signal), 4500, null)
-      .then((details) => {
-        if (!active || controller.signal.aborted || !details) return;
-        if (!isWithinGeocodeRadius(validLat, validLng, details.lat, details.lon)) return;
-        setMicroLocation(details);
-      });
-    void withTimeout(resolveGlobalLocation(validLat, validLng, controller.signal), 4500, null)
-      .then((resolved) => {
-        if (!active || controller.signal.aborted || !resolved) return;
-        if (!isWithinGeocodeRadius(validLat, validLng, resolved.lat, resolved.lon)) return;
-        setGlobalLocation(resolved);
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [validLat, validLng]);
-
   const atomicLocation = useAtomicLocation({
     onCommit: (loc, meta) => {
       const displayTitle = loc.subLabel ? `${loc.label}, ${loc.subLabel}` : loc.label;
       const nextRecord: LocationRecord = {
-        id: `${loc.source === 'ip-fallback' ? 'ip' : loc.source === 'map-click' ? 'pin' : 'live'}-${loc.lat.toFixed(5)}-${loc.lon.toFixed(5)}`,
+        id: `${loc.source === 'map-click' ? 'pin' : 'live'}-${loc.lat.toFixed(5)}-${loc.lon.toFixed(5)}`,
         city: loc.label,
         locality: loc.label,
         district: loc.district || loc.label,
@@ -145,9 +123,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
             : undefined,
         timezone: 'auto',
         weatherStation:
-          loc.source === 'ip-fallback'
-            ? `${loc.label} Network Estimate`
-            : loc.source === 'map-click'
+          loc.source === 'map-click'
             ? `${loc.label} Pinned`
             : `${loc.label} Live GPS`,
         name: displayTitle,
@@ -157,7 +133,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
       onSelectLocation(nextRecord, loc.source === 'map-click' ? 'MANUAL_SEARCH' : 'DEVICE_GPS');
 
       if (meta.shouldFlyCamera) {
-        flyCameraTo(loc.lat, loc.lon, 2.9, loc.source === 'ip-fallback' ? 10 : 12.5);
+        flyCameraTo(loc.lat, loc.lon, 2.9, 12.5);
       }
 
       if (typeof window !== 'undefined' && loc.source !== 'map-click') {
@@ -165,6 +141,34 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
       }
     },
   });
+
+  // Skip parallel reverse-geocode lookups while liveOnlyMode is active so only
+  // the strict live GPS fix (<= 1.5 km geocode guard) defines the label & coords.
+  useEffect(() => {
+    setMicroLocation(null);
+    setGlobalLocation(null);
+    if (atomicLocation.liveOnlyMode || validLat === null || validLng === null) {
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    void withTimeout(resolveMicroLocation(validLat, validLng, controller.signal), 4500, null)
+      .then((details) => {
+        if (!active || controller.signal.aborted || !details) return;
+        if (!isWithinGeocodeRadius(validLat, validLng, details.lat, details.lon, MAX_LIVE_GEOCODE_KM)) return;
+        setMicroLocation(details);
+      });
+    void withTimeout(resolveGlobalLocation(validLat, validLng, controller.signal), 4500, null)
+      .then((resolved) => {
+        if (!active || controller.signal.aborted || !resolved) return;
+        if (!isWithinGeocodeRadius(validLat, validLng, resolved.lat, resolved.lon, MAX_LIVE_GEOCODE_KM)) return;
+        setGlobalLocation(resolved);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [atomicLocation.liveOnlyMode, validLat, validLng]);
 
   // Keep atomicLocation locked to any external selection (Search, Map click, Header GPS, Hub click)
   // and immediately cancel any superseded in-flight GPS lookup so stale coords can never leak back.
@@ -269,7 +273,12 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
   ]);
 
   return (
-    <div id="mausam-explore-workspace" data-theme="dark-workspace" className="mausam-explore-stage">
+    <div
+      id="mausam-explore-workspace"
+      data-theme="dark-workspace"
+      data-mobile-panel={mobilePanel}
+      className="mausam-explore-stage ms-mobile-dock-active"
+    >
       {/* Primary Atmospheric Observatory Stage: Lazy-loaded so HUD paints instantly */}
       <ErrorBoundary
         scope="widget"
@@ -314,11 +323,18 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
                 atomicLocation.setFromMapClick(lat, lng);
               }}
               activeLocationLabel={
+                atomicLocation.liveOnlyMode &&
+                atomicLocation.activeLocation &&
                 validLat !== null &&
                 validLng !== null &&
-                globalLocation &&
-                globalLocation.source !== 'COORDINATES_ONLY' &&
-                isWithinGeocodeRadius(validLat, validLng, globalLocation.lat, globalLocation.lon)
+                Math.abs(atomicLocation.activeLocation.lat - validLat) < 0.0002 &&
+                Math.abs(atomicLocation.activeLocation.lon - validLng) < 0.0002
+                  ? atomicLocation.activeLocation.label
+                  : validLat !== null &&
+                    validLng !== null &&
+                    globalLocation &&
+                    globalLocation.source !== 'COORDINATES_ONLY' &&
+                    isWithinGeocodeRadius(validLat, validLng, globalLocation.lat, globalLocation.lon, MAX_LIVE_GEOCODE_KM)
                   ? globalLocation.primaryArea
                   : microLocation?.microName || selectedLocation.locality || selectedLocation.city
               }
@@ -338,7 +354,11 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
       </ErrorBoundary>
 
       {/* Scientific Atmospheric Observatory HUD Overlays */}
-      <LayerDock onSelectLocation={onSelectLocation} />
+      <LayerDock
+        onSelectLocation={onSelectLocation}
+        externalMobileOpen={mobilePanel === 'layers'}
+        onExternalMobileClose={() => setMobilePanel('map')}
+      />
 
       <WeatherHUD
         selectedLocation={selectedLocation}
@@ -346,18 +366,20 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         cyclonePayload={cyclonePayload}
         accuracyMeters={activeAccuracyMeters}
         microLocation={
+          !atomicLocation.liveOnlyMode &&
           validLat !== null &&
           validLng !== null &&
           microLocation &&
-          isWithinGeocodeRadius(validLat, validLng, microLocation.lat, microLocation.lon)
+          isWithinGeocodeRadius(validLat, validLng, microLocation.lat, microLocation.lon, MAX_LIVE_GEOCODE_KM)
             ? microLocation
             : null
         }
         globalLocation={
+          !atomicLocation.liveOnlyMode &&
           validLat !== null &&
           validLng !== null &&
           globalLocation &&
-          isWithinGeocodeRadius(validLat, validLng, globalLocation.lat, globalLocation.lon)
+          isWithinGeocodeRadius(validLat, validLng, globalLocation.lat, globalLocation.lon, MAX_LIVE_GEOCODE_KM)
             ? globalLocation
             : null
         }
@@ -366,7 +388,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
           validLat !== null &&
           validLng !== null &&
           unifiedWeather &&
-          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon)
+          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
             ? unifiedWeather.source
             : 'OPEN_METEO'
         }
@@ -374,7 +396,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
           validLat !== null &&
           validLng !== null &&
           unifiedWeather?.source === 'GOOGLE_WEATHER' &&
-          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon)
+          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
             ? unifiedWeather
             : null
         }
@@ -384,12 +406,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
           isLocating: atomicLocation.isLocating,
           statusMessage: atomicLocation.statusMessage,
           isDropPinMode,
-          isIpFallback:
-            atomicLocation.activeLocation?.source === 'ip-fallback' &&
-            validLat !== null &&
-            validLng !== null &&
-            Math.abs(atomicLocation.activeLocation.lat - validLat) < 0.0002 &&
-            Math.abs(atomicLocation.activeLocation.lon - validLng) < 0.0002,
+          isIpFallback: false,
           onRelock: () => {
             setIsDropPinMode(false);
             atomicLocation.relockGps();
@@ -405,6 +422,8 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         onSelectLocation={onSelectLocation}
         onInspectInAnalyze={onOpenAnalyzeTab}
         onOpenAskMausam={onOpenAskMausam}
+        externalMobileOpen={mobilePanel === 'weather'}
+        onExternalMobileClose={() => setMobilePanel('map')}
       />
 
       <ForecastTimeline
@@ -413,7 +432,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
           validLat !== null &&
           validLng !== null &&
           unifiedWeather?.source === 'GOOGLE_WEATHER' &&
-          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon)
+          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
             ? {
                 ...weatherBundle.current,
                 temp: unifiedWeather.tempC,
@@ -436,6 +455,32 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
       />
 
       <FirstVisitGuide />
+
+      <MobileObservatoryDock
+        activePanel={mobilePanel}
+        onSelectPanel={setMobilePanel}
+        tempLabel={(() => {
+          const t =
+            unifiedWeather?.source === 'GOOGLE_WEATHER' &&
+            validLat !== null &&
+            validLng !== null &&
+            isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
+              ? unifiedWeather.tempC
+              : minuteWeather?.tempC ?? weatherBundle.current.temp;
+          return typeof t === 'number' && Number.isFinite(t) ? `${Math.round(t)}°C` : 'Weather';
+        })()}
+        alertCount={Array.isArray(weatherBundle.alerts) ? weatherBundle.alerts.length : 0}
+        rendererMode={rendererMode}
+        mapProjection={mapProjection}
+        onSetProjection={(renderer, proj) => {
+          setRendererMode(renderer);
+          setMapProjection(proj);
+        }}
+        onRecenterWorld={recenterWorld}
+        onOpenAlerts={() => setIsAlertDrawerOpen(true)}
+        onOpenAskMausam={onOpenAskMausam}
+        onOpenControlsGuide={openControlsGuide}
+      />
 
       {isRateLimited && (
         <div

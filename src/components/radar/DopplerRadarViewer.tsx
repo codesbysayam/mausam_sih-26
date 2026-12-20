@@ -434,7 +434,7 @@ function TacticalOverlaysController({
         const labelMarker = L.marker([labelLat, labelLng], {
           icon: L.divIcon({
             className: 'radar-leaflet-label',
-            html: `<div style="color:#3B82F6; font-family:monospace; font-size:10px; font-weight:700; text-shadow:0 1px 3px #000; background:rgba(9, 10, 15, 0.85); padding:1px 4px; border-radius:3px; border:1px solid rgba(59, 130, 246, 0.3); transform:translate(-50%,-50%); white-space:nowrap;">${r} km</div>`,
+            html: `<div style="color:#3B82F6; font-family:var(--font-mono); font-size:10px; font-weight:700; text-shadow:0 1px 3px #000; background:rgba(9, 10, 15, 0.85); padding:1px 4px; border-radius:3px; border:1px solid rgba(59, 130, 246, 0.3); transform:translate(-50%,-50%); white-space:nowrap;">${r} km</div>`,
           }),
           interactive: false,
         });
@@ -478,7 +478,7 @@ function TacticalOverlaysController({
             className: 'radar-azimuth-label',
             html: `<div style="color:${
               az % 90 === 0 ? '#3B82F6' : '#898B83'
-            }; font-family:monospace; font-size:9px; font-weight:700; text-shadow:0 1px 2px #000; background:rgba(9, 10, 15, 0.85); padding:1px 3px; border-radius:2px; border:1px solid rgba(17, 19, 27, 0.9); transform:translate(-50%,-50%); white-space:nowrap;">${cardinalName}</div>`,
+            }; font-family:var(--font-mono); font-size:9px; font-weight:700; text-shadow:0 1px 2px #000; background:rgba(9, 10, 15, 0.85); padding:1px 3px; border-radius:2px; border:1px solid rgba(17, 19, 27, 0.9); transform:translate(-50%,-50%); white-space:nowrap;">${cardinalName}</div>`,
           }),
           interactive: false,
         });
@@ -573,7 +573,7 @@ function TacticalOverlaysController({
 
     const centerMarker = L.marker([centerLat, centerLng], { icon: centerIcon, zIndexOffset: 1000 });
     centerMarker.bindPopup(`
-      <div style="font-family:sans-serif; color:#090A0F; padding:4px;">
+      <div style="font-family:var(--font-sans); color:#090A0F; padding:4px;">
         <h4 style="margin:0; font-weight:bold; font-size:13px;">${station.name}</h4>
         <div style="font-size:11px; color:#898B83; margin-top:2px;">Station Code: <strong>${station.code}</strong> • Band: ${station.band}</div>
         <div style="font-size:10px; color:#898B83; margin-top:4px;">Coordinates: ${formatCoordinatePair(station.lat, station.lng, 4)}</div>

@@ -656,7 +656,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
                     fill={isSelected ? '#3B82F6' : '#FFFFFF'}
                     fontSize={isSelected ? '12' : '10'}
                     fontWeight={isSelected ? 'bold' : 'normal'}
-                    fontFamily="Noto Sans, system-ui, sans-serif"
+                    fontFamily="var(--font-sans)"
                     className="drop-shadow-md select-none pointer-events-none"
                   >
                     {station.district} ({station.temp}°C)

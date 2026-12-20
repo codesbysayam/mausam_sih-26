@@ -765,7 +765,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <XAxis
                 dataKey="time"
                 stroke="#898B83"
-                tick={{ fill: '#898B83', fontSize: 11, fontFamily: 'Noto Sans, sans-serif' }}
+                tick={{ fill: '#898B83', fontSize: 11, fontFamily: 'var(--font-mono)' }}
                 tickLine={{ stroke: 'rgba(226, 219, 200,0.12)' }}
                 interval={2}
               />
@@ -774,7 +774,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 yAxisId="left"
                 domain={[15, 42]}
                 stroke="#FFB703"
-                tick={{ fill: '#FFB703', fontSize: 11, fontFamily: 'Noto Sans, sans-serif' }}
+                tick={{ fill: '#FFB703', fontSize: 11, fontFamily: 'var(--font-mono)' }}
                 tickLine={{ stroke: 'rgba(226, 219, 200,0.12)' }}
                 unit="°"
                 hide={chartMode === 'humidity'}
@@ -785,7 +785,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 orientation="right"
                 domain={[30, 100]}
                 stroke="#3B82F6"
-                tick={{ fill: '#3B82F6', fontSize: 11, fontFamily: 'Noto Sans, sans-serif' }}
+                tick={{ fill: '#3B82F6', fontSize: 11, fontFamily: 'var(--font-mono)' }}
                 tickLine={{ stroke: 'rgba(226, 219, 200,0.12)' }}
                 unit="%"
                 hide={chartMode === 'temp'}
@@ -829,7 +829,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 wrapperStyle={{
                   paddingTop: 10,
                   fontSize: 12,
-                  fontFamily: 'Noto Sans, sans-serif',
+                  fontFamily: 'var(--font-mono)',
                 }}
               />
 

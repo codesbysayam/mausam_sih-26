@@ -229,18 +229,18 @@ export const WeatherCropResponse: React.FC<WeatherCropResponseProps> = ({
               <CartesianGrid stroke="#1E2E40" strokeDasharray="3 3" vertical={false} />
               <XAxis
                 dataKey="day"
-                tick={{ fill: '#94A3B8', fontSize: 11, fontFamily: 'monospace' }}
+                tick={{ fill: '#94A3B8', fontSize: 11, fontFamily: 'var(--font-mono)' }}
                 stroke="#2F3534"
               />
               <YAxis
                 yAxisId="left"
-                tick={{ fill: '#94A3B8', fontSize: 11, fontFamily: 'monospace' }}
+                tick={{ fill: '#94A3B8', fontSize: 11, fontFamily: 'var(--font-mono)' }}
                 stroke="#2F3534"
               />
               <YAxis
                 yAxisId="right"
                 orientation="right"
-                tick={{ fill: '#898B83', fontSize: 11, fontFamily: 'monospace' }}
+                tick={{ fill: '#898B83', fontSize: 11, fontFamily: 'var(--font-mono)' }}
                 stroke="#2F3534"
               />
               <Tooltip
@@ -249,14 +249,14 @@ export const WeatherCropResponse: React.FC<WeatherCropResponseProps> = ({
                   borderColor: '#1E2E40',
                   borderRadius: '16px',
                   fontSize: '12px',
-                  fontFamily: 'monospace',
+                  fontFamily: 'var(--font-mono)',
                 }}
               />
               <Legend
                 wrapperStyle={{
                   paddingTop: '10px',
                   fontSize: '11px',
-                  fontFamily: 'monospace',
+                  fontFamily: 'var(--font-mono)',
                 }}
               />
               {(activeMetric === 'all' || activeMetric === 'rain') && (

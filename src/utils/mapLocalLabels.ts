@@ -116,6 +116,7 @@ export function ensureLocalPlacesLayer(map: MapLibreMap): void {
           'text-field': ['get', 'name'],
           'text-font': [...MAUSAM_MAP_FONT],
           'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10, 14, 12, 16, 13.5],
+          'text-letter-spacing': 0.02,
           'text-anchor': 'center',
           'text-optional': true,
           'text-allow-overlap': false,
@@ -125,7 +126,7 @@ export function ensureLocalPlacesLayer(map: MapLibreMap): void {
         paint: {
           'text-color': '#cbd5e1',
           'text-halo-color': '#05080f',
-          'text-halo-width': 1.5,
+          'text-halo-width': 1.6,
         },
       },
       map.getLayer('mausam-anchor-halo') ? 'mausam-anchor-halo' : undefined

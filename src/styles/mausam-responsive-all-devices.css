@@ -1,0 +1,539 @@
+/* ====================================================================
+   MAUSAM — Full Multi-Device & Every-Aspect-Ratio Responsive System
+   Loaded after multi-device.css so viewport & mobile dock rules apply
+   cleanly across:
+     - Phone Portrait (320px–639px, 9:16 / 9:20)
+     - Phone Landscape & Short Viewports (max-height: 540px)
+     - Tablet Portrait & Landscape (640px–1023px, 4:3 / 3:4)
+     - Laptop & Desktop (1024px–2099px, 16:9 / 16:10)
+     - Ultrawide (2100px+ / 2560px+, 21:9)
+
+   IMPORTANT: Vertical scrolling in Analyze and Classic modes is
+   strictly preserved — viewport locking applies ONLY to Explore mode.
+   ==================================================================== */
+
+:root {
+  --ms-z-map: 0;
+  --ms-z-hud: 20;
+  --ms-z-timeline: 28;
+  --ms-z-dock: 35;
+  --ms-z-sheet: 42;
+  --ms-z-header: 45;
+  --ms-z-modal: 60;
+
+  --ms-safe-top: env(safe-area-inset-top, 0px);
+  --ms-safe-right: env(safe-area-inset-right, 0px);
+  --ms-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ms-safe-left: env(safe-area-inset-left, 0px);
+
+  --ms-mobile-dock-h: 60px;
+}
+
+/* Scoped Explore viewport lock (Analyze & Classic keep full vertical scroll) */
+#mausam-explore-workspace.mausam-explore-stage {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100svh;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* Universal overflow & flex shrink containment */
+.mausam-explore-stage,
+.mausam-explore-stage *,
+.explore-brand-bar,
+.explore-brand-bar * {
+  min-width: 0;
+}
+
+/* Mobile Dock base (hidden on tablet/desktop by default) */
+.ms-mobile-dock,
+.ms-mobile-sheet,
+.ms-mobile-sheet-backdrop {
+  display: none;
+}
+
+@media (max-width: 639px), (max-height: 540px) and (orientation: landscape) {
+  .ms-mobile-sheet-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--ms-z-sheet) - 1);
+    background: rgba(4, 7, 13, 0.48);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+
+  .ms-mobile-sheet {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: max(8px, var(--ms-safe-left));
+    right: max(8px, var(--ms-safe-right));
+    bottom: calc(var(--ms-mobile-dock-h) + var(--ms-safe-bottom) + 8px);
+    z-index: var(--ms-z-sheet);
+    max-height: min(68dvh, calc(100dvh - var(--explore-header-height, 100px) - var(--ms-mobile-dock-h) - var(--ms-safe-bottom) - 24px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 16px;
+  }
+}
+
+.ms-mobile-sheet-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.35);
+  margin: 0 auto 8px;
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------
+   PHONE PORTRAIT (320px–639px, 9:16 / 9:20)
+   Compact 2-row header + full-screen map + unified bottom dock.
+   All secondary panels (Weather, Layers, Timeline, More) live cleanly
+   inside the dock sheets for ~78–82% unobstructed map canvas!
+   -------------------------------------------------------------------- */
+@media (max-width: 639px) {
+  .explore-brand-bar {
+    top: max(6px, var(--ms-safe-top));
+    left: max(8px, var(--ms-safe-left));
+    right: max(8px, var(--ms-safe-right));
+    z-index: var(--ms-z-header);
+  }
+
+  /* Tight 2-row mobile header:
+     Row 1: [Mode Switcher] + [Brand chip] (or Brand + Search full width)
+     Row 2: [Search + GPS] */
+  .explore-obs-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'left right'
+      'center center';
+    align-items: center;
+    gap: 6px;
+  }
+
+  .explore-zone-left {
+    width: auto;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .explore-zone-left .explore-actions-cluster {
+    display: none !important;
+  }
+
+  .explore-zone-left > div > button {
+    min-height: 40px;
+    padding: 0 10px;
+    border-radius: 12px;
+  }
+
+  .explore-zone-right {
+    justify-content: flex-end;
+    width: auto;
+  }
+
+  .explore-zone-right .explore-mode-switcher {
+    width: auto;
+    padding: 3px;
+    gap: 2px;
+  }
+
+  .explore-zone-right .explore-mode-switcher button {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  /* Center zone becomes sleek full-width search bar on Row 2 */
+  .explore-zone-center {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .explore-zone-center > div:first-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .explore-zone-center > div:first-child > div {
+    min-height: 40px;
+    padding-left: 12px;
+    padding-right: 6px;
+  }
+
+  .explore-zone-center input {
+    font-size: 13px;
+  }
+
+  .explore-zone-center button[aria-label="Detect my location via GPS"] {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  /* Projection toggle stays compact in More sheet on tiny phones so map stays tall */
+  .explore-zone-center > [aria-label="Map projection mode"] {
+    display: none !important;
+  }
+
+  /* Hide redundant floating triggers when controlled by MobileObservatoryDock */
+  .ms-mobile-dock-active .explore-layer-mobile,
+  .ms-mobile-dock-active .explore-weather-mobile {
+    display: none !important;
+  }
+
+  /* Timeline slides cleanly above Mobile Dock only when user selects Timeline tab */
+  .ms-mobile-dock-active .explore-forecast-timeline {
+    left: max(8px, var(--ms-safe-left));
+    right: max(8px, var(--ms-safe-right));
+    bottom: calc(var(--ms-mobile-dock-h) + var(--ms-safe-bottom) + 8px);
+    z-index: var(--ms-z-sheet);
+  }
+
+  .ms-mobile-dock-active:not([data-mobile-panel="timeline"]) .explore-forecast-timeline {
+    display: none !important;
+  }
+
+  .ms-mobile-dock-active .explore-forecast-timeline > div {
+    padding: 10px 12px;
+    gap: 8px;
+    border-radius: 14px;
+  }
+
+  /* Raise inspected feature toast above mobile dock */
+  .ms-mobile-dock-active .explore-inspected-toast {
+    bottom: calc(var(--ms-mobile-dock-h) + var(--ms-safe-bottom) + 12px);
+    width: calc(100vw - 16px - var(--ms-safe-left) - var(--ms-safe-right));
+    min-width: 0;
+    z-index: var(--ms-z-dock);
+  }
+
+  /* Raise MapLibre controls & attribution above mobile bottom dock */
+  .ms-mobile-dock-active .maplibregl-ctrl-bottom-right,
+  .ms-mobile-dock-active .maplibregl-ctrl-bottom-left,
+  .ms-mobile-dock-active .leaflet-bottom {
+    bottom: calc(var(--ms-mobile-dock-h) + var(--ms-safe-bottom) + 8px) !important;
+  }
+
+  .ms-mobile-dock-active .maplibregl-ctrl-bottom-right {
+    right: max(8px, var(--ms-safe-right)) !important;
+  }
+
+  .ms-mobile-dock-active .maplibregl-ctrl-bottom-left {
+    left: max(8px, var(--ms-safe-left)) !important;
+  }
+
+  /* Show unified bottom dock on phones */
+  .ms-mobile-dock {
+    position: fixed;
+    left: max(8px, var(--ms-safe-left));
+    right: max(8px, var(--ms-safe-right));
+    bottom: max(8px, var(--ms-safe-bottom));
+    z-index: var(--ms-z-dock);
+    height: var(--ms-mobile-dock-h);
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 16px;
+    background: rgba(8, 13, 24, 0.94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68);
+  }
+
+  .ms-mobile-dock-btn {
+    min-height: 48px;
+    min-width: 40px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+    position: relative;
+  }
+
+  .ms-mobile-dock-btn.is-active {
+    background: rgba(37, 99, 235, 0.22);
+    color: #f8fafc;
+    box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.45);
+  }
+
+  .ms-mobile-dock-btn.is-active svg {
+    color: #60a5fa;
+  }
+}
+
+/* Ultra-narrow phones (320px–374px) */
+@media (max-width: 374px) {
+  .explore-zone-right .explore-mode-switcher button {
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+
+  .explore-zone-left > div > button {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .ms-mobile-dock-btn {
+    font-size: 9.5px;
+    gap: 2px;
+  }
+}
+
+/* --------------------------------------------------------------------
+   PHONE LANDSCAPE & SHORT VIEWPORTS (max-height: 540px)
+   Single-row top bar + slim bottom dock + side-anchored sheets so the
+   panoramic atmospheric map stays wide open.
+   -------------------------------------------------------------------- */
+@media (max-height: 540px) and (orientation: landscape) {
+  :root {
+    --ms-mobile-dock-h: 50px;
+  }
+
+  .explore-brand-bar {
+    top: max(6px, var(--ms-safe-top));
+    left: max(8px, var(--ms-safe-left));
+    right: max(8px, var(--ms-safe-right));
+    z-index: var(--ms-z-header);
+  }
+
+  .explore-obs-grid {
+    display: grid;
+    grid-template-columns: auto minmax(180px, 1fr) auto;
+    grid-template-areas: 'left center right';
+    align-items: center;
+    gap: 8px;
+  }
+
+  .explore-zone-left .explore-actions-cluster {
+    display: none !important;
+  }
+
+  .explore-zone-center {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .explore-zone-center > [aria-label="Map projection mode"] {
+    display: none !important;
+  }
+
+  .explore-zone-center > div:first-child > div {
+    min-height: 36px;
+  }
+
+  .explore-zone-right .explore-mode-switcher button {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  .ms-mobile-dock-active .explore-layer-rail,
+  .ms-mobile-dock-active .explore-weather-hud,
+  .ms-mobile-dock-active .explore-layer-mobile,
+  .ms-mobile-dock-active .explore-weather-mobile {
+    display: none !important;
+  }
+
+  .ms-mobile-dock-active .explore-forecast-timeline {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: min(600px, calc(100vw - 24px - var(--ms-safe-left) - var(--ms-safe-right)));
+    bottom: calc(var(--ms-mobile-dock-h) + var(--ms-safe-bottom) + 6px);
+    z-index: var(--ms-z-sheet);
+  }
+
+  .ms-mobile-dock-active:not([data-mobile-panel="timeline"]) .explore-forecast-timeline {
+    display: none !important;
+  }
+
+  .ms-mobile-sheet {
+    left: auto;
+    right: max(10px, var(--ms-safe-right));
+    width: min(370px, calc(100vw - 24px));
+    max-height: calc(100dvh - 114px - var(--ms-safe-bottom));
+    bottom: calc(var(--ms-mobile-dock-h) + var(--ms-safe-bottom) + 6px);
+  }
+
+  .ms-mobile-dock {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(6px, var(--ms-safe-bottom));
+    z-index: var(--ms-z-dock);
+    height: var(--ms-mobile-dock-h);
+    width: min(440px, calc(100vw - 20px - var(--ms-safe-left) - var(--ms-safe-right)));
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: rgba(8, 13, 24, 0.94);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+  }
+
+  .ms-mobile-dock-btn {
+    min-height: 40px;
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    border-radius: 999px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .ms-mobile-dock-btn.is-active {
+    background: rgba(37, 99, 235, 0.24);
+    color: #f8fafc;
+    box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.45);
+  }
+
+  .ms-mobile-dock-active .maplibregl-ctrl-bottom-right,
+  .ms-mobile-dock-active .maplibregl-ctrl-bottom-left {
+    bottom: calc(var(--ms-mobile-dock-h) + var(--ms-safe-bottom) + 6px) !important;
+  }
+}
+
+/* --------------------------------------------------------------------
+   TABLET PORTRAIT & LANDSCAPE (640px–1023px, min-height > 540px)
+   Balanced floating HUD, non-overlapping header & bottom dock.
+   -------------------------------------------------------------------- */
+@media (min-width: 640px) and (max-width: 1023px) and (min-height: 541px) {
+  .explore-brand-bar {
+    top: max(10px, var(--ms-safe-top));
+    left: max(12px, var(--ms-safe-left));
+    right: max(12px, var(--ms-safe-right));
+  }
+
+  .explore-layer-mobile > button {
+    min-height: 40px;
+  }
+
+  .explore-weather-mobile {
+    bottom: calc(104px + var(--ms-safe-bottom));
+  }
+
+  .explore-forecast-timeline {
+    width: min(700px, calc(100vw - 24px - var(--ms-safe-left) - var(--ms-safe-right)));
+    bottom: max(10px, var(--ms-safe-bottom));
+  }
+
+  /* Guarantee comfortable touch targets on tablet */
+  .explore-obs-grid button {
+    min-height: 36px;
+  }
+}
+
+/* --------------------------------------------------------------------
+   DESKTOP & LAPTOP (1024px–2099px, 16:9 / 16:10)
+   Ensure balanced non-overlapping spacing for Layers, Station Card,
+   and ForecastTimeline.
+   -------------------------------------------------------------------- */
+@media (min-width: 1024px) and (max-width: 2099px) {
+  .explore-weather-hud-card {
+    width: clamp(268px, 22vw, 316px);
+  }
+
+  .explore-forecast-timeline {
+    width: min(
+      720px,
+      calc(100vw - clamp(228px, 18.5vw, 252px) - clamp(268px, 22vw, 316px) - 56px)
+    );
+  }
+}
+
+/* --------------------------------------------------------------------
+   ULTRAWIDE (2100px+ / 2560px+, 21:9)
+   Center HUD bounds inside safe frame while map canvas fills 100vw.
+   -------------------------------------------------------------------- */
+@media (min-width: 2100px) {
+  .explore-brand-bar {
+    left: max(20px, calc((100vw - 1960px) / 2));
+    right: max(20px, calc((100vw - 1960px) / 2));
+  }
+
+  .explore-layer-rail {
+    left: max(20px, calc((100vw - 1960px) / 2));
+  }
+
+  .explore-weather-hud,
+  .obs-live-corner-pill {
+    right: max(20px, calc((100vw - 1960px) / 2));
+  }
+
+  .explore-weather-hud-card {
+    width: 332px;
+  }
+
+  .explore-forecast-timeline {
+    width: min(820px, 46vw);
+  }
+}
+
+/* --------------------------------------------------------------------
+   ANALYZE & CLASSIC WORKSPACES — Preserve full vertical scroll & polish
+   -------------------------------------------------------------------- */
+#mausam-analyze-workspace,
+#mausam-classic-workspace {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+  overflow-y: visible;
+  padding-bottom: calc(2.75rem + var(--ms-safe-bottom));
+}
+
+/* Touch device tap-highlight cleanup */
+@media (pointer: coarse) {
+  button,
+  a,
+  [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Guarantee numeric stability across all HUD counters & readouts */
+.explore-weather-hud strong,
+.explore-weather-hud .tabular-nums,
+.ms-mobile-sheet strong,
+.ms-mobile-sheet .tabular-nums,
+.explore-forecast-timeline .tabular-nums {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+}

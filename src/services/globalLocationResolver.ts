@@ -4,7 +4,7 @@
 // or country fallbacks:
 //   1) Secure backend proxy /api/geocode/google (if configured)
 //   2) OpenStreetMap Nominatim (zoom=18&addressdetails=1) with strict
-//      Haversine <= 3 km sanity check
+//      Haversine <= 1.5 km sanity check
 //   3) Clean formatted global coordinates (no fabricated place names)
 // ====================================================================
 
@@ -27,7 +27,7 @@ export interface GlobalResolvedLocation {
   source: 'GOOGLE_GEOCODE' | 'OSM_NOMINATIM' | 'COORDINATES_ONLY';
 }
 
-export const MAX_GLOBAL_GEOCODE_DISTANCE_KM = 3;
+export const MAX_GLOBAL_GEOCODE_DISTANCE_KM = 1.5;
 
 export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
@@ -180,7 +180,7 @@ export async function resolveGlobalLocation(
     }
   }
 
-  // 2) Global OSM Nominatim fallback with strict <= 3 km distance verification & rate-limit guard
+  // 2) Global OSM Nominatim fallback with strict <= 1.5 km distance verification & rate-limit guard
   const nomCacheKey = `nom_rev_${key}`;
   try {
     const cachedNom = getCachedValue<Record<string, any>>(nomCacheKey);

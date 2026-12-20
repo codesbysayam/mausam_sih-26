@@ -196,7 +196,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
           html: `
             <div style="position:relative;display:flex;align-items:center;justify-content:center;">
               <div style="width:10px;height:10px;border-radius:9999px;background:${dotColor};border:2px solid #F0EEE7;"></div>
-              <div style="position:absolute;top:-22px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:4px;background:rgba(11,12,13,0.92);border:1px solid #2F3534;font-size:9px;font-family:monospace;color:${dotColor};pointer-events:none;">
+              <div style="position:absolute;top:-22px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:1px 6px;border-radius:4px;background:rgba(11,12,13,0.92);border:1px solid #2F3534;font-size:9px;font-family:var(--font-mono);color:${dotColor};pointer-events:none;">
                 ${station.name.replace(' DWR', '')}
               </div>
             </div>
@@ -207,7 +207,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
 
         const marker = L.marker([station.lat, station.lng], { icon: radarIcon });
         marker.bindPopup(`
-          <div style="font-family:monospace;font-size:12px;color:#171B19;padding:4px;min-width:210px;">
+          <div style="font-family:var(--font-mono);font-size:12px;color:#171B19;padding:4px;min-width:210px;">
             <strong style="color:#9C7B42;">${station.name}</strong><br/>
             <span>State: ${station.state}</span><br/>
             <span>Classification: <strong>${station.sectorType}</strong></span><br/>
@@ -267,7 +267,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
           });
           const m = L.marker([pt.latitude, pt.longitude], { icon: ptIcon });
           m.bindTooltip(`
-            <div style="font-family:monospace;font-size:11px;">
+            <div style="font-family:var(--font-mono);font-size:11px;">
               <strong>${pt.time.slice(5, 16).replace('T', ' ')} IST</strong><br/>
               ${pt.locationName || pt.expectedClassification}
             </div>
@@ -299,7 +299,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
           });
           const m = L.marker([pt.latitude, pt.longitude], { icon: ptIcon });
           m.bindTooltip(`
-            <div style="font-family:monospace;font-size:11px;">
+            <div style="font-family:var(--font-mono);font-size:11px;">
               <strong>Forecast: ${pt.time.slice(5, 16).replace('T', ' ')} IST</strong><br/>
               ${pt.expectedClassification}<br/>
               Wind: ${pt.windSpeed || '—'}
@@ -329,7 +329,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
       });
 
       centerMarker.bindPopup(`
-        <div style="font-family:monospace;font-size:12px;color:#090A0F;min-width:200px;">
+        <div style="font-family:var(--font-mono);font-size:12px;color:#090A0F;min-width:200px;">
           <strong style="color:${systemColor};">${activeSystem.classification}</strong><br/>
           <span style="font-size:11px;color:#475569;">${activeSystem.name}</span><br/>
           <hr style="margin:4px 0;border:0;border-top:1px solid #CBD5E1;"/>
@@ -386,7 +386,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
           <div style="width:22px;height:22px;border-radius:9999px;background:rgba(11,12,13,0.92);border:3px solid ${badgeColor};box-shadow:0 0 0 4px rgba(245,158,11,0.28);display:flex;align-items:center;justify-content:center;">
             <div style="width:7px;height:7px;border-radius:9999px;background:${badgeColor};"></div>
           </div>
-          <div style="position:absolute;top:-26px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:2px 7px;border-radius:5px;background:rgba(11,12,13,0.94);border:1px solid ${badgeColor};color:#F0EEE7;font-family:monospace;font-size:10px;font-weight:700;pointer-events:none;">
+          <div style="position:absolute;top:-26px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:2px 7px;border-radius:5px;background:rgba(11,12,13,0.94);border:1px solid ${badgeColor};color:#F0EEE7;font-family:var(--font-mono);font-size:10px;font-weight:700;pointer-events:none;">
             ${activeFrame.dataType} · ${activeFrame.displayTime}
           </div>
         </div>
@@ -401,7 +401,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
     });
 
     playheadMarker.bindPopup(`
-      <div style="font-family:monospace;font-size:12px;color:#090A0F;min-width:210px;">
+      <div style="font-family:var(--font-mono);font-size:12px;color:#090A0F;min-width:210px;">
         <strong style="color:#B45309;">${activeFrame.dataType} TRACK FIX</strong><br/>
         <span>${activeFrame.displayTime}</span><br/>
         <hr style="margin:4px 0;border:0;border-top:1px solid #CBD5E1;"/>

@@ -41,7 +41,7 @@ export const ReportPreviewDrawer: React.FC<ReportPreviewDrawerProps> = ({
     <style>
       @page { size: A4 portrait; margin: 20mm; }
       body {
-        font-family: "Times New Roman", Times, Georgia, serif;
+        font-family: "Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         color: #111;
         background: #FFF;
         line-height: 1.5;

@@ -127,14 +127,14 @@ const CoastalMarineMiniMap: React.FC<{
       className: 'mausam-marine-buoy-marker',
       html: `
         <div style="display:flex;align-items:center;gap:6px;transform:translate(-10px,-50%);">
-          <div style="width:20px;height:20px;border-radius:9999px;background:#090A0F;border:2px solid ${waveColor};display:flex;align-items:center;justify-content:center;color:${waveColor};font-family:monospace;font-size:12px;font-weight:700;">
+          <div style="width:20px;height:20px;border-radius:9999px;background:#090A0F;border:2px solid ${waveColor};display:flex;align-items:center;justify-content:center;color:${waveColor};font-family:var(--font-mono);font-size:12px;font-weight:700;">
             ${
               hasCurrentBearing
                 ? `<span style="display:inline-block;transform:rotate(${marineData.currentDirectionDeg}deg);">↑</span>`
                 : '●'
             }
           </div>
-          <div style="padding:2px 7px;border-radius:5px;background:rgba(11,12,13,0.94);border:1px solid ${waveColor};color:#F8FAFC;font-family:monospace;font-size:10px;font-weight:700;white-space:nowrap;">
+          <div style="padding:2px 7px;border-radius:5px;background:rgba(11,12,13,0.94);border:1px solid ${waveColor};color:#F8FAFC;font-family:var(--font-mono);font-size:10px;font-weight:700;white-space:nowrap;">
             ${marineData.waveHeightMeters !== null ? `${marineData.waveHeightMeters}m Wave` : 'Marine Cell'}
             ${marineData.seaSurfaceTempC !== null ? ` · ${marineData.seaSurfaceTempC}°C SST` : ''}
           </div>
@@ -146,7 +146,7 @@ const CoastalMarineMiniMap: React.FC<{
 
     const marker = L.marker([location.lat, location.lng], { icon: stationIcon });
     marker.bindPopup(`
-      <div style="font-family:monospace;font-size:11.5px;color:#090A0F;min-width:205px;">
+      <div style="font-family:var(--font-mono);font-size:11.5px;color:#090A0F;min-width:205px;">
         <strong>${location.displayName || location.city} Marine Cell</strong><br/>
         <span>Coords: ${location.lat.toFixed(3)}°N, ${location.lng.toFixed(3)}°E</span><br/>
         <hr style="margin:4px 0;border:0;border-top:1px solid #CBD5E1;"/>

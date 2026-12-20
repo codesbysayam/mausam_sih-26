@@ -60,6 +60,8 @@ interface WeatherHUDProps {
   onSelectLocation: (loc: LocationRecord) => void;
   onInspectInAnalyze: (tab: MainNavTab) => void;
   onOpenAskMausam: () => void;
+  externalMobileOpen?: boolean;
+  onExternalMobileClose?: () => void;
 }
 
 function degToCompassShort(deg: number): string {
@@ -81,6 +83,8 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   onSelectLocation,
   onInspectInAnalyze,
   onOpenAskMausam,
+  externalMobileOpen = false,
+  onExternalMobileClose,
 }) => {
   const {
     activeLayer,
@@ -1053,6 +1057,222 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
           )}
         </AnimatePresence>
       </div>
+
+      {/* Unified Mobile Dock Weather Bottom Sheet (Full Station Telemetry) */}
+      <AnimatePresence>
+        {externalMobileOpen && (
+          <>
+            <motion.div
+              key="weather-dock-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reducedMotion ? 0 : MOTION_DURATION.FAST }}
+              onClick={onExternalMobileClose}
+              className="ms-mobile-sheet-backdrop"
+              aria-hidden="true"
+            />
+            <motion.div
+              key="weather-dock-sheet"
+              initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
+              transition={{ duration: reducedMotion ? 0 : MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
+              role="dialog"
+              aria-label="Current location weather telemetry"
+              className="ms-mobile-sheet spatial-hud-surface-elevated p-3.5 flex flex-col gap-2.5"
+            >
+              <div className="ms-mobile-sheet-handle" aria-hidden="true" />
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-[11px] text-[var(--m-accent)] font-medium">
+                    <MapPin className="w-3 h-3 shrink-0" />
+                    <span className="truncate">{topRegionLine}</span>
+                  </div>
+                  <h2 className="text-base font-bold text-[var(--m-text-primary)] leading-snug mt-0.5 break-words">
+                    {locationFullTitle}
+                  </h2>
+                  <div className="text-[10.5px] font-mono text-[var(--m-text-muted)] tabular-nums mt-0.5 leading-snug">
+                    <div>
+                      {formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 5)}
+                      {resolvedAccuracyMeters !== null ? ` · ±${resolvedAccuracyMeters}m` : ''}
+                      {elevationMeters !== null ? ` · ${elevationMeters}m ASL` : ''}
+                    </div>
+                    {streetOrPostcodeLine && (
+                      <div className="text-[var(--m-text-secondary)] mt-0.5 break-words">
+                        {streetOrPostcodeLine}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onExternalMobileClose}
+                  aria-label="Close weather sheet"
+                  className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-[var(--m-text-muted)] hover:text-[#F8FAFC] hover:bg-[var(--m-surface-2)] cursor-pointer shrink-0 m-focus-ring"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {liveGps && (
+                <LiveGpsStatusBar
+                  liveLocation={liveGps.liveLocation}
+                  fallbackLabel={locationShortTitle}
+                  fallbackAccuracyMeters={resolvedAccuracyMeters}
+                  fallbackLat={selectedLocation.lat}
+                  fallbackLng={selectedLocation.lng}
+                  isWatching={liveGps.isWatching}
+                  isLocating={liveGps.isLocating}
+                  isDropPinMode={liveGps.isDropPinMode}
+                  isIpFallback={liveGps.isIpFallback}
+                  statusMessage={liveGps.statusMessage}
+                  onRelock={() => {
+                    liveGps.onRelock();
+                  }}
+                  onStop={liveGps.onStop}
+                  onToggleDropPin={() => {
+                    liveGps.onToggleDropPin();
+                    onExternalMobileClose?.();
+                  }}
+                />
+              )}
+
+              <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-[var(--m-border)]">
+                <div
+                  className="text-3xl font-extrabold text-[var(--m-text-primary)] tabular-nums tracking-tight"
+                  style={{ fontFamily: 'var(--font-display)' }}
+                >
+                  {hasValidTemp ? `${Math.round(displayTemp as number)}°C` : 'Unavailable'}
+                </div>
+                <div className="text-right min-w-0">
+                  <div className="text-xs font-medium text-[var(--m-text-secondary)] truncate">
+                    {displayCond}
+                  </div>
+                  <div className="text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums truncate">
+                    {timestampLine}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                <div>
+                  <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase">Wind (10m)</div>
+                  <div className="font-mono font-semibold text-[#F8FAFC] tabular-nums">
+                    {displayWind !== null ? `${Math.round(displayWind)} km/h${displayWindDir && displayWindDir !== '—' ? ` ${displayWindDir}` : ''}` : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase">Rain Prob</div>
+                  <div className="font-mono font-semibold text-[#F8FAFC] tabular-nums">
+                    {displayRainProb !== null ? `${Math.round(displayRainProb)}%` : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase">Humidity</div>
+                  <div className="font-mono font-semibold text-[#F8FAFC] tabular-nums">
+                    {displayHumidity !== null ? `${Math.round(displayHumidity)}%` : '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase">AQI (US EPA)</div>
+                  <div className="font-mono font-semibold text-[#F8FAFC] tabular-nums">
+                    {displayAqiValue !== null ? Math.round(displayAqiValue) : '—'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-[var(--m-border)] grid grid-cols-3 gap-2 text-[10.5px] font-mono tabular-nums">
+                <div>
+                  <span className="text-[var(--m-text-muted)] block uppercase">Feels</span>
+                  <strong className="text-[#F8FAFC]">{displayFeelsLike !== null ? `${Math.round(displayFeelsLike)}°C` : '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-[var(--m-text-muted)] block uppercase">Gusts</span>
+                  <strong className="text-[#F8FAFC]">{displayGusts !== null ? `${Math.round(displayGusts)} km/h` : '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-[var(--m-text-muted)] block uppercase">Pressure</span>
+                  <strong className="text-[#F8FAFC]">{displayPressure !== null ? `${Math.round(displayPressure)} hPa` : '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-[var(--m-text-muted)] block uppercase">Precip</span>
+                  <strong className="text-[#F8FAFC]">{displayPrecip !== null ? `${displayPrecip.toFixed(1)} mm` : '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-[var(--m-text-muted)] block uppercase">Clouds</span>
+                  <strong className="text-[#F8FAFC]">{displayCloudCover !== null ? `${Math.round(displayCloudCover)}%` : '—'}</strong>
+                </div>
+                <div>
+                  <span className="text-[var(--m-text-muted)] block uppercase">UV / Vis</span>
+                  <strong className="text-[#F8FAFC]">
+                    {displayUv !== null ? displayUv.toFixed(1) : '—'}/{displayVisibilityKm !== null ? `${displayVisibilityKm.toFixed(1)}k` : '—'}
+                  </strong>
+                </div>
+              </div>
+
+              {minuteWeather && minuteWeather.next15MinSteps.length > 0 && (
+                <div className="pt-2 border-t border-[var(--m-border)]">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-[#60A5FA] mb-1">
+                    Next 60-Min (15m Steps)
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 text-[10px] font-mono tabular-nums">
+                    {minuteWeather.next15MinSteps.map((step, idx) => (
+                      <div
+                        key={`m-${step.time}-${idx}`}
+                        className="rounded-lg bg-[#070B14] border border-[var(--m-border)] px-1 py-1.5 text-center"
+                      >
+                        <div className="text-[#94A3B8]">{idx === 0 ? 'Now' : step.time}</div>
+                        <div className="text-[#F8FAFC] font-semibold">{Math.round(step.tempC)}°</div>
+                        <div className="text-[9.5px] text-[#60A5FA]">{step.precipMm.toFixed(1)}mm</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-[var(--m-border)] grid grid-cols-3 gap-1 text-[10.5px] font-mono tabular-nums">
+                <div>
+                  <span className="text-[var(--m-text-muted)] block uppercase">Sunrise</span>
+                  <strong className="text-[#F8FAFC]">{solarEphemeris.sunriseStr}</strong>
+                </div>
+                <div className="text-center">
+                  <span className="text-[var(--m-watch)] block uppercase">Zenith</span>
+                  <strong className="text-[#F8FAFC]">{solarEphemeris.solarNoonStr}</strong>
+                </div>
+                <div className="text-right">
+                  <span className="text-[var(--m-text-muted)] block uppercase">Sunset</span>
+                  <strong className="text-[#F8FAFC]">{solarEphemeris.sunsetStr}</strong>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExternalMobileClose?.();
+                    onInspectInAnalyze(targetAnalyzeTab);
+                  }}
+                  className="flex-1 min-h-[42px] px-4 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-xs font-semibold text-[#F8FAFC] obs-glow-active flex items-center justify-center gap-1.5 cursor-pointer m-focus-ring"
+                >
+                  <span>Analyze</span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onExternalMobileClose?.();
+                    onOpenAskMausam();
+                  }}
+                  className="min-h-[42px] px-4 rounded-full bg-[#070B14] border border-[var(--m-border)] text-xs font-semibold text-[#F8FAFC] cursor-pointer m-focus-ring"
+                >
+                  Brief
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </>
   );
 };

@@ -52,8 +52,8 @@ export const LiveGpsStatusBar: React.FC<LiveGpsStatusBarProps> = ({
     ? 'Network estimate active'
     : effectiveAccuracy !== null
     ? isCoarse
-      ? `Coarse fix (±${Math.round(effectiveAccuracy)}m) — drop pin or re-lock`
-      : `Accuracy ±${Math.round(effectiveAccuracy)}m`
+      ? `Coarse GPS fix (±${Math.round(effectiveAccuracy)}m) — drop pin or re-lock`
+      : `Live GPS locked (±${Math.round(effectiveAccuracy)}m)`
     : 'Selected location active';
 
   return (

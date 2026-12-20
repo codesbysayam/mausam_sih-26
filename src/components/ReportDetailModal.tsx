@@ -41,7 +41,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
           <style>
             @page { size: A4 portrait; margin: 20mm; }
             body {
-              font-family: "Times New Roman", Times, Georgia, serif;
+              font-family: "Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
               color: #111;
               background: #FFF;
               line-height: 1.5;
@@ -243,7 +243,7 @@ export const ReportDetailModal: React.FC<ReportDetailModalProps> = ({
   <meta charset="UTF-8">
   <title>${publication.title} - IMD Publication</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.6; color: #171A25; max-width: 900px; margin: 40px auto; padding: 0 24px; }
+    body { font-family: "Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.6; color: #171A25; max-width: 900px; margin: 40px auto; padding: 0 24px; }
     .header { text-align: center; border-bottom: 2px solid #3B82F6; padding-bottom: 20px; margin-bottom: 24px; }
     .header h1 { font-size: 20px; text-transform: uppercase; margin: 0; color: #3B82F6; }
     .header h2 { font-size: 15px; color: #898B83; margin: 4px 0 0 0; font-weight: normal; }

@@ -109,11 +109,17 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
   const searchWrapperRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
 
+  const isLiveGpsMode =
+    Boolean(selectedLocation.id?.startsWith('gps-')) ||
+    Boolean(selectedLocation.id?.startsWith('live-'));
+
   const localSearchResults = useMemo(() => {
     const q = searchQuery.trim();
-    if (!q) return GLOBAL_MAJOR_ANCHORS.slice(0, 8);
+    if (!q) {
+      return isLiveGpsMode ? [selectedLocation] : GLOBAL_MAJOR_ANCHORS.slice(0, 8);
+    }
     return searchGlobalLocationsSync(q).slice(0, 8);
-  }, [searchQuery]);
+  }, [searchQuery, isLiveGpsMode, selectedLocation]);
 
   // Debounced live global OSM/Photon + Open-Meteo geocoding search
   // (countries, states, districts, cities, towns, villages, airports, hospitals, landmarks)
@@ -449,6 +455,8 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                         ? isSearchingGlobal
                           ? 'Searching Worldwide…'
                           : 'Global Places & Landmarks'
+                        : isLiveGpsMode
+                        ? 'Active Live Location'
                         : 'Global Observatory Hubs'}
                     </span>
                     <button
@@ -508,8 +516,8 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                               </div>
                             </div>
                             <span className="text-[10px] font-mono text-[var(--m-text-muted)] shrink-0 tabular-nums">
-                              {Math.abs(loc.lat).toFixed(1)}°{loc.lat >= 0 ? 'N' : 'S'},{' '}
-                              {Math.abs(loc.lng).toFixed(1)}°{loc.lng >= 0 ? 'E' : 'W'}
+                              {Math.abs(loc.lat).toFixed(isLiveGpsMode && !searchQuery.trim() ? 5 : 1)}°{loc.lat >= 0 ? 'N' : 'S'},{' '}
+                              {Math.abs(loc.lng).toFixed(isLiveGpsMode && !searchQuery.trim() ? 5 : 1)}°{loc.lng >= 0 ? 'E' : 'W'}
                             </span>
                           </button>
                         );
@@ -810,6 +818,8 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                           ? isSearchingGlobal
                             ? 'Searching Worldwide…'
                             : 'Global Places & Landmarks'
+                          : isLiveGpsMode
+                          ? 'Active Live Location'
                           : 'Global Observatory Hubs'}
                       </span>
                       <button
@@ -869,8 +879,8 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                                 </div>
                               </div>
                               <span className="text-[10px] font-mono text-[var(--m-text-muted)] shrink-0 tabular-nums">
-                                {Math.abs(loc.lat).toFixed(1)}°{loc.lat >= 0 ? 'N' : 'S'},{' '}
-                                {Math.abs(loc.lng).toFixed(1)}°{loc.lng >= 0 ? 'E' : 'W'}
+                                {Math.abs(loc.lat).toFixed(isLiveGpsMode && !searchQuery.trim() ? 5 : 1)}°{loc.lat >= 0 ? 'N' : 'S'},{' '}
+                                {Math.abs(loc.lng).toFixed(isLiveGpsMode && !searchQuery.trim() ? 5 : 1)}°{loc.lng >= 0 ? 'E' : 'W'}
                               </span>
                             </button>
                           );

@@ -114,9 +114,15 @@ function LayerIcon({
 
 interface LayerDockProps {
   onSelectLocation?: (loc: LocationRecord) => void;
+  externalMobileOpen?: boolean;
+  onExternalMobileClose?: () => void;
 }
 
-export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
+export const LayerDock: React.FC<LayerDockProps> = ({
+  onSelectLocation,
+  externalMobileOpen = false,
+  onExternalMobileClose,
+}) => {
   const {
     activeLayer,
     setActiveLayer,
@@ -742,6 +748,187 @@ export const LayerDock: React.FC<LayerDockProps> = ({ onSelectLocation }) => {
         )}
         </AnimatePresence>
       </div>
+
+      {/* Unified Mobile Dock Bottom Sheet (phones & short landscape only) */}
+      <AnimatePresence>
+        {externalMobileOpen && (
+          <>
+            <motion.div
+              key="layers-dock-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: reducedMotion ? 0 : MAUSAM_MOTION.duration.fast }}
+              onClick={onExternalMobileClose}
+              className="ms-mobile-sheet-backdrop"
+              aria-hidden="true"
+            />
+            <motion.div
+              key="layers-dock-sheet"
+              initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
+              transition={{ duration: reducedMotion ? 0 : MAUSAM_MOTION.duration.fast, ease: MAUSAM_MOTION.ease.out }}
+              role="dialog"
+              aria-label="Atmospheric layers and world locations"
+              className="ms-mobile-sheet spatial-hud-surface-elevated p-3.5 flex flex-col gap-3"
+            >
+              <div className="ms-mobile-sheet-handle" aria-hidden="true" />
+              <div className="flex items-center gap-1.5 border-b border-[var(--m-border)] pb-2.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveRailTab('layers')}
+                  className={`flex-1 min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer ${
+                    activeRailTab === 'layers'
+                      ? 'bg-[var(--m-accent-soft)] text-[var(--m-text-primary)] border border-[var(--m-accent)]/45'
+                      : 'text-[var(--m-text-secondary)] bg-[#070B14]/60 border border-transparent'
+                  }`}
+                >
+                  Layers
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveRailTab('stations')}
+                  className={`flex-1 min-h-[40px] rounded-xl text-xs font-semibold cursor-pointer ${
+                    activeRailTab === 'stations'
+                      ? 'bg-[var(--m-accent-soft)] text-[var(--m-text-primary)] border border-[var(--m-accent)]/45'
+                      : 'text-[var(--m-text-secondary)] bg-[#070B14]/60 border border-transparent'
+                  }`}
+                >
+                  World ({GLOBAL_MAJOR_ANCHORS.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={onExternalMobileClose}
+                  aria-label="Close layers sheet"
+                  className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-[var(--m-text-muted)] hover:text-[#F8FAFC] hover:bg-[var(--m-surface-2)] cursor-pointer"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+              </div>
+
+              {activeRailTab === 'layers' ? (
+                <div className="flex flex-col gap-2.5">
+                  <div className="grid grid-cols-3 gap-2">
+                    {SPATIAL_LAYERS.map((layer) => {
+                      const isActive = layer.id === activeLayer;
+                      return (
+                        <button
+                          key={layer.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveLayer(layer.id);
+                            if (layer.id !== 'mosdac') onExternalMobileClose?.();
+                          }}
+                          className={`px-2 py-2.5 min-h-[58px] rounded-xl flex flex-col items-center justify-center gap-1.5 text-[11px] border cursor-pointer m-focus-ring ${
+                            isActive
+                              ? 'bg-[var(--m-accent-soft)] border-[var(--m-accent)] text-[var(--m-text-primary)] font-semibold'
+                              : 'bg-[#070B14] border-[var(--m-border)] text-[var(--m-text-secondary)]'
+                          }`}
+                        >
+                          <LayerIcon
+                            layerId={layer.id}
+                            color={isActive ? layer.accentHex : 'var(--m-text-muted)'}
+                          />
+                          <span className="truncate max-w-full">{layer.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {activeLayer === 'mosdac' && (
+                    <div className="pt-2 border-t border-[var(--m-border)] flex flex-col gap-2">
+                      <div className="flex items-center justify-between text-[10.5px] font-mono text-[#94A3B8]">
+                        <span>ISRO MOSDAC Band</span>
+                        <a
+                          href="https://www.mosdac.gov.in/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#60A5FA] hover:underline"
+                        >
+                          mosdac.gov.in ↗
+                        </a>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {MOSDAC_CHANNELS.map((ch) => (
+                          <button
+                            key={ch.id}
+                            type="button"
+                            onClick={() => {
+                              setMosdacChannel(ch.id);
+                              onExternalMobileClose?.();
+                            }}
+                            aria-pressed={mosdacChannel === ch.id}
+                            className={`min-h-[40px] rounded-lg text-[11px] font-mono font-semibold border cursor-pointer ${
+                              mosdacChannel === ch.id
+                                ? 'bg-[#2563EB] text-[#F8FAFC] border-[#3B82F6]'
+                                : 'bg-[#070B14] text-[#94A3B8] border-[var(--m-border)]'
+                            }`}
+                          >
+                            {ch.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="rounded-xl bg-[#070B14]/85 border border-[var(--m-border)] px-3 py-2 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold text-[#F8FAFC] truncate">{activeLayerDef.label}</span>
+                      <span className="font-mono text-[#60A5FA] shrink-0">{activeLayerDef.unit}</span>
+                    </div>
+                    <div
+                      className="h-1.5 w-full rounded-sm"
+                      style={{ background: activeLayerDef.gradientCss }}
+                    />
+                    <div className="flex items-center justify-between text-[10px] font-mono text-[#94A3B8] tabular-nums">
+                      <span>{activeLayerDef.legendMin}</span>
+                      <span>{activeLayerDef.legendMid}</span>
+                      <span>{activeLayerDef.legendMax}</span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {QUICK_WORLD_REGIONS.map((reg) => (
+                      <button
+                        key={reg.key}
+                        type="button"
+                        onClick={() => {
+                          flyToWorldRegion(reg.key);
+                          onExternalMobileClose?.();
+                        }}
+                        className="px-1.5 min-h-[38px] rounded-lg bg-[#070B14] border border-[var(--m-border)] text-[10.5px] font-mono text-[var(--m-text-secondary)] truncate cursor-pointer"
+                      >
+                        {reg.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-col gap-1.5 max-h-[38dvh] overflow-y-auto scrollbar-thin">
+                    {GLOBAL_MAJOR_ANCHORS.map((hub) => (
+                      <button
+                        key={hub.id}
+                        type="button"
+                        onClick={() => {
+                          handleSelectGlobalHub(hub);
+                          onExternalMobileClose?.();
+                        }}
+                        className="w-full text-left px-3 min-h-[44px] py-2 rounded-xl bg-[#070B14] border border-[var(--m-border)] flex items-center justify-between gap-2 text-xs cursor-pointer"
+                      >
+                        <span className="font-semibold text-[var(--m-text-primary)] truncate">
+                          {hub.city}, {hub.country}
+                        </span>
+                        <span className="font-mono text-[var(--m-accent)] text-[10.5px] shrink-0">
+                          {hub.iso2}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </>
   );
 };

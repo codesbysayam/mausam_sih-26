@@ -470,7 +470,7 @@ export function buildIndiaObservatoryTexture(
   ) => {
     const [x, y] = toXY(lat, lng);
     ctx.save();
-    ctx.font = `600 ${fontSizePx}px "JetBrains Mono", "Inter", monospace`;
+    ctx.font = `600 ${fontSizePx}px "IBM Plex Mono", ui-monospace, Menlo, monospace`;
     ctx.fillStyle = color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -489,7 +489,7 @@ export function buildIndiaObservatoryTexture(
 
   // Coordinate edge ticks (subtle scientific telemetry markers)
   ctx.save();
-  ctx.font = `500 ${Math.round(14 * scaleF)}px "JetBrains Mono", monospace`;
+  ctx.font = `500 ${Math.round(14 * scaleF)}px "IBM Plex Mono", ui-monospace, Menlo, monospace`;
   ctx.fillStyle = 'rgba(161, 168, 185, 0.40)';
   for (const lat of [10, 20, 30]) {
     const [, y] = toXY(lat, TERRAIN_BOUNDS.west);

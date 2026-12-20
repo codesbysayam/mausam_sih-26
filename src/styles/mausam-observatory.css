@@ -27,8 +27,8 @@
   --obs-blue-glow: rgba(37, 99, 235, 0.45);
   --obs-amber: #f59e0b;
 
-  --obs-font-sans: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --obs-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --obs-font-sans: var(--font-sans);
+  --obs-font-mono: var(--font-mono);
 
   --obs-radius-pill: 999px;
   --obs-radius-card: 14px;

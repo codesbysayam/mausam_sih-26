@@ -301,7 +301,7 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
           ? `
             <div style="display:flex;align-items:center;gap:6px;transform:translate(-9px,-50%);">
               <div style="width:18px;height:18px;border-radius:9999px;background:${classification.color};border:2.5px solid #F8FAFC;box-shadow:0 0 0 4px rgba(59, 130, 246, 0.35);"></div>
-              <div style="padding:2px 8px;border-radius:6px;background:rgba(11,12,13,0.94);border:1px solid ${classification.color};color:#F8FAFC;font-family:monospace;font-size:10px;font-weight:700;white-space:nowrap;">
+              <div style="padding:2px 8px;border-radius:6px;background:rgba(11,12,13,0.94);border:1px solid ${classification.color};color:#F8FAFC;font-family:var(--font-mono);font-size:10px;font-weight:700;white-space:nowrap;">
                 ${selectedDistrict} · ${primaryReadout}
               </div>
             </div>
@@ -319,7 +319,7 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
       });
 
       marker.bindPopup(`
-        <div style="font-family:monospace;font-size:11.5px;color:#090A0F;min-width:215px;">
+        <div style="font-family:var(--font-mono);font-size:11.5px;color:#090A0F;min-width:215px;">
           <div style="font-weight:700;color:#0F172A;margin-bottom:2px;">${node.name}</div>
           <div style="font-size:10px;color:#475569;margin-bottom:5px;">
             ${node.isLiveSelected ? `Active Farm Zone · ${selectedCrop} (${selectedStage})` : `AMFU Regional Node (${node.capital})`}

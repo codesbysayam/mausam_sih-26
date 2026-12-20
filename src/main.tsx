@@ -8,6 +8,7 @@ import { ExperienceMode, ExperienceProvider } from './context/ExperienceContext'
 import { MotionProvider } from './motion';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { clearAppCachesAndReload } from './utils/cacheRecovery';
+import './styles/typography.css';
 import './index.css';
 
 export const REACT_MOUNTED_EVENT = 'mausam:react-mounted';

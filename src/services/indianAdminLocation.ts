@@ -1,7 +1,7 @@
 // ====================================================================
 // MAUSAM — Distance-Validated Reverse Geocoder
 // Single clean source of truth: OpenStreetMap Nominatim (zoom=18)
-// with strict Haversine <= 3 km sanity check so a mismatched response
+// with strict Haversine <= 1.5 km sanity check so a mismatched response
 // can NEVER display a wrong city, district, state, or PIN code.
 // ====================================================================
 
@@ -17,7 +17,7 @@ export interface VerifiedAdminLocation {
   verified: boolean;
 }
 
-export const MAX_REVERSE_GEOCODE_DISTANCE_KM = 3;
+export const MAX_REVERSE_GEOCODE_DISTANCE_KM = 1.5;
 
 export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;

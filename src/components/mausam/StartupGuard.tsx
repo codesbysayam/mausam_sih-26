@@ -23,7 +23,7 @@ const recoveryScreenStyle: React.CSSProperties = {
   gap: 14,
   padding: 24,
   textAlign: 'center',
-  fontFamily: 'Inter, system-ui, sans-serif',
+  fontFamily: 'var(--font-sans)',
 };
 
 const primaryButtonStyle: React.CSSProperties = {

@@ -24,9 +24,9 @@
   --ms-alert: #ef4444;
   --ms-alert-soft: rgba(239, 68, 68, 0.15);
 
-  --ms-font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --ms-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --ms-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --ms-font-display: var(--font-display);
+  --ms-font-sans: var(--font-sans);
+  --ms-font-mono: var(--font-mono);
 
   --ms-radius-sm: 8px;
   --ms-radius-md: 12px;
