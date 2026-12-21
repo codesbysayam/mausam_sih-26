@@ -24,7 +24,13 @@ type GuardedMapLibreMap = MapLibreMap & {
 export function isGlobeProjectionActive(map: MapLibreMap): boolean {
   try {
     const projection = map.getProjection?.();
-    return projection?.type === 'globe';
+    if (projection?.type) {
+      return projection.type === 'globe';
+    }
+    const styleProjection = (
+      map.getStyle?.() as { projection?: { type?: string } } | undefined
+    )?.projection;
+    return styleProjection?.type === 'globe';
   } catch {
     return false;
   }

@@ -36,11 +36,17 @@ function createMockMap(projectionType: 'globe' | 'mercator' | undefined, throwOn
   };
 }
 
-test('isGlobeProjectionActive detects globe, mercator, and throwing maps safely', () => {
+test('isGlobeProjectionActive detects globe, mercator, style fallback, and throwing maps safely', () => {
   assert.equal(isGlobeProjectionActive(createMockMap('globe').map), true);
   assert.equal(isGlobeProjectionActive(createMockMap('mercator').map), false);
   assert.equal(isGlobeProjectionActive(createMockMap(undefined).map), false);
   assert.equal(isGlobeProjectionActive(createMockMap('globe', true).map), false);
+
+  const styleFallbackMap = {
+    getProjection: () => undefined,
+    getStyle: () => ({ projection: { type: 'globe' } }),
+  } as unknown as MapLibreMap;
+  assert.equal(isGlobeProjectionActive(styleFallbackMap), true);
 });
 
 test('safeEaseTo strips around in globe mode and preserves it in mercator mode', () => {
