@@ -68,10 +68,18 @@ export async function loadModuleWithRetry<T extends React.ComponentType<any>>(
   for (let attempt = 0; attempt < retries; attempt++) {
     try {
       const mod = await componentImport();
+      if (!mod || typeof mod !== 'object') {
+        const emptyChunkErr = new Error(
+          `Failed to fetch dynamically imported module for "${exportName}" (empty module).`
+        );
+        emptyChunkErr.name = 'ChunkLoadError';
+        throw emptyChunkErr;
+      }
+
       const resolved =
-        (exportName && mod?.[exportName]) ||
-        mod?.default ||
-        (mod && typeof mod === 'object' ? Object.values(mod)[0] : undefined);
+        (exportName && mod[exportName]) ||
+        mod.default ||
+        Object.values(mod)[0];
 
       if (!resolved) {
         throw new Error(`Lazy module did not export "${exportName}" or a default component.`);

@@ -1,0 +1,427 @@
+/* ====================================================================
+   MAUSAM — Unified Atmospheric Design System (DESIGN.md)
+   Non-green Deep Space Navy palette · Plus Jakarta Sans · Inter ·
+   JetBrains Mono (tabular-nums) · Zero-overlap responsive HUD tiers.
+   ==================================================================== */
+
+:root {
+  /* Colors (Strictly Non-Green) */
+  --bg-void: #04070d;
+  --bg-canvas: #060a14;
+  --surface-hud: rgba(9, 14, 26, 0.88);
+  --surface-elevated: rgba(15, 23, 42, 0.94);
+  --surface-hover: rgba(30, 41, 59, 0.96);
+  --surface-sheet: rgba(7, 11, 20, 0.97);
+  --border-subtle: rgba(148, 163, 184, 0.14);
+  --border-strong: rgba(148, 163, 184, 0.28);
+
+  --ink-primary: #f8fafc;
+  --ink-secondary: #a1a8b9;
+  --ink-muted: #64748b;
+
+  --accent-primary: #2563eb;
+  --accent-blue: #2563eb;
+  --accent-bright: #3b82f6;
+  --accent-blue-bright: #3b82f6;
+  --accent-blue-soft: rgba(37, 99, 235, 0.16);
+  --accent-secondary: #f97316;
+  --accent-amber: #f97316;
+  --accent-amber-gold: #f59e0b;
+  --accent-amber-soft: rgba(249, 115, 22, 0.16);
+  --accent-alert: #ef4444;
+  --accent-alert-soft: rgba(239, 68, 68, 0.16);
+
+  /* Typography */
+  --font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Safe Areas & Zero-Overlap Z-Index Tiers */
+  --safe-top: max(10px, env(safe-area-inset-top, 0px));
+  --safe-right: max(10px, env(safe-area-inset-right, 0px));
+  --safe-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  --safe-left: max(10px, env(safe-area-inset-left, 0px));
+
+  --z-map: 1;
+  --z-hud: 20;
+  --z-controls: 25;
+  --z-sheet: 35;
+  --z-modal: 50;
+
+  /* Radii & Motion */
+  --radius-card: 16px;
+  --radius-tile: 12px;
+  --radius-pill: 999px;
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-hud: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+/* Global typography & box model — keeps vertical scrolling intact in Analyze / Classic */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    margin: 0;
+    width: 100%;
+    min-height: 100dvh;
+    background: var(--bg-void);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+    color: inherit;
+  }
+}
+
+.md-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  margin: 0;
+}
+
+.md-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.md-glass {
+  background: var(--surface-hud);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-hud);
+  color: var(--ink-primary);
+}
+
+.md-pill {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-hud);
+  color: var(--ink-primary);
+  border-radius: var(--radius-pill);
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), transform 120ms var(--ease-ui);
+}
+
+.md-pill:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+
+.md-pill--active {
+  background: var(--accent-blue);
+  border-color: var(--accent-blue-bright);
+  color: #f8fafc;
+  font-weight: 600;
+  box-shadow: 0 0 18px rgba(37, 99, 235, 0.35);
+}
+
+.md-pill--amber {
+  border-color: var(--accent-amber);
+  color: #fdba74;
+  background: var(--accent-amber-soft);
+}
+
+/* Apple-Weather-Style Bento Telemetry Grid */
+.md-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.md-bento-tile {
+  background: rgba(15, 23, 42, 0.76);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-tile);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  transition: border-color 160ms var(--ease-ui), background-color 160ms var(--ease-ui);
+}
+
+.md-bento-tile:hover {
+  border-color: var(--border-strong);
+  background: rgba(30, 41, 59, 0.72);
+}
+
+.md-tile-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+  line-height: 1.2;
+}
+
+.md-tile-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.md-tile-sub {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  color: var(--ink-muted);
+  line-height: 1.2;
+}
+
+/* Align existing Observatory HUD surfaces to DESIGN.md tokens */
+.mausam-explore-stage .spatial-hud-surface,
+.explore-brand-bar .spatial-hud-surface {
+  background: var(--surface-hud);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-hud);
+  color: var(--ink-primary);
+}
+
+.mausam-explore-stage .spatial-hud-surface-elevated,
+.explore-brand-bar .spatial-hud-surface-elevated {
+  background: var(--surface-elevated);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.68);
+  color: var(--ink-primary);
+}
+
+/* Shell & Responsive Zones (scoped viewport lock for Explore stage) */
+.md-shell {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+.md-map-stage {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-map);
+}
+
+.md-topbar {
+  position: fixed;
+  top: var(--safe-top);
+  left: var(--safe-left);
+  right: var(--safe-right);
+  z-index: var(--z-hud);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 420px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  pointer-events: none;
+}
+
+.md-topbar > * {
+  pointer-events: auto;
+}
+
+.md-left-rail {
+  position: fixed;
+  top: calc(var(--safe-top) + 108px);
+  left: var(--safe-left);
+  bottom: calc(var(--safe-bottom) + 74px);
+  z-index: var(--z-hud);
+  width: clamp(216px, 19vw, 260px);
+  overflow-y: auto;
+}
+
+.md-right-bento {
+  position: fixed;
+  top: calc(var(--safe-top) + 54px);
+  right: var(--safe-right);
+  bottom: calc(var(--safe-bottom) + 74px);
+  z-index: var(--z-hud);
+  width: clamp(276px, 24vw, 344px);
+  overflow-y: auto;
+  border-radius: var(--radius-card);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.md-timeline-dock {
+  position: fixed;
+  left: 50%;
+  bottom: var(--safe-bottom);
+  transform: translateX(-50%);
+  z-index: var(--z-controls);
+  width: clamp(320px, 48vw, 680px);
+  max-width: calc(100vw - 630px);
+  border-radius: var(--radius-card);
+  padding: 9px 14px;
+}
+
+.md-mobile-dock,
+.md-sheet-grab {
+  display: none;
+}
+
+/* Short Landscape (16:9 / 20:9 mobile landscape) */
+@media (max-height: 540px) and (orientation: landscape) {
+  .md-left-rail,
+  .md-right-bento {
+    top: calc(var(--safe-top) + 52px);
+    bottom: calc(var(--safe-bottom) + 58px);
+  }
+  .md-timeline-dock {
+    padding: 6px 12px;
+  }
+}
+
+/* Tablet (641px–1024px, 4:3 / 3:4) */
+@media (max-width: 1024px) and (min-width: 641px) {
+  .md-topbar {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+  }
+  .md-topbar-center {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .md-timeline-dock {
+    left: var(--safe-left);
+    right: var(--safe-right);
+    transform: none;
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* Mobile (320px–640px, 9:16 / 9:20) */
+@media (max-width: 640px) {
+  .md-topbar {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .md-topbar-center {
+    grid-column: 1 / -1;
+  }
+  .md-left-rail,
+  .md-timeline-dock {
+    display: none;
+  }
+  .md-left-rail.md-open,
+  .md-timeline-dock.md-open {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(58px + var(--safe-bottom));
+    width: 100%;
+    max-width: 100%;
+    max-height: 62dvh;
+    transform: none;
+    border-radius: 18px 18px 0 0;
+    background: var(--surface-sheet);
+    z-index: var(--z-sheet);
+    padding: 14px 16px;
+  }
+  .md-right-bento {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(58px + var(--safe-bottom));
+    width: 100%;
+    max-height: 24dvh;
+    border-radius: 18px 18px 0 0;
+    background: var(--surface-sheet);
+    z-index: var(--z-sheet);
+    transition: max-height 260ms var(--ease-ui);
+  }
+  .md-right-bento.md-expanded {
+    max-height: 74dvh;
+  }
+  .md-sheet-grab {
+    display: flex;
+    justify-content: center;
+    padding: 4px 0 6px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    min-height: 24px;
+  }
+  .md-sheet-grab span {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.45);
+  }
+  .md-mobile-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: calc(var(--z-sheet) + 5);
+    height: calc(58px + var(--safe-bottom));
+    padding: 6px 8px var(--safe-bottom);
+    background: rgba(6, 10, 20, 0.96);
+    border-top: 1px solid var(--border-subtle);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  .md-mobile-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 10px;
+    min-height: 42px;
+    cursor: pointer;
+  }
+  .md-mobile-btn--active {
+    background: var(--accent-blue-soft);
+    color: #93c5fd;
+  }
+}
+
+/* Ultrawide (2100px+, 21:9 / 32:9) */
+@media (min-width: 2100px) {
+  .md-topbar,
+  .explore-brand-bar .explore-obs-grid {
+    max-width: 2040px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}

@@ -78,7 +78,9 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    border-radius: 16px;
+    background: var(--surface-sheet, rgba(7, 11, 20, 0.97));
+    border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.14));
+    border-radius: 18px;
   }
 }
 

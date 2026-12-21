@@ -49,6 +49,10 @@ import { fixMapGlyphFonts, MAUSAM_MAP_FONT } from '../../utils/map/fixGlyphFonts
 import { registerMissingStyleImageResolver } from '../../utils/map/missingStyleImageResolver';
 import { sanitizeWoodPatternLayers } from '../../utils/mapImageGuard';
 import {
+  installGlobeEaseGuard,
+  safeEaseTo,
+} from '../../utils/mapGlobeCameraGuard';
+import {
   ensureLocalPlacesLayer,
   fetchLocalPlaceGeoJSON,
   updateLocalPlacesSource,
@@ -443,37 +447,22 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         id: 'mausam-anchor-halo',
         type: 'circle',
         source: 'mausam-global-anchors',
+        filter: ['!=', ['get', 'isSelected'], true],
         paint: {
           'circle-radius': [
             'interpolate',
             ['linear'],
             ['zoom'],
             1.5,
-            ['case', ['boolean', ['get', 'isSelected'], false], 12.5, 4.8],
+            4.8,
             4,
-            ['case', ['boolean', ['get', 'isSelected'], false], 14, 7.2],
+            7.2,
             7,
-            ['case', ['boolean', ['get', 'isSelected'], false], 15.5, 8.5],
+            8.5,
           ],
-          'circle-color': [
-            'case',
-            ['boolean', ['get', 'isSelected'], false],
-            '#F59E0B',
-            '#3B82F6',
-          ],
-          'circle-opacity': [
-            'case',
-            ['boolean', ['get', 'isSelected'], false],
-            0.28,
-            0.16,
-          ],
-          'circle-stroke-width': [
-            'case',
-            ['boolean', ['get', 'isSelected'], false],
-            1.5,
-            0,
-          ],
-          'circle-stroke-color': '#F59E0B',
+          'circle-color': '#3B82F6',
+          'circle-opacity': 0.16,
+          'circle-stroke-width': 0,
         },
       });
     }
@@ -483,24 +472,20 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         id: 'mausam-anchor-dots',
         type: 'circle',
         source: 'mausam-global-anchors',
+        filter: ['!=', ['get', 'isSelected'], true],
         paint: {
           'circle-radius': [
             'interpolate',
             ['linear'],
             ['zoom'],
             1.5,
-            ['case', ['boolean', ['get', 'isSelected'], false], 5.2, 2.6],
+            2.6,
             4,
-            ['case', ['boolean', ['get', 'isSelected'], false], 5.6, 3.8],
+            3.8,
             7,
-            ['case', ['boolean', ['get', 'isSelected'], false], 6.0, 4.6],
+            4.6,
           ],
-          'circle-color': [
-            'case',
-            ['boolean', ['get', 'isSelected'], false],
-            '#F59E0B',
-            '#3B82F6',
-          ],
+          'circle-color': '#3B82F6',
           'circle-stroke-width': 1.25,
           'circle-stroke-color': '#05080F',
         },
@@ -835,6 +820,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     }
 
     mapRef.current = map;
+    installGlobeEaseGuard(map);
     radarCrossfadeRef.current = createMapLibreRadarCrossfadeController(map);
     styleLoadedOnceRef.current = false;
 
@@ -1199,7 +1185,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       if (projectionRef.current === 'globe' && !map.isMoving() && map.getZoom() < 2.55) {
         const nextZoom = computeInitialGlobeZoom(w, h);
         if (Math.abs(map.getZoom() - nextZoom) > 0.16) {
-          map.easeTo({ zoom: nextZoom, duration: 240, essential: true });
+          safeEaseTo(map, { zoom: nextZoom, duration: 240, essential: true });
         }
       }
     });
@@ -1292,25 +1278,41 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     if (!label) return;
 
     const wrapper = document.createElement('div');
-    wrapper.className = 'flex flex-col items-center pointer-events-none select-none -translate-y-4';
+    wrapper.className = 'mausam-live-marker';
+    wrapper.setAttribute('role', 'img');
+    wrapper.setAttribute('aria-label', `Active live location: ${label}`);
 
     const pill = document.createElement('div');
-    pill.className =
-      'px-2 py-0.5 rounded-md bg-[#05080F]/90 border border-[#60A5FA]/45 text-[#F8FAFC] text-[11px] font-semibold tracking-tight whitespace-nowrap shadow-[0_2px_10px_rgba(5,8,15,0.7)]';
+    pill.className = 'mausam-radar-label';
     pill.textContent = label;
 
-    const dot = document.createElement('div');
-    dot.className =
-      'mt-1 w-2.5 h-2.5 rounded-full bg-[#F59E0B] border-2 border-[#05080F] shadow-[0_0_10px_rgba(245,158,11,0.85)]';
+    const ringOuter = document.createElement('span');
+    ringOuter.className = 'mausam-radar-ring';
+    ringOuter.setAttribute('aria-hidden', 'true');
 
+    const ringInner = document.createElement('span');
+    ringInner.className = 'mausam-radar-ring mausam-radar-ring--delayed';
+    ringInner.setAttribute('aria-hidden', 'true');
+
+    const halo = document.createElement('span');
+    halo.className = 'mausam-radar-halo';
+    halo.setAttribute('aria-hidden', 'true');
+
+    const core = document.createElement('span');
+    core.className = 'mausam-radar-core';
+    core.setAttribute('aria-hidden', 'true');
+
+    wrapper.appendChild(ringOuter);
+    wrapper.appendChild(ringInner);
+    wrapper.appendChild(halo);
+    wrapper.appendChild(core);
     wrapper.appendChild(pill);
-    wrapper.appendChild(dot);
 
     if (activePinMarkerRef.current) {
       activePinMarkerRef.current.remove();
     }
 
-    activePinMarkerRef.current = new Marker({ element: wrapper, anchor: 'bottom' })
+    activePinMarkerRef.current = new Marker({ element: wrapper, anchor: 'center' })
       .setLngLat([selectedLocation.lng, selectedLocation.lat])
       .addTo(map);
 

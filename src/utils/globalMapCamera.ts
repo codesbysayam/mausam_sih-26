@@ -12,6 +12,7 @@ import {
   type WorldRegionKey,
 } from '../config/globalMapConfig';
 import { fixMapGlyphFonts, MAUSAM_MAP_FONT } from './map/fixGlyphFonts';
+import { safeEaseTo } from './mapGlobeCameraGuard';
 
 export const MAUSAM_RADAR_SOURCE_ID = 'mausam-global-radar-src';
 export const MAUSAM_RADAR_LAYER_ID = 'mausam-global-radar-layer';
@@ -29,7 +30,7 @@ export function switchMapProjection(
     map.setProjection({ type: projection });
   }
 
-  map.easeTo({
+  safeEaseTo(map, {
     center: [currentCenter.lng, currentCenter.lat],
     zoom: Math.max(1.5, currentZoom),
     pitch: projection === 'mercator' ? 0 : 12,

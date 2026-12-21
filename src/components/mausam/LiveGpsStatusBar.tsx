@@ -1,6 +1,7 @@
 import React from 'react';
 import { Crosshair, Loader2, LocateFixed, Square } from 'lucide-react';
 import type { LiveLocationState } from '../../hooks/useLiveAccurateLocation';
+import { formatAccuracyText, isCoarseAccuracy } from '../../services/accurateLocationAndPin';
 
 interface LiveGpsStatusBarProps {
   liveLocation?: LiveLocationState | null;
@@ -41,7 +42,7 @@ export const LiveGpsStatusBar: React.FC<LiveGpsStatusBarProps> = ({
     ? fallbackAccuracyMeters
     : null;
 
-  const isCoarse = effectiveAccuracy !== null && effectiveAccuracy > 1500;
+  const isCoarse = isCoarseAccuracy(effectiveAccuracy);
   const activeBusy = isLocating || isWatching;
 
   const statusText = isDropPinMode
@@ -49,10 +50,10 @@ export const LiveGpsStatusBar: React.FC<LiveGpsStatusBarProps> = ({
     : statusMessage && statusMessage !== 'Idle' && statusMessage !== 'Ready'
     ? statusMessage
     : isIpFallback
-    ? 'Network estimate active'
+    ? 'Approximate network estimate — drop pin for exact spot'
     : effectiveAccuracy !== null
     ? isCoarse
-      ? `Coarse GPS fix (±${Math.round(effectiveAccuracy)}m) — drop pin or re-lock`
+      ? `Approximate (${formatAccuracyText(effectiveAccuracy)}) — drop pin or search for exact spot`
       : `Live GPS locked (±${Math.round(effectiveAccuracy)}m)`
     : 'Selected location active';
 
@@ -98,7 +99,7 @@ export const LiveGpsStatusBar: React.FC<LiveGpsStatusBarProps> = ({
           type="button"
           onClick={onRelock}
           disabled={isLocating}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] disabled:opacity-70 disabled:cursor-wait text-[#F8FAFC] text-[10px] font-semibold cursor-pointer transition-colors m-focus-ring whitespace-nowrap"
+          className="mo-btn mo-btn--primary !px-2.5 !py-1 !text-[10px] !min-h-[28px] disabled:opacity-70 disabled:cursor-wait m-focus-ring whitespace-nowrap"
         >
           {isLocating ? (
             <Loader2 className="w-3 h-3 shrink-0 animate-spin" />
@@ -112,7 +113,7 @@ export const LiveGpsStatusBar: React.FC<LiveGpsStatusBarProps> = ({
           <button
             type="button"
             onClick={onStop}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#1E293B] hover:bg-[#334155] border border-[var(--m-border-strong)] text-[#F8FAFC] text-[10px] font-medium cursor-pointer transition-colors m-focus-ring whitespace-nowrap"
+            className="mo-btn !px-2 !py-1 !text-[10px] !min-h-[28px] m-focus-ring whitespace-nowrap"
           >
             <Square className="w-2.5 h-2.5 shrink-0" />
             <span>Cancel</span>
@@ -124,10 +125,8 @@ export const LiveGpsStatusBar: React.FC<LiveGpsStatusBarProps> = ({
             type="button"
             onClick={onToggleDropPin}
             aria-pressed={isDropPinMode}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-medium cursor-pointer transition-colors m-focus-ring whitespace-nowrap ${
-              isDropPinMode
-                ? 'bg-[#F59E0B] border-[#F59E0B] text-[#05080F] font-semibold'
-                : 'bg-[#070B14] border-[var(--m-border-strong)] text-[#CBD5E1] hover:text-[#F8FAFC]'
+            className={`mo-btn !px-2.5 !py-1 !text-[10px] !min-h-[28px] m-focus-ring whitespace-nowrap ${
+              isDropPinMode ? 'mo-btn--amber' : ''
             }`}
           >
             <Crosshair className="w-3 h-3 shrink-0" />

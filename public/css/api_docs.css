@@ -27,7 +27,7 @@
 }
 
 body {
-  font-family: "Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: var(--docs-bg);
   color: var(--text-main);
   line-height: 1.6;
@@ -119,7 +119,7 @@ body {
   font-weight: 700;
   padding: 4px 10px;
   border-radius: 7px;
-  font-family: "IBM Plex Mono", monospace;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 .http-method.get {
@@ -135,7 +135,7 @@ body {
 }
 
 .endpoint-path {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   font-size: 14px;
   color: #F0EEE7;
 }
@@ -145,7 +145,7 @@ body {
   border: 1px solid var(--border-color);
   border-radius: 7px;
   padding: 16px;
-  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   font-size: 12.5px;
   color: #F0EEE7;
   overflow-x: auto;

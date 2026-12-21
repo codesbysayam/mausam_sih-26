@@ -228,6 +228,130 @@
     0 0 18px rgba(245, 158, 11, 0.55);
 }
 
+/* Active Live GPS Marker — Smooth Glowing Radar Pulse (Non-Green: Amber Core + Cobalt Sweep) */
+@keyframes mausamRadarSweep {
+  0% {
+    transform: translate(-50%, -50%) scale(0.45);
+    opacity: 0.92;
+  }
+  70% {
+    opacity: 0.22;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.85);
+    opacity: 0;
+  }
+}
+
+@keyframes mausamRadarCoreBreath {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    box-shadow:
+      0 0 0 2px rgba(245, 158, 11, 0.42),
+      0 0 14px rgba(245, 158, 11, 0.9),
+      0 0 28px rgba(59, 130, 246, 0.55);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.16);
+    box-shadow:
+      0 0 0 4px rgba(245, 158, 11, 0.55),
+      0 0 20px rgba(245, 158, 11, 1),
+      0 0 38px rgba(59, 130, 246, 0.78);
+  }
+}
+
+.mausam-live-marker {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.mausam-radar-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(50% + 14px);
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: rgba(5, 8, 15, 0.92);
+  border: 1px solid rgba(96, 165, 250, 0.5);
+  color: #f8fafc;
+  font-family: var(--font-sans, 'Inter', sans-serif);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow:
+    0 4px 14px rgba(4, 7, 13, 0.75),
+    0 0 12px rgba(37, 99, 235, 0.22);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.mausam-radar-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1.75px solid rgba(96, 165, 250, 0.9);
+  background: radial-gradient(
+    circle,
+    rgba(245, 158, 11, 0.34) 0%,
+    rgba(59, 130, 246, 0.16) 55%,
+    rgba(59, 130, 246, 0) 100%
+  );
+  transform: translate(-50%, -50%) scale(0.45);
+  animation: mausamRadarSweep 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.mausam-radar-ring--delayed {
+  border-color: rgba(245, 158, 11, 0.85);
+  background: radial-gradient(
+    circle,
+    rgba(245, 158, 11, 0.28) 0%,
+    rgba(249, 115, 22, 0.08) 60%,
+    rgba(249, 115, 22, 0) 100%
+  );
+  animation-delay: 1.2s;
+}
+
+.mausam-radar-halo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    circle,
+    rgba(245, 158, 11, 0.42) 0%,
+    rgba(59, 130, 246, 0.22) 55%,
+    rgba(59, 130, 246, 0) 100%
+  );
+}
+
+.mausam-radar-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #f59e0b;
+  border: 2px solid #f8fafc;
+  transform: translate(-50%, -50%);
+  animation: mausamRadarCoreBreath 2.4s ease-in-out infinite;
+  will-change: transform, box-shadow;
+}
+
 @media (max-width: 768px) {
   .global-map-shell--embedded {
     min-height: 320px;
@@ -245,4 +369,19 @@
   .mausam-gold-pin {
     transition: none;
   }
+
+  .mausam-radar-ring,
+  .mausam-radar-core {
+    animation: none;
+  }
+
+  .mausam-radar-ring {
+    transform: translate(-50%, -50%) scale(1.25);
+    opacity: 0.42;
+  }
+
+  .mausam-radar-ring--delayed {
+    display: none;
+  }
 }
+

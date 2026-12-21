@@ -1,18 +1,17 @@
 /* ====================================================================
-   MAUSAM — Unified Global Typography System
-   Exact font match with https://sayammukherjee.in/:
-     Display / UI Sans:       Manrope (400–800)
-     Editorial Serif Accent:  DM Serif Display (400, italic)
-     Telemetry & Monospace:   IBM Plex Mono (400–600, tabular-nums)
+   MAUSAM — Unified Global Typography System (DESIGN.md)
+     Display / Headings:      Plus Jakarta Sans (600–800, -0.03em)
+     UI Body & Controls:      Inter (400–600)
+     Telemetry & Monospace:   JetBrains Mono (400–700, tabular-nums)
    Loaded once in src/main.tsx before all component stylesheets.
    ==================================================================== */
 
 :root {
-  /* Core Font Stacks (exact match from sayammukherjee.in) */
-  --font-display: "Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-sans: "Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-serif: "DM Serif Display", Georgia, Cambria, "Times New Roman", serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Core Font Stacks (DESIGN.md) */
+  --font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   /* Backward-compatible aliases so every module shares one source of truth */
   --font-body: var(--font-sans);

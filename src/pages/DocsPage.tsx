@@ -552,7 +552,7 @@ const DesignSection: React.FC = () => (
     <section className="space-y-3">
       <h3 className="text-sm font-bold text-[var(--m-text-primary)]">3. Typography Scale</h3>
       <p className="text-xs text-[var(--m-text-secondary)] leading-relaxed">
-        Manrope sans-serif for editorial prose &amp; display headings (with DM Serif Display for editorial accents) paired with <code className="font-mono text-[var(--m-accent)]">tabular-nums</code> IBM Plex Mono for numerical meteorological observations:
+        Plus Jakarta Sans for display headings and Inter for UI body &amp; controls paired with <code className="font-mono text-[var(--m-accent)]">tabular-nums</code> JetBrains Mono for numerical meteorological observations:
       </p>
       <div className="p-3.5 bg-[var(--m-surface-inset)] border border-[var(--m-border)] rounded-lg space-y-2">
         <div className="flex items-baseline justify-between border-b border-[var(--m-border)] pb-1.5">

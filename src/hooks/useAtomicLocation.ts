@@ -9,6 +9,10 @@ import {
   isWithinLiveGeocodeRadius,
   shouldAcceptLiveFix,
 } from './useActualLiveLocationOnly';
+import {
+  formatGpsStatusMessage,
+  isCoarseAccuracy,
+} from '../services/accurateLocationAndPin';
 
 export type AtomicLocationSource = 'gps' | 'ip-fallback' | 'search' | 'map-click';
 
@@ -22,7 +26,10 @@ export interface AtomicLocation {
   state?: string;
   country?: string;
   postcode?: string;
+  pinVerified?: boolean;
+  postOfficeMatch?: string | null;
   accuracyMeters: number | null;
+  isCoarse?: boolean;
   source: AtomicLocationSource;
   updatedAt: number;
 }
@@ -100,10 +107,11 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
       setIsLocating(true);
       const coordFallback = formatCoordLabel(lat, lon);
       const immediateLabel = initialHint?.label?.trim() || coordFallback;
+      const coarse = isCoarseAccuracy(accuracyMeters);
       const immediateSubLabel =
         initialHint?.subLabel?.trim() ||
         (accuracyMeters != null
-          ? `Live GPS · ±${Math.round(accuracyMeters)}m`
+          ? formatGpsStatusMessage(source, accuracyMeters, immediateLabel)
           : 'Selected point');
 
       // Immediately commit atomic coordinates so header, pin, card, and weather share identical lat/lon
@@ -117,6 +125,7 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
           state: initialHint?.state,
           country: initialHint?.country,
           accuracyMeters,
+          isCoarse: coarse,
           source,
           updatedAt: Date.now(),
         },
@@ -140,7 +149,7 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
         ) {
           setStatusMessage(
             source === 'gps' && accuracyMeters != null
-              ? `Live location locked (±${Math.round(accuracyMeters)}m)`
+              ? formatGpsStatusMessage(source, accuracyMeters)
               : `Using coordinates ${coordFallback}`
           );
           return;
@@ -148,6 +157,14 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
 
         const finalLabel = resolved.primaryArea || immediateLabel;
         const finalSub = resolved.breadcrumb || immediateSubLabel;
+        const resolvedCountry = (resolved.country || initialHint?.country || '').trim();
+        let verifiedPostcode: string | undefined;
+        let pinVerified = false;
+
+        if (resolved.source === 'GOOGLE_GEOCODE' && resolved.postalCode) {
+          verifiedPostcode = resolved.postalCode;
+          pinVerified = true;
+        }
 
         commit(
           {
@@ -158,25 +175,24 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
             subLabel: finalSub,
             district: resolved.secondaryArea || undefined,
             state: resolved.region || initialHint?.state,
-            country: resolved.country || initialHint?.country,
-            postcode: resolved.postalCode || undefined,
+            country: resolvedCountry || undefined,
+            postcode: verifiedPostcode,
+            pinVerified,
+            postOfficeMatch: null,
             accuracyMeters,
+            isCoarse: coarse,
             source,
             updatedAt: Date.now(),
           },
           false
         );
 
-        setStatusMessage(
-          source === 'gps' && accuracyMeters != null
-            ? `Live location locked (±${Math.round(accuracyMeters)}m)`
-            : `Location set: ${finalLabel}`
-        );
+        setStatusMessage(formatGpsStatusMessage(source, accuracyMeters, finalLabel));
       } catch (err) {
         if ((err as Error)?.name !== 'AbortError' && myReqId === reqCounterRef.current) {
           setStatusMessage(
             source === 'gps' && accuracyMeters != null
-              ? `Live GPS active (±${Math.round(accuracyMeters)}m)`
+              ? formatGpsStatusMessage(source, accuracyMeters)
               : `Using coordinates ${coordFallback}`
           );
         }
@@ -308,14 +324,11 @@ export function useAtomicLocation(options: UseAtomicLocationOptions = {}) {
           typeof params.accuracyMeters === 'number' && Number.isFinite(params.accuracyMeters)
             ? params.accuracyMeters
             : null,
+        isCoarse: isCoarseAccuracy(params.accuracyMeters),
         source: nextSource,
         updatedAt: Date.now(),
       });
-      setStatusMessage(
-        nextSource === 'gps' && params.accuracyMeters != null
-          ? `Live location locked (±${Math.round(params.accuracyMeters)}m)`
-          : `Location set: ${params.label}`
-      );
+      setStatusMessage(formatGpsStatusMessage(nextSource, params.accuracyMeters, params.label));
     },
     [clearWatch]
   );

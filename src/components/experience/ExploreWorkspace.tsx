@@ -277,7 +277,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
       id="mausam-explore-workspace"
       data-theme="dark-workspace"
       data-mobile-panel={mobilePanel}
-      className="mausam-explore-stage ms-mobile-dock-active"
+      className="mausam-explore-stage ms-mobile-dock-active ms-force-app"
     >
       {/* Primary Atmospheric Observatory Stage: Lazy-loaded so HUD paints instantly */}
       <ErrorBoundary
@@ -520,3 +520,5 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
     </div>
   );
 };
+
+export default ExploreWorkspace;

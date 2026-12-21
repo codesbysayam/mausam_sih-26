@@ -28,6 +28,9 @@ import { formatLocationShort, formatLocationTitle } from '../../utils/locationFo
 import { AnimatePresence, motion } from 'motion/react';
 import { AnimatedCounter, MOTION_DURATION, MOTION_EASE, WeatherTransition, useMausamMotion } from '../../motion';
 import { LiveGpsStatusBar } from '../mausam/LiveGpsStatusBar';
+import { PinCodeBadge } from '../mausam/PinCodeBadge';
+import { isCoarseAccuracy } from '../../services/accurateLocationAndPin';
+import { useGooglePinCode } from '../../hooks/useGooglePinCode';
 import type { LiveLocationState } from '../../hooks/useLiveAccurateLocation';
 import type { FullMinuteWeather } from '../../hooks/useMinuteWeather';
 import type { UnifiedWeather } from '../../hooks/useGoogleWeatherWithFallback';
@@ -264,20 +267,43 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
         Number.isFinite(selectedLocation.accuracyMeters)
       ? Math.round(selectedLocation.accuracyMeters)
       : null;
-  const isLowAccuracyFix = resolvedAccuracyMeters !== null && resolvedAccuracyMeters > 1500;
-  const streetOrPostcodeLine =
+  const isLowAccuracyFix = isCoarseAccuracy(resolvedAccuracyMeters);
+
+  // Authoritative postal code from server-side Google Geocoding proxy (/api/pincode/google).
+  // Never overwrite or fall back to OSM/Nominatim postcodes.
+  const validLat = Number.isFinite(selectedLocation.lat) ? selectedLocation.lat : null;
+  const validLng = Number.isFinite(selectedLocation.lng) ? selectedLocation.lng : null;
+  const { googleLoc, pinCode: googlePinCode, loading: isCheckingGooglePin } = useGooglePinCode(
+    validLat,
+    validLng
+  );
+
+  const osmPostalToStrip = (
+    (hasResolvedGlobal ? globalLocation!.postalCode : '') ||
+    selectedLocation.pincode ||
+    ''
+  ).trim();
+
+  // Strip any raw OSM/Nominatim postal code fragment from street/breadcrumb line
+  // so only Google's verified postal_code renders in PinCodeBadge.
+  const rawStreetLine =
     (hasResolvedGlobal ? globalLocation!.breadcrumb : '') ||
     microLocation?.breadcrumb ||
     (globalLocation?.source === 'COORDINATES_ONLY' ? globalLocation.breadcrumb : '') ||
-    [
-      selectedLocation.streetLine &&
-      !locationFullTitle.toLowerCase().includes(selectedLocation.streetLine.toLowerCase())
-        ? selectedLocation.streetLine
-        : '',
-      selectedLocation.pincode ? selectedLocation.pincode : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
+    (selectedLocation.streetLine &&
+    !locationFullTitle.toLowerCase().includes(selectedLocation.streetLine.toLowerCase())
+      ? selectedLocation.streetLine
+      : '');
+  const streetOrPostcodeLine = rawStreetLine
+    .split('·')
+    .map((part) => part.trim())
+    .filter((part) => {
+      if (!part) return false;
+      if (osmPostalToStrip && part === osmPostalToStrip) return false;
+      if (/^[1-9][0-9]{5}$/.test(part.replace(/\s+/g, ''))) return false;
+      return true;
+    })
+    .join(' · ');
   const topRegionLine = (() => {
     const r = hasResolvedGlobal ? globalLocation!.region : selectedLocation.state || '';
     const c = hasResolvedGlobal ? globalLocation!.country : selectedLocation.country || '';
@@ -422,7 +448,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       {/* Desktop Right-Edge Collapsible HUD (positioned dynamically below wrapped header) */}
       <aside
         aria-label="Current Location Atmospheric HUD"
-        className="explore-weather-hud hidden lg:flex fixed right-3 top-[68px] z-20 flex-col items-end gap-2 pointer-events-none"
+        className="explore-weather-hud hidden md:flex fixed right-3 top-[68px] z-20 flex-col items-end gap-2 pointer-events-none"
       >
         <AnimatePresence mode="wait" initial={false}>
         {isCollapsed ? (
@@ -479,6 +505,14 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                       {streetOrPostcodeLine}
                     </div>
                   )}
+                  <div className="mt-0.5">
+                    <PinCodeBadge
+                      pinCode={googlePinCode}
+                      pinVerified={Boolean(googleLoc?.postalCode)}
+                      source={googleLoc?.postalCode ? 'GOOGLE_GEOCODE' : null}
+                      isChecking={isCheckingGooglePin}
+                    />
+                  </div>
                 </div>
               </div>
               <button
@@ -554,121 +588,102 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             )}
 
             {/* Primary Temperature & Condition */}
-            <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-[var(--m-border)]">
+            <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-[var(--border-subtle)]">
               <div
-                className="text-3xl font-bold text-[var(--m-text-primary)] tabular-nums tracking-tight"
+                className="md-display text-[32px] font-bold text-[#F8FAFC] tabular-nums leading-none"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
                 {hasValidTemp ? (
-                  <AnimatedCounter value={Math.round(displayTemp as number)} suffix="°C" />
+                  <AnimatedCounter value={Math.round(displayTemp as number)} suffix="°" />
                 ) : (
                   'Unavailable'
                 )}
               </div>
               <div className="text-right min-w-0">
-                <div className="text-xs font-medium text-[var(--m-text-secondary)] truncate">
+                <div className="text-[12.5px] font-medium text-[#E2E8F0] truncate">
                   {displayCond}
+                  {displayFeelsLike !== null ? (
+                    <span className="text-[var(--ink-secondary)]">
+                      {' · Feels '}
+                      <strong className="md-mono font-semibold text-[#F8FAFC]">
+                        {Math.round(displayFeelsLike)}°
+                      </strong>
+                    </span>
+                  ) : null}
                 </div>
-                <div className="text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums truncate">
+                <div className="md-mono text-[10px] text-[var(--ink-muted)] tabular-nums truncate mt-0.5">
                   {timestampLine}
                 </div>
               </div>
             </div>
 
-            {/* Compact 4-Metric Matrix */}
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-              <div>
-                <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase tracking-wider">
-                  Wind (10m)
-                </div>
-                <div className="font-mono font-semibold text-[var(--m-text-primary)] tabular-nums">
+            {/* Apple-Weather-Style Bento Telemetry Grid (DESIGN.md) */}
+            <div className="md-bento-grid">
+              <div className="md-bento-tile">
+                <span className="md-tile-label">Wind / Gusts</span>
+                <span className="md-tile-value">
                   {displayWind !== null ? (
                     <>
-                      <AnimatedCounter value={Math.round(displayWind)} suffix=" km/h" />
-                      {displayWindDir && displayWindDir !== '—' ? ` ${displayWindDir}` : ''}
+                      <AnimatedCounter value={Math.round(displayWind)} />
+                      {displayGusts !== null ? ` / ${Math.round(displayGusts)}` : ''} km/h
                     </>
                   ) : (
-                    'Not reported'
+                    '—'
                   )}
-                </div>
+                </span>
+                {displayWindDir && displayWindDir !== '—' && (
+                  <span className="md-tile-sub md-mono">{displayWindDir}</span>
+                )}
               </div>
-              <div>
-                <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase tracking-wider">
-                  Rain Prob
-                </div>
-                <div className="font-mono font-semibold text-[var(--m-text-primary)] tabular-nums">
+              <div className="md-bento-tile">
+                <span className="md-tile-label">Rain Prob</span>
+                <span className="md-tile-value">
                   {displayRainProb !== null ? (
                     <AnimatedCounter value={Math.round(displayRainProb)} suffix="%" />
                   ) : (
-                    'Not reported'
+                    '—'
                   )}
-                </div>
+                </span>
+                <span className="md-tile-sub md-mono">
+                  {displayPrecip !== null ? `${displayPrecip.toFixed(1)} mm` : '—'}
+                </span>
               </div>
-              <div>
-                <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase tracking-wider">
-                  Humidity
-                </div>
-                <div className="font-mono font-semibold text-[var(--m-text-primary)] tabular-nums">
+              <div className="md-bento-tile">
+                <span className="md-tile-label">Humidity</span>
+                <span className="md-tile-value">
                   {displayHumidity !== null ? (
                     <AnimatedCounter value={Math.round(displayHumidity)} suffix="%" />
                   ) : (
-                    'Not reported'
+                    '—'
                   )}
-                </div>
+                </span>
+                <span className="md-tile-sub md-mono">
+                  Clouds {displayCloudCover !== null ? `${Math.round(displayCloudCover)}%` : '—'}
+                </span>
               </div>
-              <div>
-                <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase tracking-wider">
-                  AQI (US EPA)
-                </div>
-                <div className="font-mono font-semibold text-[var(--m-text-primary)] tabular-nums">
+              <div className="md-bento-tile">
+                <span className="md-tile-label">AQI (US EPA)</span>
+                <span className="md-tile-value">
                   {displayAqiValue !== null ? (
                     <AnimatedCounter value={Math.round(displayAqiValue)} />
                   ) : (
-                    'Not reported'
+                    '--'
                   )}
-                </div>
+                </span>
               </div>
-            </div>
-
-            {/* Minute-Level Local Telemetry Details */}
-            <div className="pt-2 border-t border-[var(--m-border)] grid grid-cols-3 gap-x-2 gap-y-1.5 text-[10px] font-mono tabular-nums">
-              <div>
-                <span className="text-[var(--m-text-muted)] block uppercase">Feels</span>
-                <strong className="text-[var(--m-text-primary)]">
-                  {displayFeelsLike !== null ? `${Math.round(displayFeelsLike)}°C` : '—'}
-                </strong>
-              </div>
-              <div>
-                <span className="text-[var(--m-text-muted)] block uppercase">Gusts</span>
-                <strong className="text-[var(--m-text-primary)]">
-                  {displayGusts !== null ? `${Math.round(displayGusts)} km/h` : '—'}
-                </strong>
-              </div>
-              <div>
-                <span className="text-[var(--m-text-muted)] block uppercase">Pressure</span>
-                <strong className="text-[var(--m-text-primary)]">
+              <div className="md-bento-tile">
+                <span className="md-tile-label">Pressure</span>
+                <span className="md-tile-value">
                   {displayPressure !== null ? `${Math.round(displayPressure)} hPa` : '—'}
-                </strong>
+                </span>
               </div>
-              <div>
-                <span className="text-[var(--m-text-muted)] block uppercase">Precip</span>
-                <strong className="text-[var(--m-text-primary)]">
-                  {displayPrecip !== null ? `${displayPrecip.toFixed(1)} mm` : '—'}
-                </strong>
-              </div>
-              <div>
-                <span className="text-[var(--m-text-muted)] block uppercase">Clouds</span>
-                <strong className="text-[var(--m-text-primary)]">
-                  {displayCloudCover !== null ? `${Math.round(displayCloudCover)}%` : '—'}
-                </strong>
-              </div>
-              <div>
-                <span className="text-[var(--m-text-muted)] block uppercase">UV / Vis</span>
-                <strong className="text-[var(--m-text-primary)]">
+              <div className="md-bento-tile">
+                <span className="md-tile-label">UV / Visibility</span>
+                <span className="md-tile-value">
                   {displayUv !== null ? displayUv.toFixed(1) : '—'}
-                  {' / '}
-                  {displayVisibilityKm !== null ? `${displayVisibilityKm.toFixed(1)}km` : '—'}
-                </strong>
+                  {' · '}
+                  {displayVisibilityKm !== null ? `${displayVisibilityKm.toFixed(1)} km` : '—'}
+                </span>
               </div>
             </div>
 
@@ -967,7 +982,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       </AnimatePresence>
 
       {/* Tablet & Mobile Viewport: Compact Floating Summary + Expandable Bottom Sheet */}
-      <div className="explore-weather-mobile lg:hidden fixed left-2.5 right-2.5 bottom-[96px] z-[25] pointer-events-none flex flex-col gap-2">
+      <div className="explore-weather-mobile md:hidden fixed left-2.5 right-2.5 bottom-[96px] z-[25] pointer-events-none flex flex-col gap-2">
         <div className="pointer-events-auto spatial-hud-surface rounded-[11px] px-3 py-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
@@ -1045,7 +1060,12 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
               <div className="text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-1 border-t border-[var(--m-border)]">
                 <span>{formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 4)}</span>
                 {resolvedAccuracyMeters !== null && <span>±{resolvedAccuracyMeters}m</span>}
-                {selectedLocation.pincode && <span>PIN {selectedLocation.pincode}</span>}
+                <PinCodeBadge
+                  pinCode={googlePinCode}
+                  pinVerified={Boolean(googleLoc?.postalCode)}
+                  source={googleLoc?.postalCode ? 'GOOGLE_GEOCODE' : null}
+                  isChecking={isCheckingGooglePin}
+                />
                 {displayGusts !== null && <span>Gusts {Math.round(displayGusts)} km/h</span>}
                 {displayPressure !== null && <span>{Math.round(displayPressure)} hPa</span>}
               </div>
@@ -1138,76 +1158,63 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 />
               )}
 
-              <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-[var(--m-border)]">
+              <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
                 <div
-                  className="text-3xl font-extrabold text-[var(--m-text-primary)] tabular-nums tracking-tight"
+                  className="md-display text-[32px] font-bold text-[#F8FAFC] tabular-nums leading-none"
                   style={{ fontFamily: 'var(--font-display)' }}
                 >
-                  {hasValidTemp ? `${Math.round(displayTemp as number)}°C` : 'Unavailable'}
+                  {hasValidTemp ? `${Math.round(displayTemp as number)}°` : 'Unavailable'}
                 </div>
                 <div className="text-right min-w-0">
-                  <div className="text-xs font-medium text-[var(--m-text-secondary)] truncate">
+                  <div className="text-[12.5px] font-medium text-[#E2E8F0] truncate">
                     {displayCond}
+                    {displayFeelsLike !== null ? ` · Feels ${Math.round(displayFeelsLike)}°` : ''}
                   </div>
-                  <div className="text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums truncate">
+                  <div className="md-mono text-[10px] text-[var(--ink-muted)] tabular-nums truncate mt-0.5">
                     {timestampLine}
                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                <div>
-                  <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase">Wind (10m)</div>
-                  <div className="font-mono font-semibold text-[#F8FAFC] tabular-nums">
-                    {displayWind !== null ? `${Math.round(displayWind)} km/h${displayWindDir && displayWindDir !== '—' ? ` ${displayWindDir}` : ''}` : '—'}
-                  </div>
+              <div className="md-bento-grid">
+                <div className="md-bento-tile">
+                  <span className="md-tile-label">Wind / Gusts</span>
+                  <span className="md-tile-value">
+                    {displayWind !== null
+                      ? `${Math.round(displayWind)}${displayGusts !== null ? ` / ${Math.round(displayGusts)}` : ''} km/h`
+                      : '—'}
+                  </span>
                 </div>
-                <div>
-                  <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase">Rain Prob</div>
-                  <div className="font-mono font-semibold text-[#F8FAFC] tabular-nums">
+                <div className="md-bento-tile">
+                  <span className="md-tile-label">Rain Prob</span>
+                  <span className="md-tile-value">
                     {displayRainProb !== null ? `${Math.round(displayRainProb)}%` : '—'}
-                  </div>
+                  </span>
                 </div>
-                <div>
-                  <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase">Humidity</div>
-                  <div className="font-mono font-semibold text-[#F8FAFC] tabular-nums">
+                <div className="md-bento-tile">
+                  <span className="md-tile-label">Humidity</span>
+                  <span className="md-tile-value">
                     {displayHumidity !== null ? `${Math.round(displayHumidity)}%` : '—'}
-                  </div>
+                  </span>
                 </div>
-                <div>
-                  <div className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase">AQI (US EPA)</div>
-                  <div className="font-mono font-semibold text-[#F8FAFC] tabular-nums">
-                    {displayAqiValue !== null ? Math.round(displayAqiValue) : '—'}
-                  </div>
+                <div className="md-bento-tile">
+                  <span className="md-tile-label">AQI (US EPA)</span>
+                  <span className="md-tile-value">
+                    {displayAqiValue !== null ? Math.round(displayAqiValue) : '--'}
+                  </span>
                 </div>
-              </div>
-
-              <div className="pt-2 border-t border-[var(--m-border)] grid grid-cols-3 gap-2 text-[10.5px] font-mono tabular-nums">
-                <div>
-                  <span className="text-[var(--m-text-muted)] block uppercase">Feels</span>
-                  <strong className="text-[#F8FAFC]">{displayFeelsLike !== null ? `${Math.round(displayFeelsLike)}°C` : '—'}</strong>
+                <div className="md-bento-tile">
+                  <span className="md-tile-label">Pressure</span>
+                  <span className="md-tile-value">
+                    {displayPressure !== null ? `${Math.round(displayPressure)} hPa` : '—'}
+                  </span>
                 </div>
-                <div>
-                  <span className="text-[var(--m-text-muted)] block uppercase">Gusts</span>
-                  <strong className="text-[#F8FAFC]">{displayGusts !== null ? `${Math.round(displayGusts)} km/h` : '—'}</strong>
-                </div>
-                <div>
-                  <span className="text-[var(--m-text-muted)] block uppercase">Pressure</span>
-                  <strong className="text-[#F8FAFC]">{displayPressure !== null ? `${Math.round(displayPressure)} hPa` : '—'}</strong>
-                </div>
-                <div>
-                  <span className="text-[var(--m-text-muted)] block uppercase">Precip</span>
-                  <strong className="text-[#F8FAFC]">{displayPrecip !== null ? `${displayPrecip.toFixed(1)} mm` : '—'}</strong>
-                </div>
-                <div>
-                  <span className="text-[var(--m-text-muted)] block uppercase">Clouds</span>
-                  <strong className="text-[#F8FAFC]">{displayCloudCover !== null ? `${Math.round(displayCloudCover)}%` : '—'}</strong>
-                </div>
-                <div>
-                  <span className="text-[var(--m-text-muted)] block uppercase">UV / Vis</span>
-                  <strong className="text-[#F8FAFC]">
-                    {displayUv !== null ? displayUv.toFixed(1) : '—'}/{displayVisibilityKm !== null ? `${displayVisibilityKm.toFixed(1)}k` : '—'}
-                  </strong>
+                <div className="md-bento-tile">
+                  <span className="md-tile-label">UV / Visibility</span>
+                  <span className="md-tile-value">
+                    {displayUv !== null ? displayUv.toFixed(1) : '—'} ·{' '}
+                    {displayVisibilityKm !== null ? `${displayVisibilityKm.toFixed(1)} km` : '—'}
+                  </span>
                 </div>
               </div>
 

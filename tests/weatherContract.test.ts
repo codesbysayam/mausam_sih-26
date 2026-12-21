@@ -969,6 +969,21 @@ test('lazyWithRetry classifies genuine chunk errors strictly, retries bounded ti
   );
   assert.equal(chunkAttempts, 2);
   assert.equal(loaded.default, FakeComponent);
+
+  // Empty/undefined module (e.g. swallowed vite:preloadError) retries as ChunkLoadError instead of misreporting missing export
+  let emptyAttempts = 0;
+  const loadedAfterEmpty = await loadModuleWithRetry(
+    async () => {
+      emptyAttempts++;
+      if (emptyAttempts < 2) {
+        return undefined as unknown as Record<string, any>;
+      }
+      return { ExploreWorkspace: FakeComponent };
+    },
+    { exportName: 'ExploreWorkspace', retries: 3, intervalMs: 5, allowReload: false }
+  );
+  assert.equal(emptyAttempts, 2);
+  assert.equal(loadedAfterEmpty.default, FakeComponent);
 });
 
 

@@ -244,6 +244,19 @@ export default defineConfig(() => {
     optimizeDeps: {
       exclude: ['maplibre-gl'],
     },
+    build: {
+      rollupOptions: {
+        output: {
+          experimentalMinChunkSize: 16_000,
+          manualChunks(id) {
+            if (id.includes('node_modules/lucide-react')) {
+              return 'vendor-icons';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     server: {
       allowedHosts: true as const,
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

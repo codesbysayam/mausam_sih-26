@@ -1,28 +1,28 @@
 :root {
-  /* Zero green/teal/emerald/lime/mint hues */
-  --ms-bg-canvas: #090a0f;
-  --ms-bg-surface: #11131b;
-  --ms-bg-elevated: #171a25;
-  --ms-bg-hover: #1e2230;
-  --ms-border: rgba(255, 255, 255, 0.08);
-  --ms-border-strong: rgba(255, 255, 255, 0.16);
+  /* Zero green/teal/emerald/lime/mint hues — aligned to DESIGN.md */
+  --ms-bg-canvas: #04070d;
+  --ms-bg-surface: #090e1a;
+  --ms-bg-elevated: #0f172a;
+  --ms-bg-hover: #1e293b;
+  --ms-border: rgba(148, 163, 184, 0.14);
+  --ms-border-strong: rgba(148, 163, 184, 0.28);
 
-  --ms-text-primary: #f5f7fb;
+  --ms-text-primary: #f8fafc;
   --ms-text-secondary: #a1a8b9;
-  --ms-text-muted: #6c7386;
+  --ms-text-muted: #64748b;
 
   --ms-cobalt: #3b82f6;
   --ms-cobalt-hover: #2563eb;
   --ms-cobalt-bright: #60a5fa;
-  --ms-cobalt-soft: rgba(59, 130, 246, 0.14);
+  --ms-cobalt-soft: rgba(37, 99, 235, 0.16);
   --ms-sky: #93c5fd;
   --ms-amber: #f97316;
   --ms-amber-bright: #fb923c;
-  --ms-amber-soft: rgba(249, 115, 22, 0.15);
+  --ms-amber-soft: rgba(249, 115, 22, 0.16);
   --ms-gold: #f59e0b;
   --ms-gold-soft: rgba(245, 158, 11, 0.15);
   --ms-alert: #ef4444;
-  --ms-alert-soft: rgba(239, 68, 68, 0.15);
+  --ms-alert-soft: rgba(239, 68, 68, 0.16);
 
   --ms-font-display: var(--font-display);
   --ms-font-sans: var(--font-sans);

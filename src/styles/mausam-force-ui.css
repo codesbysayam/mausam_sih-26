@@ -1,0 +1,326 @@
+/* ==========================================================================
+   MAUSAM — Force-Applied Observatory UI Layer
+   Imported LAST in src/main.tsx so older stylesheets or utility overrides
+   cannot hide redesigned panels, typography, or surface hierarchy.
+   Scoped strictly to #root .ms-force-app (Explore mode) so Analyze and
+   Classic retain full document scrolling and existing layouts.
+   STRICT NON-GREEN PALETTE: Deep Navy Void, Cobalt Blue, Warm Amber, Crimson.
+   ========================================================================== */
+
+:root {
+  --ms-void: #04070d;
+  --ms-canvas: #060a14;
+  --ms-glass: rgba(9, 14, 26, 0.9);
+  --ms-glass-strong: rgba(12, 19, 35, 0.95);
+  --ms-tile: rgba(15, 23, 42, 0.92);
+  --ms-border: rgba(148, 163, 184, 0.16);
+  --ms-border-strong: rgba(96, 165, 250, 0.38);
+  --ms-ink: #f8fafc;
+  --ms-ink-2: #a1a8b9;
+  --ms-ink-3: #64748b;
+  --ms-blue: #2563eb;
+  --ms-blue-glow: #3b82f6;
+  --ms-blue-soft: rgba(37, 99, 235, 0.18);
+  --ms-amber: #f59e0b;
+  --ms-amber-soft: rgba(245, 158, 11, 0.16);
+  --ms-orange: #f97316;
+  --ms-danger: #ef4444;
+}
+
+/* 1. Root Explore Observatory Surface & Typography Enforcement */
+#root .ms-force-app {
+  font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+  color: var(--ms-ink);
+  background-color: var(--ms-void);
+}
+
+#root .ms-force-app button,
+#root .ms-force-app input,
+#root .ms-force-app select,
+#root .ms-force-app textarea {
+  font-family: inherit;
+}
+
+#root .ms-force-app .font-mono,
+#root .ms-force-app .tabular-nums {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* 2. Crisp Glass Observatory Surfaces (Overriding Legacy Flat Bars) */
+#root .ms-force-app .spatial-hud-surface {
+  background: var(--ms-glass) !important;
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+  border: 1px solid var(--ms-border) !important;
+  box-shadow:
+    0 14px 36px rgba(2, 6, 16, 0.62),
+    inset 0 1px 0 rgba(248, 250, 252, 0.06) !important;
+}
+
+.explore-brand-bar .explore-alert-btn {
+  background: rgba(9, 14, 26, 0.94) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  box-shadow: 0 8px 22px rgba(2, 6, 16, 0.55) !important;
+}
+
+#root .ms-force-app .spatial-hud-surface-elevated {
+  background: var(--ms-glass-strong) !important;
+  backdrop-filter: blur(22px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+  border: 1px solid var(--ms-border-strong) !important;
+  box-shadow:
+    0 18px 44px rgba(2, 6, 16, 0.74),
+    0 0 24px rgba(37, 99, 235, 0.14),
+    inset 0 1px 0 rgba(248, 250, 252, 0.08) !important;
+}
+
+/* 3. Mode Switcher (Explore / Analyze / Classic) */
+#root .ms-force-app .explore-mode-switcher {
+  background: rgba(9, 14, 26, 0.92) !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  box-shadow:
+    0 10px 28px rgba(2, 6, 16, 0.58),
+    inset 0 1px 0 rgba(248, 250, 252, 0.06) !important;
+  padding: 3px !important;
+}
+
+#root .ms-force-app .explore-mode-switcher button[aria-pressed='true'],
+#root .ms-force-app .explore-mode-switcher button[data-active='true'] {
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%) !important;
+  color: #f8fafc !important;
+  box-shadow:
+    0 4px 16px rgba(37, 99, 235, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+}
+
+/* 4. Right Station & Bento Telemetry Panel (Visibly Active on Tablet Landscape / Preview / Desktop) */
+#root .ms-force-app .explore-weather-hud-card {
+  background: linear-gradient(
+    180deg,
+    rgba(11, 18, 34, 0.93) 0%,
+    rgba(6, 10, 20, 0.95) 100%
+  ) !important;
+  border: 1px solid rgba(96, 165, 250, 0.24) !important;
+  border-radius: 16px !important;
+  padding: 13px !important;
+  box-shadow:
+    0 20px 50px rgba(2, 6, 16, 0.72),
+    0 0 0 1px rgba(148, 163, 184, 0.08),
+    inset 0 1px 0 rgba(248, 250, 252, 0.08) !important;
+}
+
+#root .ms-force-app .md-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+#root .ms-force-app .md-bento-tile {
+  background: var(--ms-tile) !important;
+  border: 1px solid rgba(148, 163, 184, 0.14) !important;
+  border-radius: 11px !important;
+  padding: 8px 10px !important;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+#root .ms-force-app .md-bento-tile:hover {
+  border-color: rgba(96, 165, 250, 0.36) !important;
+  background: rgba(20, 30, 52, 0.96) !important;
+}
+
+#root .ms-force-app .md-bento-label {
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ms-ink-3);
+}
+
+#root .ms-force-app .md-bento-value {
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 700;
+  color: var(--ms-ink);
+}
+
+/* 5. Left Atmospheric Layer Rail Active Accent */
+#root .ms-force-app .explore-layer-rail [aria-pressed='true'],
+#root .ms-force-app .explore-layer-rail button[data-active='true'] {
+  background: linear-gradient(
+    90deg,
+    rgba(37, 99, 235, 0.28) 0%,
+    rgba(15, 23, 42, 0.92) 100%
+  ) !important;
+  border-color: rgba(59, 130, 246, 0.62) !important;
+  box-shadow:
+    inset 3px 0 0 #3b82f6,
+    0 6px 18px rgba(37, 99, 235, 0.22) !important;
+}
+
+/* 6. Forecast Playback Timeline Dock */
+#root .ms-force-app .explore-forecast-timeline > div {
+  background: rgba(9, 14, 26, 0.93) !important;
+  border: 1px solid rgba(96, 165, 250, 0.24) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 16px 40px rgba(2, 6, 16, 0.72),
+    inset 0 1px 0 rgba(248, 250, 252, 0.07) !important;
+}
+
+/* 7. Preview & Split-Pane Header Alignment (768px–1199px):
+   Eliminates the awkward void between MAUSAM brand/pills and Explore/Analyze/Classic tabs. */
+@media (min-width: 768px) and (max-width: 1199px) {
+  #root .ms-force-app .explore-obs-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-areas:
+      'left right'
+      'center center' !important;
+    align-items: center !important;
+    gap: 7px 12px !important;
+  }
+
+  #root .ms-force-app .explore-zone-left {
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+  }
+
+  #root .ms-force-app .explore-zone-left .explore-actions-cluster {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+  }
+
+  #root .ms-force-app .explore-zone-center {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 8px !important;
+  }
+
+  #root .ms-force-app .explore-zone-center > div:first-child {
+    max-width: 380px !important;
+    flex: 1 1 240px !important;
+  }
+
+  #root .ms-force-app .explore-weather-hud {
+    top: calc(var(--explore-right-bottom, 54px) + 12px) !important;
+    right: 12px !important;
+    max-height: calc(100dvh - var(--explore-right-bottom, 54px) - 122px) !important;
+  }
+
+  #root .ms-force-app .explore-weather-hud-card {
+    width: clamp(248px, 27vw, 296px) !important;
+    max-height: calc(100dvh - var(--explore-right-bottom, 54px) - 124px) !important;
+    overflow-y: auto !important;
+  }
+
+  #root .ms-force-app .explore-forecast-timeline {
+    width: min(620px, calc(100vw - 24px)) !important;
+    bottom: 10px !important;
+  }
+}
+
+/* Narrow Compact Preview / Tablet Portrait (768px–899px):
+   Keep right station panel visible while keeping left layer dock compact to protect globe space. */
+@media (min-width: 768px) and (max-width: 899px) {
+  #root .ms-force-app .explore-zone-center {
+    justify-content: flex-start !important;
+  }
+
+  #root .ms-force-app .explore-weather-hud-card {
+    width: clamp(240px, 31vw, 268px) !important;
+  }
+}
+
+/* Tablet Landscape / AI Studio Preview (900px–1199px):
+   Keep left layer rail compact + right station bento card visible simultaneously, clear of timeline. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  #root .ms-force-app .explore-layer-rail {
+    top: calc(var(--explore-center-bottom, 98px) + 10px) !important;
+    left: 12px !important;
+    max-height: calc(100dvh - var(--explore-center-bottom, 98px) - 120px) !important;
+  }
+
+  #root .ms-force-app .explore-layer-rail > div {
+    width: clamp(192px, 20.5vw, 224px) !important;
+  }
+
+  #root .ms-force-app .explore-weather-hud {
+    top: calc(var(--explore-center-bottom, 98px) + 10px) !important;
+  }
+
+  #root .ms-force-app .explore-weather-hud-card {
+    width: clamp(248px, 26vw, 286px) !important;
+    max-height: calc(100dvh - var(--explore-center-bottom, 98px) - 120px) !important;
+  }
+}
+
+/* 8. Drop-in ForceRedesignedShell Surface Styles (when mounted directly) */
+.ms-force-shell {
+  font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+  color: var(--ms-ink);
+  background: transparent;
+  pointer-events: none;
+}
+
+.ms-force-shell-topbar {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--ms-glass);
+  border: 1px solid var(--ms-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 12px 32px rgba(2, 6, 16, 0.6);
+}
+
+.ms-force-shell-card {
+  pointer-events: auto;
+  width: min(320px, calc(100vw - 24px));
+  border-radius: 16px;
+  padding: 14px;
+  background: linear-gradient(180deg, rgba(11, 18, 34, 0.94) 0%, rgba(6, 10, 20, 0.96) 100%);
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 20px 48px rgba(2, 6, 16, 0.72);
+}
+
+.ms-force-shell-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ms-border);
+  background: rgba(15, 23, 42, 0.92);
+  color: var(--ms-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ms-force-shell-btn:hover {
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(30, 41, 59, 0.96);
+}
+
+.ms-force-shell-btn--primary {
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #f8fafc;
+}

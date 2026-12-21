@@ -225,7 +225,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
       {/* Desktop (>=1024px): Collapsible Left Observatory Rail (clears dynamic header height) */}
       <aside
         aria-label="Atmospheric Layers and Global Stations"
-        className="explore-layer-rail hidden lg:flex fixed left-3 top-[68px] z-20 flex-col gap-2 pointer-events-none"
+        className="explore-layer-rail hidden min-[900px]:flex fixed left-3 top-[68px] z-20 flex-col gap-2 pointer-events-none"
       >
         {isDesktopCollapsed ? (
           <button
@@ -592,7 +592,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
       </aside>
 
       {/* Tablet & Mobile (<1024px): Compact Layer & Global Hub Drawer (anchored below dynamic header) */}
-      <div className="explore-layer-mobile lg:hidden fixed left-2.5 right-2.5 z-30 pointer-events-none flex flex-col items-start gap-1.5 max-w-[360px]">
+      <div className="explore-layer-mobile min-[900px]:hidden fixed left-2.5 right-2.5 z-30 pointer-events-none flex flex-col items-start gap-1.5 max-w-[360px]">
         <button
           type="button"
           onClick={() => setIsDrawerOpen((v) => !v)}

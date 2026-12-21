@@ -14,9 +14,11 @@ import { unifiedApiRouter } from './server/routes/unifiedApiRoutes';
 import { weatherNewsRouter } from './server/routes/weatherNewsRoute';
 import { agrometImdRouter } from './server/routes/agrometImdRoute';
 import { geocodeRouter } from './server/routes/geocodeRoutes';
+import { pincodeRouter } from './server/routes/pincodeRoutes';
 import weatherHandler from './api/weather';
 import googleWeatherHandler from './api/weather/google';
 import googleGeocodeHandler from './api/geocode/google';
+import googlePincodeHandler from './api/pincode/google';
 import warningsHandler from './api/warnings';
 import radarHandler from './api/radar';
 import systemHandler from './api/system';
@@ -116,6 +118,8 @@ async function startServer() {
   // Global Geocoding & Reverse Geocoding Gateway (Photon/OSM + BigDataCloud/Open-Meteo fallback)
   app.get('/api/geocode/google', (req, res) => googleGeocodeHandler(req, res));
   app.use('/api/geocode', geocodeRouter);
+  app.get('/api/pincode/google', (req, res) => googlePincodeHandler(req, res));
+  app.use('/api/pincode', pincodeRouter);
 
   // Broadcast TTS Endpoint (gracefully instructs client to use Web Speech API when server TTS is not configured)
   app.post('/api/tts', async (req: express.Request, res: express.Response) => {

@@ -42,7 +42,7 @@ export default async function handler(req: any, res: any) {
       .json({ error: 'Valid lat (-90..90) and lon (-180..180) query params are required.' });
   }
 
-  const key = process.env.GOOGLE_MAPS_API_KEY;
+  const key = process.env.GOOGLE_MAPS_API_KEY || process.env.VITE_GOOGLE_MAPS_API_KEY;
   if (!key) {
     return res.status(503).json({
       error: 'GOOGLE_MAPS_API_KEY is not configured on the server.',

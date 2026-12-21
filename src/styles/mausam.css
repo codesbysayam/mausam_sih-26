@@ -1,30 +1,30 @@
 :root {
   /* ========================================================
-     MAUSAM — ATMOSPHERIC INTELLIGENCE PLATFORM
-     Palette: Obsidian (#090A0F) · Slate (#11131B) · Elevated (#171A25)
-              Cobalt (#3B82F6) · Amber-Coral (#F97316) · Alert (#EF4444)
+     MAUSAM — ATMOSPHERIC INTELLIGENCE PLATFORM (DESIGN.md)
+     Palette: Void (#04070D) · Canvas (#060A14) · HUD (#090E1A) · Elevated (#0F172A)
+              Cobalt (#2563EB / #3B82F6) · Amber-Coral (#F97316 / #F59E0B) · Alert (#EF4444)
      Strictly zero green, lime, emerald, teal, or mint hues.
      ======================================================== */
   color-scheme: dark;
 
-  --mausam-void: #090A0F;
-  --mausam-obsidian: #0E1017;
-  --mausam-graphite: #11131B;
-  --mausam-surface: #171A25;
-  --mausam-surface-raised: #1E2230;
-  --mausam-surface-soft: #252A3A;
+  --mausam-void: #04070D;
+  --mausam-obsidian: #060A14;
+  --mausam-graphite: #090E1A;
+  --mausam-surface: #0F172A;
+  --mausam-surface-raised: #1E293B;
+  --mausam-surface-soft: #253047;
 
-  --mausam-border: rgba(255, 255, 255, 0.08);
-  --mausam-border-strong: rgba(255, 255, 255, 0.16);
+  --mausam-border: rgba(148, 163, 184, 0.14);
+  --mausam-border-strong: rgba(148, 163, 184, 0.28);
 
-  --mausam-text: #F5F7FB;
+  --mausam-text: #F8FAFC;
   --mausam-text-secondary: #A1A8B9;
-  --mausam-text-muted: #6C7386;
+  --mausam-text-muted: #64748B;
 
   /* Primary accents — Cobalt & Signal Amber-Coral */
   --mausam-brass: #3B82F6;
   --mausam-brass-bright: #60A5FA;
-  --mausam-brass-muted: rgba(59, 130, 246, 0.14);
+  --mausam-brass-muted: rgba(37, 99, 235, 0.16);
   --mausam-moss: #93C5FD;
   --mausam-moss-bright: #BFDBFE;
   --mausam-ice: #93C5FD;
@@ -42,9 +42,9 @@
   --severity-yellow: #F59E0B;
   --severity-orange: #F97316;
   --severity-red: #EF4444;
-  --severity-unknown: #6C7386;
+  --severity-unknown: #64748B;
 
-  /* Typography — Inherited from src/styles/typography.css (Manrope · DM Serif Display · IBM Plex Mono) */
+  /* Typography — Inherited from src/styles/typography.css (Plus Jakarta Sans · Inter · JetBrains Mono) */
   --font-body: var(--font-sans);
   --font-data: var(--font-mono);
 

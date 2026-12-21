@@ -110,10 +110,10 @@ export const tokens = {
   },
 
   typography: {
-    displayFamily: '"Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-    fontFamily: '"Manrope", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-    serifFamily: '"DM Serif Display", Georgia, Cambria, "Times New Roman", serif',
-    monoFamily: '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+    displayFamily: "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+    fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+    serifFamily: "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+    monoFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
     display: 'font-display',
   },
 

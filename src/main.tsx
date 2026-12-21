@@ -10,6 +10,8 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { clearAppCachesAndReload } from './utils/cacheRecovery';
 import './styles/typography.css';
 import './index.css';
+import './styles/mausam-force-ui.css';
+import './styles/mausam-overhaul.css';
 
 export const REACT_MOUNTED_EVENT = 'mausam:react-mounted';
 export const STARTUP_WATCHDOG_TIMEOUT_MS = 12_000;
@@ -173,10 +175,12 @@ if (typeof window !== 'undefined') {
   // Arm the 12-second startup watchdog monitoring `mausam:react-mounted`
   startStartupWatchdog(STARTUP_WATCHDOG_TIMEOUT_MS);
 
-  // Surface recovery UI immediately if Vite detects a stale dynamic chunk load error before mount
+  // Surface recovery UI immediately if Vite detects a stale dynamic chunk load error before mount.
+  // Once React is mounted, let Vite rethrow the real chunk error so lazyWithRetry can retry/reload cleanly
+  // instead of resolving the dynamic import() promise to undefined.
   window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault();
     if (!window.__MAUSAM_REACT_MOUNTED__) {
+      event.preventDefault();
       renderStartupRecoveryMessage(
         'A cached module chunk could not be loaded. Clear cache and reload to load the latest MAUSAM build.'
       );
