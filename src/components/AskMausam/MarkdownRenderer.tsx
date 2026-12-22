@@ -7,6 +7,7 @@
 import React, { useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { stripRawAsterisks } from '../../services/askMausamAssistant';
 
 interface MarkdownRendererProps {
   content: string;
@@ -18,13 +19,20 @@ export function normalizeMarkdown(text: string): string {
 
   let normalized = text;
 
-  normalized = normalized.replace(/\*{4,}([^*]+)\*{4,}/g, '**$1**');
-  normalized = normalized.replace(/\*\*\s+([^*]+?)\s+\*\*/g, '**$1**');
   normalized = normalized.replace(/^(#{1,6})\s*(#{1,6})\s*$/gm, '');
   normalized = normalized.replace(/^(#{1,6})([A-Za-z0-9])/gm, '$1 $2');
   normalized = normalized.replace(/^([•\-\*])([A-Za-z0-9])/gm, '$1 $2');
   normalized = normalized.replace(/^•\s*/gm, '- ');
   normalized = normalized.replace(/([^\n])\n(- |\d+\. )/g, '$1\n\n$2');
+  normalized = normalized
+    .split('\n')
+    .map((line) => {
+      if (/^\s*-\s+/.test(line)) {
+        return `- ${stripRawAsterisks(line.replace(/^\s*-\s+/, ''))}`;
+      }
+      return stripRawAsterisks(line);
+    })
+    .join('\n');
 
   return normalized.trim();
 }

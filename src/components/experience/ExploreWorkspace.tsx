@@ -14,7 +14,13 @@ import type { WeatherDataBundle } from '../../services/weatherService';
 import type { RadarApiResponse } from '../../services/radarService';
 import type { CyclonePayload } from '../../types/cyclone';
 import { MainNavTab } from '../layout/MainNavigation';
-import { SPATIAL_LAYERS, useExperience } from '../../context/ExperienceContext';
+import {
+  FORECAST_MODEL_OPTIONS,
+  SPATIAL_LAYERS,
+  useExperience,
+  type ForecastModelId,
+  type SpatialLayerId,
+} from '../../context/ExperienceContext';
 import { useProvider } from '../../store/providerStore';
 import { ErrorBoundary } from '../common/ErrorBoundary';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
@@ -66,6 +72,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
 }) => {
   const {
     activeLayer,
+    setActiveLayer,
     mosdacChannel,
     rendererMode,
     setRendererMode,
@@ -75,7 +82,12 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
     reportWebGLUnavailable,
     reducedMotion,
     isWindFlowPaused,
+    showWindVectors,
+    showCloudOverlay,
+    forecastModel,
+    setForecastModel,
     timelineIndex,
+    setTimelineIndex,
     playbackSpeed,
     cameraFlyTarget,
     regionFlyTarget,
@@ -98,8 +110,51 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
 
   useEffect(() => subscribeRateLimitStatus(setIsRateLimited), []);
 
+  // Hydrate overlay, model, and timeline slot once from URL hash if present
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const rawHash = window.location.hash.replace(/^#/, '');
+    if (!rawHash || !rawHash.includes('=')) return;
+    const params = new URLSearchParams(rawHash);
+    const hashOverlay = params.get('overlay');
+    if (hashOverlay && SPATIAL_LAYERS.some((l) => l.id === hashOverlay)) {
+      setActiveLayer(hashOverlay as SpatialLayerId);
+    }
+    const hashModel = params.get('model');
+    if (hashModel && FORECAST_MODEL_OPTIONS.some((m) => m.id === hashModel)) {
+      setForecastModel(hashModel as ForecastModelId);
+    }
+    const hashStep = params.get('t');
+    if (hashStep !== null) {
+      const parsedStep = Number.parseInt(hashStep, 10);
+      if (Number.isFinite(parsedStep) && parsedStep >= 0 && parsedStep < 48) {
+        setTimelineIndex(parsedStep);
+      }
+    }
+    // Only parse initial hash once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const validLat = Number.isFinite(selectedLocation.lat) ? selectedLocation.lat : null;
   const validLng = Number.isFinite(selectedLocation.lng) ? selectedLocation.lng : null;
+
+  // Debounced URL hash state sync (does not push Back history entries)
+  useEffect(() => {
+    if (typeof window === 'undefined' || validLat === null || validLng === null) return;
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams();
+      params.set('lat', validLat.toFixed(4));
+      params.set('lon', validLng.toFixed(4));
+      params.set('overlay', activeLayer);
+      params.set('model', forecastModel);
+      params.set('t', String(Math.max(0, Math.round(timelineIndex))));
+      const nextHash = `#${params.toString()}`;
+      if (window.location.hash !== nextHash) {
+        window.history.replaceState(null, '', nextHash);
+      }
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [validLat, validLng, activeLayer, forecastModel, timelineIndex]);
 
   const { data: minuteWeather } = useMinuteWeather(validLat, validLng);
   const { weather: unifiedWeather } = useGoogleWeatherWithFallback(validLat, validLng);
@@ -312,6 +367,8 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
               playbackSpeed={playbackSpeed}
               reducedMotion={reducedMotion}
               windFlowPaused={isWindFlowPaused}
+              showWindVectors={showWindVectors}
+              showCloudOverlay={showCloudOverlay}
               cameraFlyTarget={cameraFlyTarget}
               regionFlyTarget={regionFlyTarget}
               onSelectLocation={onSelectLocation}

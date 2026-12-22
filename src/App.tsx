@@ -32,10 +32,7 @@ const ClassicWorkspace = lazyWithRetry(
   () => import('./components/experience/ClassicWorkspace'),
   'ClassicWorkspace'
 );
-const AskMausamDrawer = lazyWithRetry(
-  () => import('./components/AskMausamDrawer'),
-  'AskMausamDrawer'
-);
+import { AskMausamDrawer } from './components/AskMausamDrawer';
 const ReportDetailModal = lazyWithRetry(
   () => import('./components/ReportDetailModal'),
   'ReportDetailModal'
@@ -889,26 +886,22 @@ export default function App() {
         </ErrorBoundary>
       )}
 
-      {/* Ask MAUSAM Atmospheric Intelligence Drawer (mounted on demand) */}
-      {isAskMausamOpen && (
-        <ErrorBoundary scope="widget" fallbackTitle="Ask MAUSAM">
-          <Suspense fallback={null}>
-            <AskMausamDrawer
-              isOpen={isAskMausamOpen}
-              onClose={() => setIsAskMausamOpen(false)}
-              weather={weatherBundle.current}
-              weatherBundle={weatherBundle}
-              selectedLocation={selectedLocation}
-              currentStation={currentStationForAi}
-              onSelectLocation={(loc) => {
-                handleSelectLocation(loc);
-                flyCameraTo(loc.lat, loc.lng, 2.95, 5.8);
-              }}
-              onNavigateTab={(tab) => navigateToTab(tab as AppView)}
-            />
-          </Suspense>
-        </ErrorBoundary>
-      )}
+      {/* Ask MAUSAM Atmospheric Intelligence Drawer (statically loaded for instant open) */}
+      <ErrorBoundary scope="widget" fallbackTitle="Ask MAUSAM">
+        <AskMausamDrawer
+          isOpen={isAskMausamOpen}
+          onClose={() => setIsAskMausamOpen(false)}
+          weather={weatherBundle.current}
+          weatherBundle={weatherBundle}
+          selectedLocation={selectedLocation}
+          currentStation={currentStationForAi}
+          onSelectLocation={(loc) => {
+            handleSelectLocation(loc);
+            flyCameraTo(loc.lat, loc.lng, 2.95, 5.8);
+          }}
+          onNavigateTab={(tab) => navigateToTab(tab as AppView)}
+        />
+      </ErrorBoundary>
 
       {/* Accessible Mobile & Tablet Navigation Drawer (mounted on demand) */}
       {isMobileMenuOpen && (

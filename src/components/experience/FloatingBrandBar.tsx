@@ -4,7 +4,8 @@
 // and high-contrast dark spatial HUD (Explore 3D/2D map workspace).
 // ====================================================================
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Search,
   Navigation,
@@ -102,12 +103,25 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
   const [remoteSearchResults, setRemoteSearchResults] = useState<LocationRecord[]>([]);
   const [isSearchingGlobal, setIsSearchingGlobal] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsAnchor, setSettingsAnchor] = useState<{ top: number; left: number } | null>(null);
   const headerRef = useRef<HTMLElement>(null);
   const leftZoneRef = useRef<HTMLDivElement>(null);
   const centerZoneRef = useRef<HTMLDivElement>(null);
   const rightZoneRef = useRef<HTMLDivElement>(null);
   const searchWrapperRef = useRef<HTMLDivElement>(null);
   const settingsRef = useRef<HTMLDivElement>(null);
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
+  const settingsPopoverRef = useRef<HTMLDivElement>(null);
+
+  const syncSettingsAnchor = useCallback(() => {
+    if (typeof window === 'undefined' || !settingsTriggerRef.current) return;
+    const rect = settingsTriggerRef.current.getBoundingClientRect();
+    const popoverWidth = Math.min(300, window.innerWidth - 24);
+    const maxLeft = Math.max(12, window.innerWidth - popoverWidth - 12);
+    const left = Math.min(Math.max(12, rect.left), maxLeft);
+    const top = Math.min(rect.bottom + 8, Math.max(12, window.innerHeight - 120));
+    setSettingsAnchor({ top, left });
+  }, []);
 
   const isLiveGpsMode =
     Boolean(selectedLocation.id?.startsWith('gps-')) ||
@@ -165,13 +179,28 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
     setHighlightedIndex(0);
   }, [searchQuery, searchResults.length]);
 
+  // Keep portaled Explore settings popover anchored cleanly on resize/scroll
+  useEffect(() => {
+    if (!isSettingsOpen || mode !== 'explore') return;
+    syncSettingsAnchor();
+    window.addEventListener('resize', syncSettingsAnchor);
+    window.addEventListener('scroll', syncSettingsAnchor, true);
+    return () => {
+      window.removeEventListener('resize', syncSettingsAnchor);
+      window.removeEventListener('scroll', syncSettingsAnchor, true);
+    };
+  }, [isSettingsOpen, mode, syncSettingsAnchor]);
+
   // Close popovers on outside click or Escape
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
-      if (searchWrapperRef.current && !searchWrapperRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (searchWrapperRef.current && !searchWrapperRef.current.contains(target)) {
         setIsSearchOpen(false);
       }
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
+      const inTrigger = settingsRef.current?.contains(target);
+      const inPortal = settingsPopoverRef.current?.contains(target);
+      if (!inTrigger && !inPortal) {
         setIsSettingsOpen(false);
       }
     };
@@ -589,29 +618,42 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 <span className="text-[#60A5FA] whitespace-nowrap">Ask MAUSAM</span>
               </button>
 
-              <div ref={settingsRef} className="relative">
+              <div ref={settingsRef} className="relative shrink-0">
                 <button
+                  ref={settingsTriggerRef}
                   type="button"
-                  onClick={() => setIsSettingsOpen((v) => !v)}
+                  onClick={() => {
+                    syncSettingsAnchor();
+                    setIsSettingsOpen((v) => !v);
+                  }}
                   aria-expanded={isSettingsOpen}
                   aria-label="Visual quality, theme, screen display mode, 2D map fallback, and language settings"
-                  className="spatial-hud-surface rounded-full min-h-[34px] min-w-[34px] flex items-center justify-center text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
+                  title="Display & Accessibility Settings"
+                  className="spatial-hud-surface rounded-full !w-[34px] !h-[34px] !min-w-[34px] !min-h-[34px] shrink-0 flex items-center justify-center text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
                 </button>
-                <AnimatePresence>
-                  {isSettingsOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -4, scale: 0.97 }}
-                      transition={{ duration: MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
-                      className="absolute left-0 sm:left-0 top-10 w-[min(300px,calc(100vw-24px))] max-h-[calc(100dvh-130px)] overflow-y-auto spatial-hud-surface-elevated rounded-[11px] p-3.5 z-50 flex flex-col gap-3 text-xs"
-                    >
-                      <div className="flex items-center justify-between border-b border-[var(--m-border)] pb-2">
-                        <span className="font-semibold text-[var(--m-text-primary)]">
-                          Display &amp; Accessibility
-                        </span>
+                {typeof document !== 'undefined' &&
+                  createPortal(
+                    <AnimatePresence>
+                      {isSettingsOpen && settingsAnchor && (
+                        <motion.div
+                          ref={settingsPopoverRef}
+                          initial={{ opacity: 0, y: -6, scale: 0.97 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: -4, scale: 0.97 }}
+                          transition={{ duration: MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
+                          style={{
+                            position: 'fixed',
+                            top: `${settingsAnchor.top}px`,
+                            left: `${settingsAnchor.left}px`,
+                          }}
+                          className="w-[min(300px,calc(100vw-24px))] max-h-[calc(100dvh-96px)] overflow-y-auto spatial-hud-surface-elevated rounded-[12px] p-3.5 z-[85] flex flex-col gap-3 text-xs border border-[#60A5FA]/35 bg-[#0C1220]/96 backdrop-blur-xl shadow-2xl pointer-events-auto"
+                        >
+                          <div className="flex items-center justify-between border-b border-[var(--m-border)] pb-2">
+                            <span className="font-semibold text-[var(--m-text-primary)]">
+                              Display &amp; Accessibility
+                            </span>
                         <button
                           type="button"
                           onClick={() => setIsSettingsOpen(false)}
@@ -723,9 +765,11 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                           ))}
                         </select>
                       </div>
-                    </motion.div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>,
+                    document.body
                   )}
-                </AnimatePresence>
               </div>
 
               <button
@@ -733,9 +777,9 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 onClick={openControlsGuide}
                 title="Observatory controls & guided tours (Shortcut: ?)"
                 aria-label="Open controls guide and guided tours"
-                className="spatial-hud-surface rounded-full min-h-[34px] min-w-[34px] flex items-center justify-center text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
+                className="spatial-hud-surface rounded-full !w-[34px] !h-[34px] !min-w-[34px] !min-h-[34px] shrink-0 flex items-center justify-center text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
               >
-                <HelpCircle className="w-3.5 h-3.5" />
+                <HelpCircle className="w-3.5 h-3.5 shrink-0" />
               </button>
             </div>
           )}

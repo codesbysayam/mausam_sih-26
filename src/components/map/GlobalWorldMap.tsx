@@ -119,6 +119,8 @@ export interface GlobalWorldMapProps {
   playbackSpeed: 0.5 | 1 | 1.5 | 2 | 4;
   reducedMotion: boolean;
   windFlowPaused: boolean;
+  showWindVectors?: boolean;
+  showCloudOverlay?: boolean;
   cameraFlyTarget: { lat: number; lng: number; zoom?: number; distance?: number; nonce: number } | null;
   regionFlyTarget?: { region: WorldRegionKey; nonce: number } | null;
   onSelectLocation: (loc: LocationRecord) => void;
@@ -239,6 +241,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   playbackSpeed,
   reducedMotion,
   windFlowPaused,
+  showWindVectors = true,
+  showCloudOverlay = false,
   cameraFlyTarget,
   regionFlyTarget,
   onSelectLocation,
@@ -259,6 +263,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const windFieldRef = useRef<GlobalAtmosphericField | null>(null);
   const activeLayerRef = useRef<SpatialLayerId>(activeLayer);
   const windPausedRef = useRef<boolean>(windFlowPaused);
+  const showWindVectorsRef = useRef<boolean>(showWindVectors);
+  const showCloudOverlayRef = useRef<boolean>(showCloudOverlay);
   const reducedMotionRef = useRef<boolean>(reducedMotion);
   const speedRef = useRef<number>(playbackSpeed);
   const selectedLocRef = useRef<LocationRecord>(selectedLocation);
@@ -287,6 +293,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   activeLayerRef.current = activeLayer;
   projectionRef.current = projection;
   windPausedRef.current = windFlowPaused;
+  showWindVectorsRef.current = showWindVectors;
+  showCloudOverlayRef.current = showCloudOverlay;
   reducedMotionRef.current = reducedMotion;
   speedRef.current = playbackSpeed;
   selectedLocRef.current = selectedLocation;
@@ -1396,9 +1404,9 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     setVis('mausam-thermal-glow', activeLayer === 'conditions' || activeLayer === 'agromet' || activeLayer === 'aqi');
     setVis(
       'mausam-cloud-veil',
-      activeLayer === 'satellite' || (activeLayer === 'mosdac' && !mosdacUrl)
+      showCloudOverlay || activeLayer === 'satellite' || (activeLayer === 'mosdac' && !mosdacUrl)
     );
-    setVis('mausam-mosdac-footprint-line', activeLayer === 'mosdac');
+    setVis('mausam-mosdac-footprint-line', showCloudOverlay || activeLayer === 'mosdac');
 
     const mosdacSourceId = 'mausam-mosdac-image-src';
     const mosdacLayerId = 'mausam-mosdac-image-layer';
@@ -1466,6 +1474,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     });
   }, [
     activeLayer,
+    showCloudOverlay,
     mosdacStatus,
     activeRadarTileUrl,
     activeRadarFrame?.frame?.time,
@@ -1576,7 +1585,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         !disposed &&
           map &&
           !document.hidden &&
-          activeLayerRef.current === 'wind' &&
+          (showWindVectorsRef.current || showCloudOverlayRef.current) &&
           windFieldRef.current?.status === 'LIVE' &&
           !windPausedRef.current &&
           !reducedMotionRef.current &&
@@ -1615,7 +1624,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       if (!shouldAnimate() || !map) {
         if (
           !map ||
-          activeLayerRef.current !== 'wind' ||
+          (!showWindVectorsRef.current && !showCloudOverlayRef.current) ||
           windFieldRef.current?.status !== 'LIVE' ||
           mapIsMoving
         ) {
@@ -1701,16 +1710,30 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         ) {
           const speedRatio = Math.min(1, sample.speedKmh / 48);
           const alpha = (0.38 + speedRatio * 0.52) * Math.sin((p.age / p.maxAge) * Math.PI);
-          ctx.beginPath();
-          ctx.moveTo(prevPt.x, prevPt.y);
-          ctx.lineTo(nextPt.x, nextPt.y);
-          ctx.strokeStyle =
-            speedRatio > 0.68
-              ? `rgba(245, 158, 11, ${(alpha * 0.92).toFixed(3)})`
-              : `rgba(96, 165, 250, ${(alpha * 0.9).toFixed(3)})`;
-          ctx.lineWidth = speedRatio > 0.68 ? 1.55 : 1.25;
-          ctx.lineCap = 'round';
-          ctx.stroke();
+          if (showWindVectorsRef.current) {
+            ctx.beginPath();
+            ctx.moveTo(prevPt.x, prevPt.y);
+            ctx.lineTo(nextPt.x, nextPt.y);
+            ctx.strokeStyle =
+              speedRatio > 0.68
+                ? `rgba(245, 158, 11, ${(alpha * 0.92).toFixed(3)})`
+                : `rgba(96, 165, 250, ${(alpha * 0.9).toFixed(3)})`;
+            ctx.lineWidth = speedRatio > 0.68 ? 1.55 : 1.25;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+          }
+          if (showCloudOverlayRef.current && i % 2 === 0) {
+            const dx = nextPt.x - prevPt.x;
+            const dy = nextPt.y - prevPt.y;
+            const cloudAlpha = Math.min(0.42, (0.16 + speedRatio * 0.22) * Math.sin((p.age / p.maxAge) * Math.PI));
+            ctx.beginPath();
+            ctx.moveTo(prevPt.x - dx * 1.4, prevPt.y - dy * 1.4);
+            ctx.lineTo(nextPt.x + dx * 0.8, nextPt.y + dy * 0.8);
+            ctx.strokeStyle = `rgba(226, 232, 240, ${cloudAlpha.toFixed(3)})`;
+            ctx.lineWidth = 4.5 + speedRatio * 3.0;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+          }
         }
 
         p.lng = nextLng;
@@ -1732,7 +1755,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         stopWindAnimation();
         if (
           !map ||
-          activeLayerRef.current !== 'wind' ||
+          (!showWindVectorsRef.current && !showCloudOverlayRef.current) ||
           windFieldRef.current?.status !== 'LIVE' ||
           mapIsMoving
         ) {
@@ -1797,7 +1820,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   // Restart or stop wind streamline loop cleanly whenever layer, field, pause, or motion settings change
   useEffect(() => {
     syncWindLoopRef.current?.();
-  }, [activeLayer, globalField, windFlowPaused, reducedMotion, styleRevision]);
+  }, [activeLayer, globalField, windFlowPaused, showWindVectors, showCloudOverlay, reducedMotion, styleRevision]);
 
   const handleRetryBasemap = () => {
     const map = mapRef.current;

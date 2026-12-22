@@ -1,0 +1,532 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+
+/* ==========================================================================
+   MAUSAM — Complete Unified Design, Typography & Animation System
+   Imported LAST in src/main.tsx so every view, route, card, control, chart,
+   map overlay, modal, and mobile sheet shares one cohesive, strictly non-green
+   observatory palette and motion language while preserving document scrolling
+   in Analyze and Classic workspaces.
+   ========================================================================== */
+
+:root {
+  /* Palette (Strictly Non-Green) */
+  --bg-void: #050811;
+  --bg-canvas: #090d1a;
+  --surface-glass: rgba(13, 19, 34, 0.88);
+  --surface-card: rgba(20, 29, 50, 0.94);
+  --surface-interactive: rgba(30, 42, 70, 0.96);
+  --surface-sheet: rgba(7, 11, 20, 0.97);
+
+  --border-hairline: rgba(148, 163, 184, 0.16);
+  --border-strong: rgba(148, 163, 184, 0.3);
+  --border-active: rgba(59, 130, 246, 0.6);
+
+  --ink-primary: #f8fafc;
+  --ink-secondary: #a6b0c3;
+  --ink-muted: #6b768d;
+
+  --cobalt: #2563eb;
+  --cobalt-bright: #3b82f6;
+  --cobalt-soft: rgba(59, 130, 246, 0.16);
+  --amber: #f97316;
+  --amber-gold: #fbbf24;
+  --amber-soft: rgba(249, 115, 22, 0.16);
+
+  /* Sync --m-* and --ms-* tokens across Analyze, Classic, Explore & Modals */
+  --m-canvas: var(--bg-void);
+  --m-surface-1: var(--bg-canvas);
+  --m-surface-2: var(--surface-card);
+  --m-surface-inset: rgba(7, 11, 20, 0.94);
+  --m-border: var(--border-hairline);
+  --m-border-strong: var(--border-strong);
+  --m-text-primary: var(--ink-primary);
+  --m-text-secondary: var(--ink-secondary);
+  --m-text-muted: var(--ink-muted);
+  --m-accent: var(--cobalt-bright);
+  --m-accent-soft: var(--cobalt-soft);
+  --m-ok: #60a5fa;
+  --m-ok-soft: rgba(59, 130, 246, 0.16);
+  --m-alert: var(--amber);
+  --m-alert-soft: var(--amber-soft);
+  --m-watch: var(--amber-gold);
+  --m-watch-soft: rgba(251, 191, 36, 0.14);
+
+  --ms-void: var(--bg-void);
+  --ms-canvas: var(--bg-canvas);
+  --ms-glass: var(--surface-glass);
+  --ms-glass-strong: var(--surface-card);
+  --ms-tile: rgba(9, 13, 26, 0.84);
+  --ms-border: var(--border-hairline);
+  --ms-border-strong: var(--border-active);
+  --ms-ink: var(--ink-primary);
+  --ms-ink-2: var(--ink-secondary);
+  --ms-ink-3: var(--ink-muted);
+  --ms-blue: var(--cobalt);
+  --ms-blue-glow: var(--cobalt-bright);
+  --ms-blue-soft: var(--cobalt-soft);
+  --ms-amber: var(--amber-gold);
+  --ms-amber-soft: var(--amber-soft);
+  --ms-orange: var(--amber);
+
+  /* Fonts */
+  --font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Motion */
+  --ease-panel: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-tactile: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-fast: 150ms;
+  --dur-med: 280ms;
+  --dur-enter: 420ms;
+
+  /* Safe Areas & Z-Layers */
+  --safe-top: max(10px, env(safe-area-inset-top));
+  --safe-right: max(10px, env(safe-area-inset-right));
+  --safe-bottom: max(10px, env(safe-area-inset-bottom));
+  --safe-left: max(10px, env(safe-area-inset-left));
+
+  --z-map: 1;
+  --z-hud: 20;
+  --z-dock: 25;
+  --z-sheet: 35;
+  --z-mobile-nav: 40;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Keep vertical scrolling intact for Analyze & Classic; lock viewport only inside Explore / .mc-shell */
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background:
+    radial-gradient(circle at 15% 12%, rgba(59, 130, 246, 0.12), transparent 45%),
+    radial-gradient(circle at 86% 14%, rgba(249, 115, 22, 0.08), transparent 40%),
+    var(--bg-void);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea,
+optgroup {
+  font-family: inherit;
+  color: inherit;
+}
+
+#root h1,
+#root h2,
+#root h3,
+#root .font-display,
+#root .md-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+}
+
+#root .font-mono,
+#root .tabular-nums,
+#root .md-mono,
+#root .md-tile-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+@keyframes mc-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes mc-pulse-cobalt {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(59, 130, 246, 0);
+  }
+}
+
+.mc-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.mc-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.mc-glass {
+  background: var(--surface-glass);
+  backdrop-filter: blur(18px) saturate(125%);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(2, 6, 17, 0.65);
+  animation: mc-panel-in var(--dur-enter) var(--ease-panel) both;
+}
+
+.mc-pill {
+  appearance: none;
+  border: 1px solid var(--border-hairline);
+  background: var(--surface-card);
+  color: var(--ink-primary);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition:
+    transform var(--dur-fast) var(--ease-tactile),
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+
+.mc-pill:hover {
+  background: var(--surface-interactive);
+  border-color: var(--border-strong);
+  transform: translate3d(0, -1px, 0);
+}
+
+.mc-pill:active {
+  transform: scale(0.96);
+}
+
+.mc-pill:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg-void), 0 0 0 4px var(--cobalt-bright);
+}
+
+.mc-pill--active {
+  background: linear-gradient(135deg, var(--cobalt-bright), var(--cobalt));
+  border-color: rgba(147, 197, 253, 0.45);
+  color: #ffffff;
+  font-weight: 600;
+  animation: mc-pulse-cobalt 2.8s var(--ease-panel) infinite;
+}
+
+.mc-pill--amber {
+  background: var(--amber-soft);
+  border-color: rgba(249, 115, 22, 0.5);
+  color: #fdba74;
+  font-weight: 600;
+}
+
+/* Main Unified Shell Layout (used by MausamCompleteShell) */
+.mc-shell {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg-void);
+}
+
+.mc-map-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-map);
+}
+
+.mc-topbar {
+  position: fixed;
+  top: var(--safe-top);
+  left: var(--safe-left);
+  right: var(--safe-right);
+  z-index: var(--z-hud);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 420px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  pointer-events: none;
+}
+
+.mc-topbar > * {
+  pointer-events: auto;
+}
+
+.mc-layers-rail {
+  position: fixed;
+  top: calc(var(--safe-top) + 112px);
+  left: var(--safe-left);
+  bottom: calc(var(--safe-bottom) + 74px);
+  z-index: var(--z-hud);
+  width: clamp(210px, 18vw, 252px);
+  padding: 12px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mc-telemetry-panel {
+  position: fixed;
+  top: calc(var(--safe-top) + 56px);
+  right: var(--safe-right);
+  bottom: calc(var(--safe-bottom) + 74px);
+  z-index: var(--z-hud);
+  width: clamp(275px, 24vw, 345px);
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.mc-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mc-bento-cell {
+  background: rgba(9, 13, 26, 0.78);
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition:
+    border-color var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-panel);
+}
+
+.mc-bento-cell:hover {
+  border-color: var(--border-active);
+  transform: translate3d(0, -1px, 0);
+}
+
+.mc-timeline-dock {
+  position: fixed;
+  left: 50%;
+  bottom: var(--safe-bottom);
+  transform: translateX(-50%);
+  z-index: var(--z-dock);
+  width: clamp(320px, 48vw, 660px);
+  max-width: calc(100vw - 620px);
+  padding: 9px 14px;
+}
+
+.mc-mobile-nav,
+.mc-sheet-handle {
+  display: none;
+}
+
+/* Global Cohesion Layer Applied to Live ExploreWorkspace, Analyze & Classic */
+#root .ms-force-app .spatial-hud-surface {
+  background: var(--surface-glass) !important;
+  border-color: var(--border-hairline) !important;
+  backdrop-filter: blur(18px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(125%) !important;
+  transition:
+    border-color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-panel);
+}
+
+#root .ms-force-app .spatial-hud-surface:hover {
+  border-color: var(--border-strong) !important;
+}
+
+#root .ms-force-app .explore-weather-hud-card {
+  background: linear-gradient(
+    180deg,
+    rgba(13, 19, 34, 0.92) 0%,
+    rgba(5, 8, 17, 0.95) 100%
+  ) !important;
+  border: 1px solid var(--border-hairline) !important;
+  animation: mc-panel-in var(--dur-enter) var(--ease-panel) both;
+}
+
+#root .ms-force-app .explore-layer-rail > div {
+  animation: mc-panel-in var(--dur-enter) var(--ease-panel) 50ms both;
+}
+
+#root .ms-force-app .explore-forecast-timeline > div {
+  animation: mc-panel-in var(--dur-enter) var(--ease-panel) 110ms both;
+}
+
+#root .ms-force-app .explore-mode-switcher button[aria-pressed='true'],
+#root .ms-force-app .explore-mode-switcher button[data-active='true'] {
+  background: linear-gradient(135deg, var(--cobalt-bright), var(--cobalt)) !important;
+  border-color: rgba(147, 197, 253, 0.45) !important;
+  color: #ffffff !important;
+  animation: mc-pulse-cobalt 2.8s var(--ease-panel) infinite;
+}
+
+#root .ms-force-app .explore-layer-rail button,
+#root .ms-force-app .explore-mode-switcher button,
+#root .ms-force-app .explore-actions-cluster button {
+  transition:
+    transform var(--dur-fast) var(--ease-tactile),
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease !important;
+}
+
+#root .ms-force-app .explore-layer-rail button:active,
+#root .ms-force-app .explore-mode-switcher button:active,
+#root .ms-force-app .explore-actions-cluster button:active {
+  transform: scale(0.96) !important;
+}
+
+/* Tablet */
+@media (max-width: 1024px) and (min-width: 641px) {
+  .mc-topbar {
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+  }
+  .mc-topbar-center {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .mc-timeline-dock {
+    left: var(--safe-left);
+    right: var(--safe-right);
+    transform: none;
+    width: auto;
+    max-width: none;
+  }
+}
+
+/* Mobile Portrait & Narrow Screens (No Desktop Mode Needed) */
+@media (max-width: 640px) {
+  .mc-topbar {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .mc-topbar-center {
+    grid-column: 1 / -1;
+  }
+  .mc-layers-rail,
+  .mc-timeline-dock {
+    display: none;
+  }
+  .mc-layers-rail.mc-mobile-visible,
+  .mc-timeline-dock.mc-mobile-visible {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(58px + var(--safe-bottom));
+    width: 100%;
+    max-width: 100%;
+    max-height: 62dvh;
+    transform: none;
+    border-radius: 18px 18px 0 0;
+    background: var(--surface-sheet);
+    z-index: var(--z-sheet);
+    padding: 14px 16px;
+  }
+  .mc-telemetry-panel {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(58px + var(--safe-bottom));
+    width: 100%;
+    max-height: 24dvh;
+    border-radius: 18px 18px 0 0;
+    background: var(--surface-sheet);
+    z-index: var(--z-sheet);
+    transition: max-height var(--dur-med) var(--ease-panel);
+  }
+  .mc-telemetry-panel.mc-mobile-hidden {
+    display: none;
+  }
+  .mc-telemetry-panel.mc-expanded {
+    max-height: 74dvh;
+  }
+  .mc-sheet-handle {
+    display: flex;
+    justify-content: center;
+    padding: 2px 0 6px;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+  }
+  .mc-sheet-handle span {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.45);
+  }
+  .mc-mobile-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-mobile-nav);
+    height: calc(58px + var(--safe-bottom));
+    padding: 6px 8px var(--safe-bottom);
+    background: rgba(5, 8, 17, 0.96);
+    border-top: 1px solid var(--border-hairline);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+  }
+  .mc-mobile-tab {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 10px;
+    min-height: 42px;
+    cursor: pointer;
+    transition:
+      background-color var(--dur-fast) ease,
+      color var(--dur-fast) ease;
+  }
+  .mc-mobile-tab--active {
+    background: var(--cobalt-soft);
+    color: #93c5fd;
+  }
+}
+
+/* Ultrawide Breathing Room */
+@media (min-width: 2100px) {
+  #root .ms-force-app .explore-forecast-timeline {
+    max-width: 820px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

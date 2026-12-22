@@ -14,10 +14,16 @@ import {
 import { AskMausamOrchestrator } from '../../services/askMausam/askMausamOrchestrator';
 import { routeIntent, getIntentLoadingMessage } from '../../services/askMausam/intentRouter';
 import { INDIA_STATES_UTS } from '../../data/indiaRegions';
-import { QuickActions } from './QuickActions';
 import { MessageBubble } from './MessageBubble';
 import { motion } from 'motion/react';
 import { MAUSAM_MOTION, MOTION_SPRING, useMausamMotion } from '../../motion';
+import {
+  buildGroundedTelemetryReply,
+  getCapabilityItems,
+  getSuggestedInquiries,
+  stripRawAsterisks,
+  type AskMausamTelemetryContext,
+} from '../../services/askMausamAssistant';
 
 interface AskMausamPanelProps {
   currentLocation?: {
@@ -28,6 +34,7 @@ interface AskMausamPanelProps {
     lat: number;
     lng: number;
   };
+  telemetryContext?: AskMausamTelemetryContext;
   onClose?: () => void;
   onSelectLocation?: (locationName: string) => void;
 }
@@ -37,6 +44,7 @@ const isValidNum = (v: unknown): v is number =>
 
 export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
   currentLocation,
+  telemetryContext,
   onClose,
   onSelectLocation,
 }) => {
@@ -47,6 +55,7 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
   const [preferredLanguage, setPreferredLanguage] = useState<LanguageCode>('English');
   const [activeTab, setActiveTab] = useState<'CHAT' | 'REGIONS' | 'ABOUT'>('CHAT');
   const { reducedMotion } = useMausamMotion();
+  const shortLang: 'EN' | 'HI' = preferredLanguage === 'Hindi' ? 'HI' : 'EN';
 
   // Authoritative Canonical Context (drives Header, Context Strip, and Answer Cards)
   const [canonicalContext, setCanonicalContext] = useState<AskMausamContext | null>(null);
@@ -63,18 +72,16 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
     scrollToBottom();
   }, [messages, isLoading]);
 
-  // Initialize canonical context and initial briefing on mount
+  // Initialize canonical context once per active location coordinate/name change
   useEffect(() => {
     let isMounted = true;
+    const placeLabel =
+      telemetryContext?.locationName || currentLocation?.city || currentLocation?.name || 'Active Location';
 
     async function init() {
       try {
-        const initialLocQuery = currentLocation?.name
-          ? `Current weather in ${currentLocation.name}`
-          : 'Current weather in Bhubaneswar, Odisha';
-
         const result = await AskMausamOrchestrator.execute({
-          query: initialLocQuery,
+          query: `Current weather in ${placeLabel}`,
           selectedAppLocation: currentLocation,
           preferredLanguage,
         });
@@ -87,51 +94,7 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
       }
 
       if (isMounted) {
-        const welcomeMsg: AskMausamMessage = {
-          id: `msg-welcome`,
-          sender: 'assistant',
-          text: `### Welcome to Ask MAUSAM
-
-I am your **National Meteorological Assistant**, providing verified atmospheric, marine, and disaster intelligence directly from official providers including the **India Meteorological Department (IMD)**, **SACHET / NDMA**, **Central Pollution Control Board (CPCB)**, and **INCOIS**.
-
-**You can ask me about:**
-- **What is MAUSAM?** (*platform architecture & verified datasets*)
-- **Active Weather Warnings** (*e.g., "any rainfall warnings in Odisha?", "active alerts"*)
-- **Current Temperature & Sky** (*e.g., "what is the weather in Odisha?", "temperature in Delhi"*)
-- **Forecasts** (*e.g., "will it rain tomorrow?", "7-day forecast for Odisha"*)
-- **Air Quality (AQI)** (*e.g., "what is AQI?", "AQI in Bhubaneswar"*)
-- **Doppler Radar** (*e.g., "show radar for Odisha", "how does radar work?"*)`,
-          timestamp: Date.now(),
-          structured: {
-            answer: '',
-            location: currentLocation?.name || 'India',
-            intent: 'GREETING',
-            responseType: 'knowledge',
-            sourceStatus: 'LIVE',
-            facts: [
-              { label: 'Coverage', value: 'All 28 States & 8 Union Territories' },
-              { label: 'Alerts', value: 'Live SACHET / NDMA Bulletins' },
-              { label: 'Telemetry', value: 'IMD Station Grounding' },
-            ],
-            suggestedFollowUps: [
-              'What is MAUSAM?',
-              `Show current weather for ${currentLocation?.name || 'Odisha'}`,
-              `Any rainfall warnings in ${currentLocation?.state || 'Odisha'}?`,
-              'What is AQI?',
-            ],
-            debug: {
-              query: 'WELCOME_INIT',
-              intent: 'GREETING',
-              location: `${currentLocation?.name || 'India'} (context only)`,
-              locationIsContextOnly: true,
-              providers: [],
-              fastPath: 'LOCAL_KNOWLEDGE',
-              latencyMs: 0,
-            },
-          },
-        };
-
-        setMessages([welcomeMsg]);
+        setMessages([]);
       }
     }
 
@@ -143,7 +106,14 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
         activeAbortController.current.abort();
       }
     };
-  }, [currentLocation]);
+    // Sync strictly on active location identity, not parent object references
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    telemetryContext?.locationName,
+    telemetryContext?.regionLabel,
+    currentLocation?.lat,
+    currentLocation?.lng,
+  ]);
 
   const handleSendMessage = async (queryText?: string) => {
     const textToSend = (queryText || inputText).trim();
@@ -190,12 +160,19 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
 
       setCanonicalContext(result.context);
 
+      const rawAnswer = stripRawAsterisks(result.response.answer || '');
+      const fallbackReply = buildGroundedTelemetryReply(textToSend, resolvedTelemetry);
+      const finalAnswer = rawAnswer.length > 0 ? rawAnswer : fallbackReply;
+
       const assistantMsg: AskMausamMessage = {
         id: `assistant-${Date.now()}`,
         sender: 'assistant',
-        text: result.response.answer,
+        text: finalAnswer,
         timestamp: Date.now(),
-        structured: result.response,
+        structured: {
+          ...result.response,
+          answer: finalAnswer,
+        },
         contextSnapshot: result.context,
       };
 
@@ -206,7 +183,7 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
       const errorMsg: AskMausamMessage = {
         id: `err-${Date.now()}`,
         sender: 'assistant',
-        text: 'Atmospheric telemetry stream temporarily interrupted. Station observations are being refreshed.',
+        text: buildGroundedTelemetryReply(textToSend, resolvedTelemetry),
         timestamp: Date.now(),
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -225,22 +202,72 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
 
   const handleClearChat = () => {
     setMessages([]);
-    if (canonicalContext) {
-      handleSendMessage(`What is the current weather update for ${canonicalContext.location.name}?`);
-    }
   };
 
   const curWeather = canonicalContext?.currentWeather;
-  const loc = canonicalContext?.location;
   const activeWarnings = canonicalContext?.warnings || [];
   const topWarning = activeWarnings[0];
-  const aqiVal = canonicalContext?.aqi?.index;
-  const aqiCat = canonicalContext?.aqi?.category;
 
-  const hasTemp = isValidNum(curWeather?.temperatureC);
-  const hasHumidity = isValidNum(curWeather?.humidity);
-  const hasWind = isValidNum(curWeather?.windSpeedKmh);
-  const hasAqi = isValidNum(aqiVal);
+  const resolvedTelemetry: AskMausamTelemetryContext = {
+    locationName:
+      telemetryContext?.locationName || currentLocation?.city || canonicalContext?.location?.name || 'Active Location',
+    regionLabel:
+      telemetryContext?.regionLabel || currentLocation?.state || canonicalContext?.location?.state || 'India',
+    lat: telemetryContext?.lat ?? currentLocation?.lat ?? 20.2961,
+    lon: telemetryContext?.lon ?? currentLocation?.lng ?? 85.8245,
+    tempC:
+      telemetryContext?.tempC !== undefined && telemetryContext.tempC !== null
+        ? telemetryContext.tempC
+        : isValidNum(curWeather?.temperatureC)
+        ? curWeather!.temperatureC
+        : null,
+    skyCondition:
+      telemetryContext?.skyCondition && telemetryContext.skyCondition !== 'Monitoring'
+        ? telemetryContext.skyCondition
+        : curWeather?.condition || 'Monitoring',
+    humidityPct:
+      telemetryContext?.humidityPct !== undefined && telemetryContext.humidityPct !== null
+        ? telemetryContext.humidityPct
+        : isValidNum(curWeather?.humidity)
+        ? curWeather!.humidity
+        : null,
+    windKmh:
+      telemetryContext?.windKmh !== undefined && telemetryContext.windKmh !== null
+        ? telemetryContext.windKmh
+        : isValidNum(curWeather?.windSpeedKmh)
+        ? curWeather!.windSpeedKmh
+        : null,
+    aqi:
+      telemetryContext?.aqi !== undefined && telemetryContext.aqi !== null
+        ? telemetryContext.aqi
+        : isValidNum(canonicalContext?.aqi?.index)
+        ? canonicalContext!.aqi!.index!
+        : null,
+    warningSummary:
+      telemetryContext && telemetryContext.alertCount > 0
+        ? telemetryContext.warningSummary
+        : topWarning
+        ? `${topWarning.severity.toUpperCase()} Alert`
+        : 'None',
+    alertCount:
+      telemetryContext && telemetryContext.alertCount > 0
+        ? telemetryContext.alertCount
+        : activeWarnings.length,
+    dataSource: telemetryContext?.dataSource || canonicalContext?.sources?.[0]?.provider || 'Open-Meteo Model Grid',
+    language: shortLang,
+  };
+
+  const hasTemp = isValidNum(resolvedTelemetry.tempC);
+  const hasHumidity = isValidNum(resolvedTelemetry.humidityPct);
+  const hasWind = isValidNum(resolvedTelemetry.windKmh);
+  const hasAqi = isValidNum(resolvedTelemetry.aqi);
+  const aqiCat = canonicalContext?.aqi?.category;
+  const capabilityItems = getCapabilityItems(
+    resolvedTelemetry.locationName,
+    resolvedTelemetry.regionLabel,
+    shortLang
+  );
+  const suggestedInquiries = getSuggestedInquiries(resolvedTelemetry.locationName, shortLang);
 
   return (
     <div className="flex flex-col h-full bg-[var(--m-surface-inset)] text-[var(--m-text-secondary)] font-sans">
@@ -259,14 +286,12 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
                 >
                   Ask MAUSAM
                 </h2>
-                {loc?.name && (
-                  <span className="px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-[var(--m-surface-inset)] text-[var(--m-accent)] border border-[var(--m-border)] truncate max-w-[180px]">
-                    {loc.name}
-                  </span>
-                )}
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-[#2563EB]/18 text-[#93C5FD] border border-[#3B82F6]/35 truncate max-w-[200px]">
+                  {resolvedTelemetry.locationName}
+                </span>
               </div>
               <span className="text-[11px] text-[var(--m-text-muted)] block truncate">
-                India Meteorological &amp; Atmospheric Intelligence
+                Atmospheric Intelligence · {resolvedTelemetry.regionLabel}
               </span>
             </div>
           </div>
@@ -276,7 +301,7 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
               value={preferredLanguage}
               onChange={(e) => setPreferredLanguage(e.target.value as LanguageCode)}
               aria-label="Select Assistant Language"
-              className="min-h-[44px] sm:min-h-[40px] bg-[var(--m-surface-inset)] border border-[var(--m-border)] text-xs font-mono text-[var(--m-text-primary)] rounded-lg px-2.5 outline-none cursor-pointer focus:border-[var(--m-accent)]"
+              className="h-9 bg-[var(--m-surface-inset)] border border-[var(--m-border)] text-xs font-mono text-[var(--m-text-primary)] rounded-lg px-2.5 outline-none cursor-pointer focus:border-[var(--m-accent)] shrink-0"
             >
               <option value="English">EN</option>
               <option value="Hindi">HI</option>
@@ -292,9 +317,9 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
               onClick={handleClearChat}
               title="Reset conversation"
               aria-label="Reset conversation"
-              className="min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] flex items-center justify-center rounded-lg bg-[var(--m-surface-inset)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
+              className="!w-9 !h-9 !min-w-[36px] !min-h-[36px] shrink-0 flex items-center justify-center rounded-lg bg-[var(--m-surface-inset)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-4 h-4 shrink-0" />
             </button>
 
             {onClose && (
@@ -303,77 +328,75 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
                 onClick={onClose}
                 title="Close panel"
                 aria-label="Close panel"
-                className="min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px] flex items-center justify-center rounded-lg bg-[var(--m-surface-inset)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
+                className="!w-9 !h-9 !min-w-[36px] !min-h-[36px] shrink-0 flex items-center justify-center rounded-lg bg-[var(--m-surface-inset)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4 shrink-0" />
               </button>
             )}
           </div>
         </div>
 
-        {/* 2. CANONICAL CONTEXT STRIP */}
-        {canonicalContext && (
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 p-2.5 rounded-lg bg-[var(--m-surface-inset)] border border-[var(--m-border)] text-[11px] tabular-nums">
-            <div className="flex flex-col px-1 min-w-0">
-              <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">Temp</span>
-              <span className="font-bold text-[var(--m-text-primary)] font-mono text-xs truncate">
-                {hasTemp ? `${curWeather!.temperatureC}°C` : '—'}
-              </span>
-            </div>
-
-            <div className="flex flex-col px-1 min-w-0">
-              <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">Sky</span>
-              <span className="font-medium text-[var(--m-accent)] truncate text-xs">
-                {curWeather?.condition || '—'}
-              </span>
-            </div>
-
-            <div className="flex flex-col px-1 min-w-0">
-              <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">Humidity</span>
-              <span className="font-medium font-mono text-[var(--m-text-primary)] text-xs truncate">
-                {hasHumidity ? `${curWeather!.humidity}%` : '—'}
-              </span>
-            </div>
-
-            <div className="flex flex-col px-1 min-w-0">
-              <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">Wind</span>
-              <span className="font-medium font-mono text-[var(--m-text-primary)] truncate text-xs">
-                {hasWind ? `${curWeather!.windSpeedKmh} km/h` : '—'}
-              </span>
-            </div>
-
-            <div className="flex flex-col px-1 min-w-0">
-              <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">AQI</span>
-              <span
-                className="font-medium font-mono text-xs truncate"
-                style={{
-                  color: hasAqi
-                    ? aqiVal! > 200
-                      ? '#FCA5A5'
-                      : aqiVal! > 100
-                      ? '#FCD34D'
-                      : '#93C5FD'
-                    : '#898B83',
-                }}
-              >
-                {hasAqi ? `${aqiVal} (${aqiCat || 'AQI'})` : '—'}
-              </span>
-            </div>
-
-            <div className="flex flex-col px-1 min-w-0">
-              <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">Warning</span>
-              {topWarning ? (
-                <span className="font-bold text-[10px] font-mono uppercase text-[var(--m-danger)] truncate">
-                  {topWarning.severity} Alert
-                </span>
-              ) : (
-                <span className="font-medium text-[10px] font-mono text-[var(--m-ok)] truncate">
-                  No Alert
-                </span>
-              )}
-            </div>
+        {/* 2. AUTHORITATIVE SYNCED TELEMETRY STRIP */}
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 p-2.5 rounded-lg bg-[var(--m-surface-inset)] border border-[var(--m-border)] text-[11px] tabular-nums">
+          <div className="flex flex-col px-1 min-w-0">
+            <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">Temp</span>
+            <span className="font-bold text-[var(--m-text-primary)] font-mono text-xs truncate">
+              {hasTemp ? `${resolvedTelemetry.tempC!.toFixed(1)}°C` : 'Unavailable'}
+            </span>
           </div>
-        )}
+
+          <div className="flex flex-col px-1 min-w-0">
+            <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">Sky</span>
+            <span className="font-medium text-[#93C5FD] truncate text-xs">
+              {resolvedTelemetry.skyCondition}
+            </span>
+          </div>
+
+          <div className="flex flex-col px-1 min-w-0">
+            <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">Humidity</span>
+            <span className="font-medium font-mono text-[var(--m-text-primary)] text-xs truncate">
+              {hasHumidity ? `${Math.round(resolvedTelemetry.humidityPct!)}%` : 'Unavailable'}
+            </span>
+          </div>
+
+          <div className="flex flex-col px-1 min-w-0">
+            <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">Wind</span>
+            <span className="font-medium font-mono text-[var(--m-text-primary)] truncate text-xs">
+              {hasWind ? `${Math.round(resolvedTelemetry.windKmh!)} km/h` : 'Unavailable'}
+            </span>
+          </div>
+
+          <div className="flex flex-col px-1 min-w-0">
+            <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">AQI</span>
+            <span
+              className="font-medium font-mono text-xs truncate"
+              style={{
+                color: hasAqi
+                  ? resolvedTelemetry.aqi! > 200
+                    ? '#FCA5A5'
+                    : resolvedTelemetry.aqi! > 100
+                    ? '#FCD34D'
+                    : '#93C5FD'
+                  : '#94A3B8',
+              }}
+            >
+              {hasAqi ? `${Math.round(resolvedTelemetry.aqi!)}${aqiCat ? ` (${aqiCat})` : ''}` : 'Monitoring'}
+            </span>
+          </div>
+
+          <div className="flex flex-col px-1 min-w-0">
+            <span className="text-[10px] text-[var(--m-text-muted)] uppercase font-mono">Warning</span>
+            {resolvedTelemetry.alertCount > 0 ? (
+              <span className="font-bold text-[10px] font-mono uppercase text-[#FBBF24] truncate">
+                {resolvedTelemetry.warningSummary}
+              </span>
+            ) : (
+              <span className="font-medium text-[11px] font-mono text-[#60A5FA] truncate">
+                None
+              </span>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* 3. NAVIGATION TABS */}
@@ -415,10 +438,45 @@ I am your **National Meteorological Assistant**, providing verified atmospheric,
       {activeTab === 'CHAT' && (
         <div className="flex-1 flex flex-col min-h-0">
           <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3">
-            <QuickActions
-              onSelectPrompt={(p) => handleSendMessage(p)}
-              currentLocationName={loc?.name}
-            />
+            {/* Semantic Grounded Briefing Card (Zero Raw Markdown Asterisks) */}
+            <div className="rounded-xl bg-[#0C1220]/90 border border-[#94A3B8]/16 p-3.5 sm:p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-[#F8FAFC] tracking-[-0.015em]">
+                  {shortLang === 'HI'
+                    ? `${resolvedTelemetry.locationName} Atmospheric Brief`
+                    : `Live Brief · ${resolvedTelemetry.locationName}`}
+                </h3>
+                <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[#2563EB]/16 text-[#93C5FD] border border-[#3B82F6]/30">
+                  {shortLang}
+                </span>
+              </div>
+              <ul className="list-disc pl-4 space-y-1.5 text-xs sm:text-[13px] text-[#E2E8F0] leading-relaxed">
+                {capabilityItems.map((item) => (
+                  <li key={item.title}>
+                    <span className="font-semibold text-[#F8FAFC]">{item.title}</span>{' '}
+                    <span className="text-[#94A3B8]">({item.hint})</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="pt-2 border-t border-[#94A3B8]/12">
+                <div className="font-mono text-[10px] tracking-[0.08em] uppercase text-[#94A3B8] mb-2">
+                  Suggested Inquiries
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {suggestedInquiries.map((inquiry) => (
+                    <button
+                      key={inquiry}
+                      type="button"
+                      onClick={() => handleSendMessage(inquiry)}
+                      className="text-left px-3 py-2 rounded-lg bg-[#060A14] hover:bg-[#131B2E] border border-[#94A3B8]/20 hover:border-[#3B82F6]/50 text-xs text-[#E2E8F0] cursor-pointer transition-colors m-focus-ring"
+                    >
+                      {inquiry}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
 
             {messages.map((msg) => (
               <motion.div

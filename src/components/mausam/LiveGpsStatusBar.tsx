@@ -61,7 +61,7 @@ export const LiveGpsStatusBar: React.FC<LiveGpsStatusBarProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className={`rounded-lg px-2.5 py-2 border text-[10px] flex flex-col gap-2 ${
+      className={`rounded-lg px-2 py-1.5 border text-[10px] flex flex-col gap-1.5 ${
         isDropPinMode
           ? 'bg-[#2563EB]/15 border-[#3B82F6]/50 text-[#F8FAFC]'
           : isCoarse

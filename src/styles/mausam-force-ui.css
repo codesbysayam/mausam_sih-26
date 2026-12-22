@@ -139,11 +139,37 @@
   color: var(--ms-ink-3);
 }
 
-#root .ms-force-app .md-bento-value {
+#root .ms-force-app .md-bento-value,
+#root .ms-force-app .md-tile-value {
   font-family: var(--font-mono, 'JetBrains Mono', monospace);
   font-variant-numeric: tabular-nums lining-nums;
   font-weight: 700;
   color: var(--ms-ink);
+}
+
+@keyframes mo-bento-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+#root .ms-force-app .mo-bento-stagger {
+  animation: mo-bento-fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--bento-idx, 0) * 55ms);
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #root .ms-force-app .mo-bento-stagger {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 /* 5. Left Atmospheric Layer Rail Active Accent */
@@ -192,8 +218,13 @@
 
   #root .ms-force-app .explore-zone-left .explore-actions-cluster {
     display: flex !important;
-    flex-wrap: nowrap !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
     gap: 6px !important;
+  }
+
+  #root .ms-force-app .explore-zone-left .explore-actions-cluster button {
+    flex-shrink: 0 !important;
   }
 
   #root .ms-force-app .explore-zone-center {
@@ -221,7 +252,7 @@
   }
 
   #root .ms-force-app .explore-forecast-timeline {
-    width: min(620px, calc(100vw - 24px)) !important;
+    width: min(680px, calc(100vw - 24px)) !important;
     bottom: 10px !important;
   }
 }
@@ -248,7 +279,7 @@
   }
 
   #root .ms-force-app .explore-layer-rail > div {
-    width: clamp(192px, 20.5vw, 224px) !important;
+    width: clamp(234px, 21.5vw, 256px) !important;
   }
 
   #root .ms-force-app .explore-weather-hud {
@@ -256,8 +287,8 @@
   }
 
   #root .ms-force-app .explore-weather-hud-card {
-    width: clamp(248px, 26vw, 286px) !important;
-    max-height: calc(100dvh - var(--explore-center-bottom, 98px) - 120px) !important;
+    width: clamp(256px, 26.5vw, 294px) !important;
+    max-height: calc(100dvh - var(--explore-center-bottom, 98px) - 114px) !important;
   }
 }
 

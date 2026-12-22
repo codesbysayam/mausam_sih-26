@@ -10,10 +10,28 @@ import type { MainNavTab } from '../components/layout/MainNavigation';
 import type { FooterView } from '../components/layout/FooterNavigation';
 import { safeStorageGet, safeStorageSet } from '../utils/safeStorage';
 import type { GlobalMapProjection, WorldRegionKey } from '../config/globalMapConfig';
+import {
+  buildGradientCss,
+  DEFAULT_OVERLAY_SCALES,
+  loadCustomOverlayScales,
+  type CustomOverlayScaleMap,
+} from '../utils/overlayColorScales';
 
 export type ExperienceMode = 'explore' | 'analyze' | 'classic';
 export type SurfaceTheme = 'paper' | 'dark';
 export type DisplayProfile = 'standard' | 'projector' | 'tv';
+export type ForecastModelId = 'google' | 'open-meteo' | 'ecmwf' | 'gfs';
+
+export const FORECAST_MODEL_OPTIONS: ReadonlyArray<{
+  id: ForecastModelId;
+  label: string;
+  shortLabel: string;
+}> = [
+  { id: 'google', label: 'Google Weather', shortLabel: 'Google' },
+  { id: 'open-meteo', label: 'Open-Meteo', shortLabel: 'Open-Meteo' },
+  { id: 'ecmwf', label: 'ECMWF', shortLabel: 'ECMWF' },
+  { id: 'gfs', label: 'GFS', shortLabel: 'GFS' },
+];
 
 export type SpatialLayerId =
   | 'conditions'
@@ -65,11 +83,11 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     source: 'Open-Meteo Global Model Grid',
     coverage: 'global',
     description: '2m surface air temperature across all continents and major observatories.',
-    legendMin: '-10°C',
-    legendMid: '18°C',
-    legendMax: '42°C',
-    gradientCss: 'linear-gradient(90deg, #6086B8 0%, #94A3B8 42%, #E6B96B 74%, #E27B55 100%)',
-    accentHex: '#E6B96B',
+    legendMin: '-20°C',
+    legendMid: '22°C',
+    legendMax: '45°C',
+    gradientCss: buildGradientCss(DEFAULT_OVERLAY_SCALES.conditions.stops),
+    accentHex: '#F59E0B',
   },
   {
     id: 'wind',
@@ -77,15 +95,15 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     label: 'Global Wind Streams',
     shortLabel: 'Wind',
     icon: 'air',
-    unit: 'km/h',
+    unit: 'kt',
     source: 'Open-Meteo Global 10m Wind Vectors',
     coverage: 'global',
     description: 'Planet-wide 10m wind streamlines & directional U/V flow across continents and oceans.',
-    legendMin: '5 km/h',
-    legendMid: '25 km/h',
-    legendMax: '55+ km/h',
-    gradientCss: 'linear-gradient(90deg, #1E2230 0%, #94A3B8 48%, #F0EEE7 78%, #E6B96B 100%)',
-    accentHex: '#94A3B8',
+    legendMin: '0 kt',
+    legendMid: '20 kt',
+    legendMax: '60 kt',
+    gradientCss: buildGradientCss(DEFAULT_OVERLAY_SCALES.wind.stops),
+    accentHex: '#60A5FA',
   },
   {
     id: 'rain',
@@ -93,15 +111,15 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     label: 'Global Rainfall & Radar',
     shortLabel: 'Rain',
     icon: 'rainy',
-    unit: 'mm',
+    unit: 'mm/3h',
     source: 'RainViewer Global Composite / Open-Meteo',
     coverage: 'global',
     description: 'Timestamped global precipitation radar echoes and rainfall accumulation.',
-    legendMin: '0 mm',
-    legendMid: '15 mm',
-    legendMax: '40+ mm',
-    gradientCss: 'linear-gradient(90deg, #171A25 0%, #60A5FA 50%, #93C5FD 78%, #E6B96B 100%)',
-    accentHex: '#60A5FA',
+    legendMin: '0.2 mm',
+    legendMid: '8 mm',
+    legendMax: '70 mm',
+    gradientCss: buildGradientCss(DEFAULT_OVERLAY_SCALES.rain.stops),
+    accentHex: '#3B82F6',
   },
   {
     id: 'radar',
@@ -359,6 +377,16 @@ interface ExperienceContextValue {
   setPlaybackSpeed: React.Dispatch<React.SetStateAction<0.5 | 1 | 1.5 | 2 | 4>>;
   isWindFlowPaused: boolean;
   setIsWindFlowPaused: React.Dispatch<React.SetStateAction<boolean>>;
+  showWindVectors: boolean;
+  setShowWindVectors: React.Dispatch<React.SetStateAction<boolean>>;
+  showCloudOverlay: boolean;
+  setShowCloudOverlay: React.Dispatch<React.SetStateAction<boolean>>;
+  forecastModel: ForecastModelId;
+  setForecastModel: (model: ForecastModelId) => void;
+  useUtcClock: boolean;
+  setUseUtcClock: React.Dispatch<React.SetStateAction<boolean>>;
+  customOverlayScales: CustomOverlayScaleMap;
+  setCustomOverlayScales: React.Dispatch<React.SetStateAction<CustomOverlayScaleMap>>;
   inspectedFeature: InspectedSpatialFeature | null;
   setInspectedFeature: (feature: InspectedSpatialFeature | null) => void;
   showControlsGuide: boolean;
@@ -382,6 +410,7 @@ interface ExperienceContextValue {
 const GUIDE_DISMISSED_KEY = 'mausam_observatory_guide_dismissed_v2';
 const SURFACE_THEME_KEY = 'mausam_surface_theme_v3';
 const DISPLAY_PROFILE_KEY = 'mausam_display_profile_v1';
+const FORECAST_MODEL_KEY = 'mausam_forecast_model_v1';
 
 const ExperienceContext = createContext<ExperienceContextValue | undefined>(undefined);
 
@@ -404,6 +433,14 @@ function readInitialDisplayProfile(): DisplayProfile {
   return 'standard';
 }
 
+function readInitialForecastModel(): ForecastModelId {
+  const saved = safeStorageGet('local', FORECAST_MODEL_KEY);
+  if (saved === 'google' || saved === 'open-meteo' || saved === 'ecmwf' || saved === 'gfs') {
+    return saved;
+  }
+  return 'open-meteo';
+}
+
 export const ExperienceProvider: React.FC<{
   initialMode?: ExperienceMode;
   children: React.ReactNode;
@@ -423,8 +460,20 @@ export const ExperienceProvider: React.FC<{
   const [isTimelineLooping, setIsTimelineLooping] = useState<boolean>(true);
   const [playbackSpeed, setPlaybackSpeed] = useState<0.5 | 1 | 1.5 | 2 | 4>(1);
   const [isWindFlowPaused, setIsWindFlowPaused] = useState<boolean>(false);
+  const [showWindVectors, setShowWindVectors] = useState<boolean>(true);
+  const [showCloudOverlay, setShowCloudOverlay] = useState<boolean>(false);
+  const [forecastModel, setForecastModelState] = useState<ForecastModelId>(readInitialForecastModel);
+  const [useUtcClock, setUseUtcClock] = useState<boolean>(false);
+  const [customOverlayScales, setCustomOverlayScales] = useState<CustomOverlayScaleMap>(
+    () => loadCustomOverlayScales()
+  );
   const [inspectedFeature, setInspectedFeature] = useState<InspectedSpatialFeature | null>(null);
   const [isAlertDrawerOpen, setIsAlertDrawerOpen] = useState<boolean>(false);
+
+  const setForecastModel = useCallback((nextModel: ForecastModelId) => {
+    setForecastModelState(nextModel);
+    safeStorageSet('local', FORECAST_MODEL_KEY, nextModel);
+  }, []);
 
   const toggleMapProjection = useCallback(() => {
     setMapProjection((prev) => (prev === 'globe' ? 'mercator' : 'globe'));
@@ -616,6 +665,16 @@ export const ExperienceProvider: React.FC<{
       setPlaybackSpeed,
       isWindFlowPaused,
       setIsWindFlowPaused,
+      showWindVectors,
+      setShowWindVectors,
+      showCloudOverlay,
+      setShowCloudOverlay,
+      forecastModel,
+      setForecastModel,
+      useUtcClock,
+      setUseUtcClock,
+      customOverlayScales,
+      setCustomOverlayScales,
       inspectedFeature,
       setInspectedFeature,
       showControlsGuide,
@@ -661,6 +720,12 @@ export const ExperienceProvider: React.FC<{
       isTimelineLooping,
       playbackSpeed,
       isWindFlowPaused,
+      showWindVectors,
+      showCloudOverlay,
+      forecastModel,
+      setForecastModel,
+      useUtcClock,
+      customOverlayScales,
       inspectedFeature,
       showControlsGuide,
       dismissControlsGuide,

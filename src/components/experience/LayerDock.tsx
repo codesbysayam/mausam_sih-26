@@ -35,6 +35,7 @@ import {
   Layers,
   MapPin,
   Orbit,
+  Palette,
   Pause,
   Play,
   Radio,
@@ -45,6 +46,12 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { MAUSAM_MOTION, MOTION_SPRING, useMausamMotion } from '../../motion';
+import {
+  getScaleLegendLabels,
+  isCustomizableOverlayId,
+  type CustomizableOverlayId,
+} from '../../utils/overlayColorScales';
+import { ColorScaleCustomizerModal } from './ColorScaleCustomizerModal';
 
 const CATEGORY_ORDER: LayerCategory[] = [
   'Atmosphere',
@@ -134,6 +141,12 @@ export const LayerDock: React.FC<LayerDockProps> = ({
     flyToWorldRegion,
     isWindFlowPaused,
     setIsWindFlowPaused,
+    showWindVectors,
+    setShowWindVectors,
+    showCloudOverlay,
+    setShowCloudOverlay,
+    customOverlayScales,
+    setCustomOverlayScales,
   } = useExperience();
 
   const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
@@ -141,7 +154,25 @@ export const LayerDock: React.FC<LayerDockProps> = ({
   const [stationScope, setStationScope] = useState<'global' | 'india'>('global');
   const [stationFilter, setStationFilter] = useState('');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isScaleModalOpen, setIsScaleModalOpen] = useState(false);
   const { reducedMotion } = useMausamMotion();
+
+  const customizableOverlayId: CustomizableOverlayId = isCustomizableOverlayId(activeLayer)
+    ? activeLayer
+    : 'wind';
+  const activeLegendScale = useMemo(() => {
+    if (isCustomizableOverlayId(activeLayer)) {
+      return getScaleLegendLabels(activeLayer, customOverlayScales);
+    }
+    return {
+      min: activeLayerDef.legendMin,
+      mid: activeLayerDef.legendMid,
+      max: activeLayerDef.legendMax,
+      unit: activeLayerDef.unit,
+      gradientCss: activeLayerDef.gradientCss,
+      isCustom: false,
+    };
+  }, [activeLayer, activeLayerDef, customOverlayScales]);
 
   const stationPoints = useMemo(() => getMergedStatePoints(), []);
 
@@ -242,14 +273,14 @@ export const LayerDock: React.FC<LayerDockProps> = ({
             <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8]" />
           </button>
         ) : (
-          <div className="pointer-events-auto flex flex-col gap-2 w-[clamp(228px,18.5vw,252px)] max-w-[calc(100vw-24px)]">
+          <div className="pointer-events-auto flex flex-col gap-2 w-[clamp(242px,19vw,268px)] max-w-[calc(100vw-24px)]">
             {/* Rail Header: Layers / Global Hubs Tabs + Collapse */}
-            <div className="spatial-hud-surface rounded-[11px] p-1.5 flex items-center gap-1">
+            <div className="spatial-hud-surface rounded-[11px] p-1 flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setActiveRailTab('layers')}
                 aria-pressed={activeRailTab === 'layers'}
-                className={`relative flex-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer m-focus-ring ${
+                className={`relative flex-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer m-focus-ring ${
                   activeRailTab === 'layers'
                     ? 'text-[var(--m-text-primary)]'
                     : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)]'
@@ -263,14 +294,14 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                     className="absolute inset-0 rounded-lg bg-[var(--m-accent-soft)] border border-[var(--m-accent)]/40 -z-10"
                   />
                 )}
-                <Layers className="w-3.5 h-3.5" />
+                <Layers className="w-3.5 h-3.5 shrink-0" />
                 <span>Layers</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveRailTab('stations')}
                 aria-pressed={activeRailTab === 'stations'}
-                className={`relative flex-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer m-focus-ring ${
+                className={`relative flex-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer m-focus-ring ${
                   activeRailTab === 'stations'
                     ? 'text-[var(--m-text-primary)]'
                     : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)]'
@@ -284,14 +315,14 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                     className="absolute inset-0 rounded-lg bg-[var(--m-accent-soft)] border border-[var(--m-accent)]/40 -z-10"
                   />
                 )}
-                <Globe2 className="w-3.5 h-3.5" />
+                <Globe2 className="w-3.5 h-3.5 shrink-0" />
                 <span>World ({GLOBAL_MAJOR_ANCHORS.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setIsDesktopCollapsed(true)}
                 aria-label="Collapse layer rail"
-                className="min-w-[30px] min-h-[32px] flex items-center justify-center rounded-lg text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] cursor-pointer m-focus-ring"
+                className="min-w-[28px] min-h-[32px] flex items-center justify-center rounded-lg text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] cursor-pointer shrink-0 m-focus-ring"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -299,12 +330,78 @@ export const LayerDock: React.FC<LayerDockProps> = ({
 
             {activeRailTab === 'layers' ? (
               <>
-                <div className="explore-layer-rail-scroll spatial-hud-surface rounded-[11px] p-2 flex flex-col gap-2 scrollbar-thin">
+                <div className="explore-layer-rail-scroll spatial-hud-surface rounded-[11px] p-1.5 flex flex-col gap-1.5 scrollbar-thin">
+                  {/* Dedicated Wind Particle Vectors Toggle (always visible across every layer) */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showWindVectors}
+                    onClick={() => setShowWindVectors((prev) => !prev)}
+                    className={`w-full px-2.5 min-h-[32px] rounded-lg border flex items-center justify-between gap-2 text-[11px] font-medium transition-colors cursor-pointer m-focus-ring ${
+                      showWindVectors
+                        ? 'bg-[#2563EB]/18 border-[#3B82F6]/55 text-[#F8FAFC]'
+                        : 'bg-[#070B14]/70 border-[var(--m-border)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0 whitespace-nowrap">
+                      <Wind
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: showWindVectors ? '#60A5FA' : 'var(--m-text-muted)' }}
+                      />
+                      <span>Wind Vectors</span>
+                    </span>
+                    <span
+                      className={`inline-flex items-center w-8 h-4 rounded-full p-0.5 transition-colors shrink-0 ${
+                        showWindVectors ? 'bg-[#3B82F6]' : 'bg-[#1E293B]'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className={`w-3 h-3 rounded-full bg-[#F8FAFC] transition-transform ${
+                          showWindVectors ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </span>
+                  </button>
+
+                  {/* Dedicated Cloud Vectors & Satellite Overlay Toggle */}
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showCloudOverlay}
+                    onClick={() => setShowCloudOverlay((prev) => !prev)}
+                    className={`w-full px-2.5 min-h-[32px] rounded-lg border flex items-center justify-between gap-2 text-[11px] font-medium transition-colors cursor-pointer m-focus-ring ${
+                      showCloudOverlay
+                        ? 'bg-[#2563EB]/18 border-[#3B82F6]/55 text-[#F8FAFC]'
+                        : 'bg-[#070B14]/70 border-[var(--m-border)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0 whitespace-nowrap">
+                      <Cloud
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: showCloudOverlay ? '#93C5FD' : 'var(--m-text-muted)' }}
+                      />
+                      <span>Cloud &amp; Satellite</span>
+                    </span>
+                    <span
+                      className={`inline-flex items-center w-8 h-4 rounded-full p-0.5 transition-colors shrink-0 ${
+                        showCloudOverlay ? 'bg-[#3B82F6]' : 'bg-[#1E293B]'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className={`w-3 h-3 rounded-full bg-[#F8FAFC] transition-transform ${
+                          showCloudOverlay ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </span>
+                  </button>
+
                   {CATEGORY_ORDER.map((category) => {
                     const items = SPATIAL_LAYERS.filter((l) => l.category === category);
                     return (
                       <div key={category} className="flex flex-col gap-0.5">
-                        <span className="px-2 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-[0.08em] text-[var(--m-text-muted)]">
+                        <span className="px-2 py-0.5 text-[9.5px] font-mono font-semibold uppercase tracking-[0.08em] text-[var(--m-text-muted)]">
                           {category}
                         </span>
                         {items.map((layer) => {
@@ -317,7 +414,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                               type="button"
                               onClick={() => setActiveLayer(layer.id as SpatialLayerId)}
                               aria-pressed={isActive}
-                              className={`relative w-full text-left px-2.5 min-h-[36px] rounded-lg flex items-center gap-2 text-xs transition-colors cursor-pointer m-focus-ring ${
+                              className={`relative w-full text-left px-2 min-h-[32px] rounded-lg flex items-center gap-1.5 text-[11.5px] transition-colors cursor-pointer m-focus-ring ${
                                 isActive
                                   ? 'text-[var(--m-text-primary)] font-semibold'
                                   : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] border border-transparent'
@@ -335,7 +432,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                                 layerId={layer.id}
                                 color={isActive ? layer.accentHex : 'var(--m-text-muted)'}
                               />
-                              <span className="truncate">{layer.shortLabel}</span>
+                              <span className="min-w-0 whitespace-nowrap">{layer.shortLabel}</span>
                               <span className="ml-auto flex items-center gap-1 shrink-0">
                                 {isRegional && (
                                   <span
@@ -345,10 +442,10 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                                     IN
                                   </span>
                                 )}
-                                <span className="text-[9px] font-mono uppercase tracking-wider px-1 py-0.5 rounded bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] border border-[var(--m-border)]">
+                                <span className="text-[8.5px] font-mono uppercase tracking-wider px-1 py-0.5 rounded bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] border border-[var(--m-border)]">
                                   {dataTag}
                                 </span>
-                                <span className="text-[10px] font-mono tabular-nums text-[var(--m-text-muted)]">
+                                <span className="hidden xl:inline text-[9.5px] font-mono tabular-nums text-[var(--m-text-muted)]">
                                   {layer.unit}
                                 </span>
                               </span>
@@ -375,17 +472,17 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                       {activeLayerDef.label}
                     </span>
                     <span className="text-[10px] font-mono tabular-nums text-[var(--m-accent)] shrink-0">
-                      {activeLayerDef.unit}
+                      {activeLegendScale.unit}
                     </span>
                   </div>
                   <div
-                    className="h-1.5 w-full rounded-sm"
-                    style={{ background: activeLayerDef.gradientCss }}
+                    className="h-2 w-full rounded-sm border border-[#94A3B8]/15"
+                    style={{ background: activeLegendScale.gradientCss }}
                   />
                   <div className="flex items-center justify-between text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums">
-                    <span>{activeLayerDef.legendMin}</span>
-                    <span>{activeLayerDef.legendMid}</span>
-                    <span>{activeLayerDef.legendMax}</span>
+                    <span>{activeLegendScale.min}</span>
+                    <span>{activeLegendScale.mid}</span>
+                    <span>{activeLegendScale.max}</span>
                   </div>
                   <div className="flex items-center justify-between gap-1.5 text-[10px] text-[var(--m-text-muted)] leading-snug pt-1 border-t border-[var(--m-border)]">
                     <span className="truncate">Source: {activeLayerDef.source}</span>
@@ -393,6 +490,14 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                       {activeLayerDef.coverage === 'global' ? 'GLOBAL' : 'INDIA'}
                     </span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsScaleModalOpen(true)}
+                    className="mt-0.5 w-full min-h-[28px] px-2 py-1 rounded-lg bg-[#060A14] hover:bg-[#131B2E] border border-[#94A3B8]/18 hover:border-[#3B82F6]/50 text-[10.5px] font-mono font-medium text-[#A6B0C3] hover:text-[#F8FAFC] flex items-center justify-center gap-1.5 cursor-pointer transition-colors m-focus-ring"
+                  >
+                    <Palette className="w-3 h-3 text-[#60A5FA]" />
+                    <span>{activeLegendScale.isCustom ? 'Customize scale (Custom)' : 'Customize scale'}</span>
+                  </button>
                   {activeLayer === 'wind' && (
                     <button
                       type="button"
@@ -809,6 +914,70 @@ export const LayerDock: React.FC<LayerDockProps> = ({
 
               {activeRailTab === 'layers' ? (
                 <div className="flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showWindVectors}
+                    onClick={() => setShowWindVectors((prev) => !prev)}
+                    className={`w-full px-3 min-h-[42px] rounded-xl border flex items-center justify-between gap-2 text-xs font-medium cursor-pointer m-focus-ring ${
+                      showWindVectors
+                        ? 'bg-[#2563EB]/18 border-[#3B82F6]/55 text-[#F8FAFC]'
+                        : 'bg-[#070B14] border-[var(--m-border)] text-[var(--m-text-secondary)]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 whitespace-nowrap">
+                      <Wind
+                        className="w-4 h-4 shrink-0"
+                        style={{ color: showWindVectors ? '#60A5FA' : 'var(--m-text-muted)' }}
+                      />
+                      <span>Animated Wind Vectors</span>
+                    </span>
+                    <span
+                      className={`inline-flex items-center w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 ${
+                        showWindVectors ? 'bg-[#3B82F6]' : 'bg-[#1E293B]'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full bg-[#F8FAFC] transition-transform ${
+                          showWindVectors ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={showCloudOverlay}
+                    onClick={() => setShowCloudOverlay((prev) => !prev)}
+                    className={`w-full px-3 min-h-[42px] rounded-xl border flex items-center justify-between gap-2 text-xs font-medium cursor-pointer m-focus-ring ${
+                      showCloudOverlay
+                        ? 'bg-[#2563EB]/18 border-[#3B82F6]/55 text-[#F8FAFC]'
+                        : 'bg-[#070B14] border-[var(--m-border)] text-[var(--m-text-secondary)]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 whitespace-nowrap">
+                      <Cloud
+                        className="w-4 h-4 shrink-0"
+                        style={{ color: showCloudOverlay ? '#93C5FD' : 'var(--m-text-muted)' }}
+                      />
+                      <span>Cloud &amp; Satellite Overlay</span>
+                    </span>
+                    <span
+                      className={`inline-flex items-center w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 ${
+                        showCloudOverlay ? 'bg-[#3B82F6]' : 'bg-[#1E293B]'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <span
+                        className={`w-4 h-4 rounded-full bg-[#F8FAFC] transition-transform ${
+                          showCloudOverlay ? 'translate-x-4' : 'translate-x-0'
+                        }`}
+                      />
+                    </span>
+                  </button>
+
                   <div className="grid grid-cols-3 gap-2">
                     {SPATIAL_LAYERS.map((layer) => {
                       const isActive = layer.id === activeLayer;
@@ -873,17 +1042,25 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                   <div className="rounded-xl bg-[#070B14]/85 border border-[var(--m-border)] px-3 py-2 flex flex-col gap-1.5">
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <span className="font-semibold text-[#F8FAFC] truncate">{activeLayerDef.label}</span>
-                      <span className="font-mono text-[#60A5FA] shrink-0">{activeLayerDef.unit}</span>
+                      <span className="font-mono text-[#60A5FA] shrink-0">{activeLegendScale.unit}</span>
                     </div>
                     <div
-                      className="h-1.5 w-full rounded-sm"
-                      style={{ background: activeLayerDef.gradientCss }}
+                      className="h-2 w-full rounded-sm border border-[#94A3B8]/15"
+                      style={{ background: activeLegendScale.gradientCss }}
                     />
                     <div className="flex items-center justify-between text-[10px] font-mono text-[#94A3B8] tabular-nums">
-                      <span>{activeLayerDef.legendMin}</span>
-                      <span>{activeLayerDef.legendMid}</span>
-                      <span>{activeLayerDef.legendMax}</span>
+                      <span>{activeLegendScale.min}</span>
+                      <span>{activeLegendScale.mid}</span>
+                      <span>{activeLegendScale.max}</span>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsScaleModalOpen(true)}
+                      className="mt-0.5 w-full min-h-[34px] px-2.5 rounded-lg bg-[#0C1220] border border-[#94A3B8]/20 text-[11px] font-mono text-[#A6B0C3] hover:text-[#F8FAFC] flex items-center justify-center gap-1.5 cursor-pointer m-focus-ring"
+                    >
+                      <Palette className="w-3.5 h-3.5 text-[#60A5FA]" />
+                      <span>{activeLegendScale.isCustom ? 'Customize scale (Custom)' : 'Customize scale'}</span>
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -929,6 +1106,13 @@ export const LayerDock: React.FC<LayerDockProps> = ({
           </>
         )}
       </AnimatePresence>
+      <ColorScaleCustomizerModal
+        isOpen={isScaleModalOpen}
+        initialOverlayId={customizableOverlayId}
+        customScales={customOverlayScales}
+        onClose={() => setIsScaleModalOpen(false)}
+        onChangeScales={setCustomOverlayScales}
+      />
     </>
   );
 };

@@ -10,7 +10,11 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import { Play, Pause, SkipBack, SkipForward, RotateCcw, Repeat } from 'lucide-react';
 import type { CurrentWeather, HourlyForecastItem } from '../../types';
 import type { RadarApiResponse } from '../../services/radarService';
-import { useExperience } from '../../context/ExperienceContext';
+import {
+  FORECAST_MODEL_OPTIONS,
+  useExperience,
+  type ForecastModelId,
+} from '../../context/ExperienceContext';
 import {
   buildTimelineSeries,
   getPlaybackIntervalMs,
@@ -49,6 +53,10 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
     setIsTimelineLooping,
     playbackSpeed,
     setPlaybackSpeed,
+    forecastModel,
+    setForecastModel,
+    useUtcClock,
+    setUseUtcClock,
   } = useExperience();
   const { reducedMotion } = useMausamMotion();
 
@@ -140,12 +148,43 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
   const firstFrame = series.frames[0];
   const lastFrame = series.frames[totalSlots - 1];
 
+  const formatFrameClock = (frame?: TimelineFrame): string => {
+    if (!frame) return 'Unavailable';
+    if (!useUtcClock) return frame.timeLabel;
+    // Use radar unix timestamp or hourly ISO time when available
+    const unixSec = frame.radarFrame?.time;
+    if (typeof unixSec === 'number' && Number.isFinite(unixSec) && unixSec > 0) {
+      return `${new Intl.DateTimeFormat('en-GB', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: 'UTC',
+      }).format(new Date(unixSec * 1000))} UTC`;
+    }
+    const iso = frame.hourlyItem?.time;
+    if (typeof iso === 'string' && iso.trim().length > 0) {
+      const parsed = Date.parse(iso);
+      if (Number.isFinite(parsed)) {
+        return `${new Intl.DateTimeFormat('en-GB', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+          timeZone: 'UTC',
+        }).format(new Date(parsed))} UTC`;
+      }
+    }
+    return frame.timeLabel.includes('UTC') ? frame.timeLabel : `${frame.timeLabel} UTC`;
+  };
+
+  const activeModelMeta =
+    FORECAST_MODEL_OPTIONS.find((m) => m.id === forecastModel) || FORECAST_MODEL_OPTIONS[1];
+
   const activeLabel = activeFrame
     ? {
-        time: activeFrame.timeLabel,
+        time: formatFrameClock(activeFrame),
         kind: activeFrame.kind,
         detail: activeFrame.detail,
-        source: activeFrame.source,
+        source: series.modeKey === 'radar' ? activeFrame.source : activeModelMeta.label,
       }
     : {
         time: 'Unavailable',
@@ -301,9 +340,9 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
           </div>
 
           {/* Active Timestamp & Meteorological Provenance */}
-          <div className="flex items-center gap-2 min-w-0 text-xs">
+          <div className="flex items-center gap-1.5 min-w-0 text-[11px]">
             <span
-              className={`px-1.5 py-0.5 rounded-[5px] text-[9.5px] font-mono font-semibold tracking-[0.06em] shrink-0 border whitespace-nowrap ${
+              className={`px-1.5 py-0.5 rounded-[5px] text-[9px] font-mono font-semibold tracking-[0.05em] shrink-0 border whitespace-nowrap ${
                 activeLabel.kind === 'OBSERVED'
                   ? 'bg-[#3B82F6]/16 text-[#93C5FD] border-[#3B82F6]/40'
                   : activeLabel.kind === 'NOWCAST'
@@ -327,17 +366,17 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
                 {activeLabel.time}
               </motion.span>
             </AnimatePresence>
-            <span className="text-[var(--m-text-secondary)] truncate hidden md:inline tabular-nums">
+            <span className="font-mono text-[var(--m-text-secondary)] whitespace-nowrap hidden md:inline tabular-nums">
               · {activeLabel.detail}
             </span>
           </div>
         </div>
 
-        {/* Row 2: Aligned Start/End Anchors, Custom Scrubber Track & Source Provenance */}
-        <div className="flex items-center gap-2.5 min-w-0">
+        {/* Row 2: Aligned Start/End Anchors, Custom Scrubber Track, Model Switcher & UTC Toggle */}
+        <div className="flex items-center gap-2 min-w-0">
           {totalSlots > 1 && firstFrame && (
-            <span className="text-[10.5px] font-mono font-semibold tabular-nums text-[#60A5FA] shrink-0 whitespace-nowrap">
-              {firstFrame.timeLabel}
+            <span className="text-[10px] font-mono font-semibold tabular-nums text-[#60A5FA] shrink-0 whitespace-nowrap">
+              {formatFrameClock(firstFrame)}
             </span>
           )}
 
@@ -357,22 +396,48 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
           />
 
           {totalSlots > 1 && lastFrame && (
-            <span className="text-[10px] font-mono tabular-nums text-[var(--m-text-muted)] shrink-0 whitespace-nowrap">
-              {lastFrame.timeLabel}
+            <span className="text-[10px] font-mono tabular-nums text-[var(--m-text-muted)] shrink-0 whitespace-nowrap hidden sm:inline">
+              {formatFrameClock(lastFrame)}
             </span>
           )}
 
           <span
             aria-hidden="true"
-            className="h-3 w-px bg-[var(--m-border)] shrink-0"
+            className="h-3.5 w-px bg-[var(--m-border)] shrink-0"
           />
 
-          <div className="flex items-center gap-1.5 text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums shrink-0 whitespace-nowrap">
+          <select
+            value={forecastModel}
+            onChange={(e) => setForecastModel(e.target.value as ForecastModelId)}
+            aria-label="Forecast model"
+            title={`Active forecast model: ${activeModelMeta.label}`}
+            className="min-h-[24px] px-1.5 rounded-md bg-[#060A14] border border-[#94A3B8]/20 text-[10px] font-mono font-medium text-[#F8FAFC] hover:border-[#3B82F6]/50 focus:outline-none focus:border-[#3B82F6] cursor-pointer shrink-0"
+          >
+            {FORECAST_MODEL_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id} className="bg-[#0C1220] text-[#F8FAFC]">
+                {opt.shortLabel}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setUseUtcClock((prev) => !prev)}
+            aria-pressed={useUtcClock}
+            title={useUtcClock ? 'Showing UTC time — click for local time' : 'Showing local time — click for UTC'}
+            className={`min-h-[24px] px-1.5 rounded-md border text-[9.5px] font-mono font-semibold tracking-wider shrink-0 cursor-pointer transition-colors m-focus-ring ${
+              useUtcClock
+                ? 'bg-[#2563EB]/25 text-[#93C5FD] border-[#3B82F6]/50'
+                : 'bg-[#060A14] text-[#A6B0C3] border-[#94A3B8]/20 hover:text-[#F8FAFC]'
+            }`}
+          >
+            {useUtcClock ? 'UTC' : 'LOC'}
+          </button>
+
+          <div className="hidden sm:flex items-center gap-1 text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums shrink-0 whitespace-nowrap">
             <span>
               {safeIdx + 1}/{totalSlots}
             </span>
-            <span className="hidden sm:inline opacity-50">·</span>
-            <span className="hidden sm:inline">{activeLabel.source}</span>
           </div>
         </div>
       </div>

@@ -477,31 +477,34 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             animate={{ opacity: 1, x: 0 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 10 }}
             transition={{ duration: reducedMotion ? 0 : MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
-            className="explore-weather-hud-card pointer-events-auto spatial-hud-surface rounded-[11px] p-3 flex flex-col gap-2"
+            className="explore-weather-hud-card pointer-events-auto spatial-hud-surface rounded-[11px] p-2.5 flex flex-col gap-1.5"
           >
             {/* Header Row */}
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-[11px] text-[var(--m-accent)] font-medium">
+                <div className="flex items-center gap-1 text-[10.5px] text-[var(--m-accent)] font-medium">
                   <MapPin className="w-3 h-3 shrink-0" />
                   <span className="truncate">{topRegionLine}</span>
                 </div>
                 <WeatherTransition transitionKey={selectedLocation.id}>
                   <h2
-                    className="explore-weather-hud-title text-[15px] font-bold text-[var(--m-text-primary)] leading-snug mt-0.5"
+                    className="explore-weather-hud-title text-[14.5px] font-bold text-[var(--m-text-primary)] leading-tight mt-0.5 line-clamp-2"
                     title={locationFullTitle}
                   >
                     {locationFullTitle}
                   </h2>
                 </WeatherTransition>
-                <div className="text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums mt-0.5 leading-snug">
-                  <div>
+                <div className="text-[9.5px] font-mono text-[var(--m-text-muted)] tabular-nums mt-0.5 leading-snug">
+                  <div className="truncate">
                     {formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 5)}
                     {resolvedAccuracyMeters !== null ? ` · ±${resolvedAccuracyMeters}m` : ''}
                     {elevationMeters !== null ? ` · ${elevationMeters}m ASL` : ''}
                   </div>
                   {streetOrPostcodeLine && (
-                    <div className="text-[var(--m-text-secondary)] leading-tight mt-0.5 break-words" title={streetOrPostcodeLine}>
+                    <div
+                      className="text-[var(--m-text-secondary)] leading-tight mt-0.5 truncate"
+                      title={streetOrPostcodeLine}
+                    >
                       {streetOrPostcodeLine}
                     </div>
                   )}
@@ -588,9 +591,9 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             )}
 
             {/* Primary Temperature & Condition */}
-            <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-[var(--border-subtle)]">
+            <div className="flex items-baseline justify-between gap-2 pb-1 border-b border-[var(--border-subtle)]">
               <div
-                className="md-display text-[32px] font-bold text-[#F8FAFC] tabular-nums leading-none"
+                className="md-display text-[28px] font-bold text-[#F8FAFC] tabular-nums leading-none"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
                 {hasValidTemp ? (
@@ -600,7 +603,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 )}
               </div>
               <div className="text-right min-w-0">
-                <div className="text-[12.5px] font-medium text-[#E2E8F0] truncate">
+                <div className="text-[11.5px] font-medium text-[#E2E8F0] truncate">
                   {displayCond}
                   {displayFeelsLike !== null ? (
                     <span className="text-[var(--ink-secondary)]">
@@ -611,15 +614,18 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                     </span>
                   ) : null}
                 </div>
-                <div className="md-mono text-[10px] text-[var(--ink-muted)] tabular-nums truncate mt-0.5">
+                <div className="md-mono text-[9.5px] text-[var(--ink-muted)] tabular-nums truncate mt-0.5">
                   {timestampLine}
                 </div>
               </div>
             </div>
 
-            {/* Apple-Weather-Style Bento Telemetry Grid (DESIGN.md) */}
-            <div className="md-bento-grid">
-              <div className="md-bento-tile">
+            {/* Bento Telemetry Grid with staggered cubic-bezier(0.22, 1, 0.36, 1) entrance */}
+            <div key={`bento-${selectedLocation.id}`} className="md-bento-grid">
+              <div
+                className="md-bento-tile mo-bento-stagger"
+                style={{ '--bento-idx': 0 } as React.CSSProperties}
+              >
                 <span className="md-tile-label">Wind / Gusts</span>
                 <span className="md-tile-value">
                   {displayWind !== null ? (
@@ -635,7 +641,10 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   <span className="md-tile-sub md-mono">{displayWindDir}</span>
                 )}
               </div>
-              <div className="md-bento-tile">
+              <div
+                className="md-bento-tile mo-bento-stagger"
+                style={{ '--bento-idx': 1 } as React.CSSProperties}
+              >
                 <span className="md-tile-label">Rain Prob</span>
                 <span className="md-tile-value">
                   {displayRainProb !== null ? (
@@ -648,7 +657,10 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   {displayPrecip !== null ? `${displayPrecip.toFixed(1)} mm` : '—'}
                 </span>
               </div>
-              <div className="md-bento-tile">
+              <div
+                className="md-bento-tile mo-bento-stagger"
+                style={{ '--bento-idx': 2 } as React.CSSProperties}
+              >
                 <span className="md-tile-label">Humidity</span>
                 <span className="md-tile-value">
                   {displayHumidity !== null ? (
@@ -661,7 +673,10 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   Clouds {displayCloudCover !== null ? `${Math.round(displayCloudCover)}%` : '—'}
                 </span>
               </div>
-              <div className="md-bento-tile">
+              <div
+                className="md-bento-tile mo-bento-stagger"
+                style={{ '--bento-idx': 3 } as React.CSSProperties}
+              >
                 <span className="md-tile-label">AQI (US EPA)</span>
                 <span className="md-tile-value">
                   {displayAqiValue !== null ? (
@@ -671,13 +686,19 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   )}
                 </span>
               </div>
-              <div className="md-bento-tile">
+              <div
+                className="md-bento-tile mo-bento-stagger"
+                style={{ '--bento-idx': 4 } as React.CSSProperties}
+              >
                 <span className="md-tile-label">Pressure</span>
                 <span className="md-tile-value">
                   {displayPressure !== null ? `${Math.round(displayPressure)} hPa` : '—'}
                 </span>
               </div>
-              <div className="md-bento-tile">
+              <div
+                className="md-bento-tile mo-bento-stagger"
+                style={{ '--bento-idx': 5 } as React.CSSProperties}
+              >
                 <span className="md-tile-label">UV / Visibility</span>
                 <span className="md-tile-value">
                   {displayUv !== null ? displayUv.toFixed(1) : '—'}
