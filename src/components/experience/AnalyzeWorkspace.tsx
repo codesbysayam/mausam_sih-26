@@ -41,16 +41,15 @@ const ClimateAnomaliesPage = lazyWithRetry(() => import('../../pages/ClimateAnom
 
 const ANALYZE_TABS: Array<{ id: MainNavTab; label: string }> = [
   { id: 'home', label: 'Overview' },
-  { id: 'weather', label: 'Weather' },
+  { id: 'radar', label: 'Weather Map' },
   { id: 'forecast', label: 'Forecast' },
-  { id: 'radar', label: 'Radar' },
-  { id: 'climate', label: 'Climate Anomalies' },
   { id: 'warnings', label: 'Warnings' },
+  { id: 'aqi', label: 'Air Quality' },
   { id: 'cyclone-tracker', label: 'Cyclones' },
-  { id: 'aqi', label: 'AQI' },
   { id: 'agromet', label: 'Agromet' },
+  { id: 'climate', label: 'Climate' },
   { id: 'reports', label: 'Reports' },
-  { id: 'debug', label: 'Sources' },
+  { id: 'debug', label: 'Data Sources' },
 ];
 
 interface AnalyzeWorkspaceProps {

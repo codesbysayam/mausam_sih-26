@@ -382,13 +382,13 @@ export function generateRadarIntensityCsv(options: RadarCsvExportOptions): strin
         buildCsvRow([
           state.id,
           state.name,
-          state.city,
-          rf,
-          matchedLevel,
-          state.condition,
-          state.warningLevel.toUpperCase(),
-          state.warningMessage,
-          state.dataSource,
+          state.city ?? '—',
+          state.rainfall !== undefined ? rf : 'Unavailable',
+          state.rainfall !== undefined ? matchedLevel : 'Unavailable',
+          state.condition ?? 'Unavailable',
+          state.warningLevel ? state.warningLevel.toUpperCase() : 'UNAVAILABLE',
+          state.warningMessage ?? 'No state-level bulletin feed connected',
+          state.dataSource ?? 'Geographic registry only',
         ])
       );
     });

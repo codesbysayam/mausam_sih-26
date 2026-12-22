@@ -372,7 +372,10 @@ function getMetricBadge(
       return { value: `${val} km/h`, bg, text: '#FFFFFF', arrowDeg };
     }
     case 'warnings': {
-      const level = state.warningLevel || 'normal';
+      if (!state.warningLevel) {
+        return { value: 'N/A', bg: '#334155', text: '#CBD5E1' };
+      }
+      const level = state.warningLevel;
       let bg = '#2563EB';
       let label = 'Normal';
       if (level === 'severe') {

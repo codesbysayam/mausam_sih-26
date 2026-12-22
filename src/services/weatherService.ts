@@ -160,6 +160,14 @@ class WeatherService {
   }
 
   setDemoOverride(override: DemoWeatherOverride) {
+    const viteMeta = (import.meta as unknown as { env?: { DEV?: boolean } }).env;
+    const isDev =
+      typeof viteMeta?.DEV === 'boolean'
+        ? viteMeta.DEV
+        : typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production';
+    if (!isDev && override !== 'LIVE') {
+      throw new Error('Demo weather overrides are disabled in production.');
+    }
     this.demoOverride = override;
   }
 

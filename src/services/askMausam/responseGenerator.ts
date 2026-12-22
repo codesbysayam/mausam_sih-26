@@ -372,8 +372,8 @@ Real-time air quality telemetry is temporarily unavailable for this monitoring s
     const humidity = w && typeof w.humidity === 'number' ? `${w.humidity}%` : 'Unavailable';
     const aqiVal = a && typeof a.index === 'number' ? `${a.index} (${a.category})` : 'Unavailable';
     const warningStatus = warnings.length > 0
-      ? `⚠️ ${warnings.length} Active Warning(s) (${warnings[0].severity.toUpperCase()})`
-      : '🟢 No Active Warnings';
+      ? `${warnings.length} Active Warning(s) (${warnings[0].severity.toUpperCase()})`
+      : 'No Active Warnings';
 
     return {
       markdown: `### Atmospheric & Environmental Telemetry: ${locName}

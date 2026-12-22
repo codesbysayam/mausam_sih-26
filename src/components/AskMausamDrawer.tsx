@@ -8,10 +8,10 @@ import React, { useEffect, useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { CurrentWeather, WeatherStation, LocationRecord } from '../types';
 import { WeatherDataBundle } from '../services/weatherService';
-import { AskMausamPanel } from './AskMausam/AskMausamPanel';
+import { AskMausamPanel, type SwitchLocationTarget } from './AskMausam/AskMausamPanel';
 import { MOTION_DURATION, MOTION_EASE } from '../motion';
 import {
-  cleanLocationPlaceName,
+  buildTelemetryContextFromBundle,
   type AskMausamTelemetryContext,
 } from '../services/askMausamAssistant';
 
@@ -35,99 +35,42 @@ export const AskMausamDrawer: React.FC<AskMausamDrawerProps> = ({
   currentStation,
   onSelectLocation,
 }) => {
-  const { locationName, regionLabel } = useMemo(
+  const telemetryContext: AskMausamTelemetryContext = useMemo(
     () =>
-      cleanLocationPlaceName({
-        locality: selectedLocation?.locality,
-        city: selectedLocation?.city || currentStation?.district,
-        district: selectedLocation?.district,
-        name: selectedLocation?.displayName || selectedLocation?.name || currentStation?.name,
-        state: selectedLocation?.state || currentStation?.state,
-        country: selectedLocation?.country || 'India',
+      buildTelemetryContextFromBundle({
+        selectedLocation,
+        currentStation,
+        weatherBundle,
+        weather,
+        language: 'EN',
       }),
-    [
-      selectedLocation?.locality,
-      selectedLocation?.city,
-      selectedLocation?.district,
-      selectedLocation?.displayName,
-      selectedLocation?.name,
-      selectedLocation?.state,
-      selectedLocation?.country,
-      currentStation?.district,
-      currentStation?.name,
-      currentStation?.state,
-    ]
+    [selectedLocation, currentStation, weatherBundle, weather]
   );
-
-  const locLat =
-    typeof selectedLocation?.lat === 'number' && Number.isFinite(selectedLocation.lat)
-      ? selectedLocation.lat
-      : currentStation?.lat ?? 20.2961;
-  const locLng =
-    typeof selectedLocation?.lng === 'number' && Number.isFinite(selectedLocation.lng)
-      ? selectedLocation.lng
-      : currentStation?.lng ?? 85.8245;
 
   const memoizedLocation = useMemo(
     () => ({
-      name: regionLabel ? `${locationName}, ${regionLabel}` : locationName,
-      city: locationName,
+      name: telemetryContext.regionLabel
+        ? `${telemetryContext.locationName}, ${telemetryContext.regionLabel}`
+        : telemetryContext.locationName,
+      city: telemetryContext.locationName,
       state: selectedLocation?.state || currentStation?.state || '',
-      district: selectedLocation?.district || locationName,
-      lat: locLat,
-      lng: locLng,
+      country: telemetryContext.country || selectedLocation?.country || '',
+      district: selectedLocation?.district || telemetryContext.locationName,
+      lat: telemetryContext.lat,
+      lng: telemetryContext.lon,
     }),
     [
-      locationName,
-      regionLabel,
+      telemetryContext.locationName,
+      telemetryContext.regionLabel,
+      telemetryContext.country,
+      telemetryContext.lat,
+      telemetryContext.lon,
       selectedLocation?.state,
+      selectedLocation?.country,
       selectedLocation?.district,
       currentStation?.state,
-      locLat,
-      locLng,
     ]
   );
-
-  const telemetryContext: AskMausamTelemetryContext = useMemo(() => {
-    const cur = weatherBundle?.current ?? weather;
-    const alerts = Array.isArray(weatherBundle?.alerts) ? weatherBundle!.alerts : [];
-    const rawAqi =
-      typeof cur?.aqi === 'number' && Number.isFinite(cur.aqi)
-        ? cur.aqi
-        : typeof weather?.aqi === 'number' && Number.isFinite(weather.aqi)
-        ? weather.aqi
-        : null;
-    const tempVal =
-      typeof cur?.temp === 'number' && Number.isFinite(cur.temp) ? cur.temp : null;
-    const humVal =
-      typeof cur?.humidity === 'number' && Number.isFinite(cur.humidity) ? cur.humidity : null;
-    const windVal =
-      typeof cur?.windSpeed === 'number' && Number.isFinite(cur.windSpeed) ? cur.windSpeed : null;
-    const sky =
-      typeof cur?.condition === 'string' && cur.condition.trim().length > 0
-        ? cur.condition.trim()
-        : 'Monitoring';
-    const warningSummary =
-      alerts.length > 0
-        ? alerts[0].title || `${alerts.length} Active Alert`
-        : 'None';
-
-    return {
-      locationName,
-      regionLabel,
-      lat: locLat,
-      lon: locLng,
-      tempC: tempVal,
-      skyCondition: sky,
-      humidityPct: humVal,
-      windKmh: windVal,
-      aqi: rawAqi,
-      warningSummary,
-      alertCount: alerts.length,
-      dataSource: cur?.dataSource || 'Open-Meteo Model Grid',
-      language: 'EN',
-    };
-  }, [weatherBundle, weather, locationName, regionLabel, locLat, locLng]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -139,6 +82,41 @@ export const AskMausamDrawer: React.FC<AskMausamDrawerProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
+
+  const handleSwitchLocation = (target: SwitchLocationTarget) => {
+    if (!onSelectLocation) return;
+    const locName = typeof target === 'string' ? target : target.name;
+    const nextLat =
+      typeof target === 'object' && typeof target.lat === 'number' && Number.isFinite(target.lat)
+        ? target.lat
+        : telemetryContext.lat;
+    const nextLng =
+      typeof target === 'object' && typeof target.lng === 'number' && Number.isFinite(target.lng)
+        ? target.lng
+        : telemetryContext.lon;
+    const nextState =
+      typeof target === 'object' && target.state
+        ? target.state
+        : selectedLocation?.state || currentStation?.state || '';
+    const nextCountry =
+      typeof target === 'object' && target.country
+        ? target.country
+        : telemetryContext.country || selectedLocation?.country || '';
+
+    onSelectLocation({
+      id: `loc-${nextLat.toFixed(4)}-${nextLng.toFixed(4)}`,
+      name: locName,
+      displayName: locName,
+      city: locName,
+      state: nextState,
+      country: nextCountry || undefined,
+      district: (typeof target === 'object' && target.district) || locName,
+      lat: nextLat,
+      lng: nextLng,
+      timezone: selectedLocation?.timezone || 'auto',
+      weatherStation: `${locName} Observatory`,
+    });
+  };
 
   return (
     <AnimatePresence>
@@ -170,23 +148,9 @@ export const AskMausamDrawer: React.FC<AskMausamDrawerProps> = ({
             <AskMausamPanel
               currentLocation={memoizedLocation}
               telemetryContext={telemetryContext}
+              weatherBundle={weatherBundle}
               onClose={onClose}
-              onSelectLocation={(locStr) => {
-                if (onSelectLocation) {
-                  onSelectLocation({
-                    id: `loc-${Date.now()}`,
-                    name: locStr,
-                    displayName: locStr,
-                    city: locStr,
-                    state: selectedLocation?.state || currentStation?.state || '',
-                    district: locStr,
-                    lat: locLat,
-                    lng: locLng,
-                    timezone: selectedLocation?.timezone || 'auto',
-                    weatherStation: `${locStr} Observatory`,
-                  });
-                }
-              }}
+              onSelectLocation={handleSwitchLocation}
             />
           </motion.div>
         </div>

@@ -144,19 +144,14 @@ export function resolveLocation(
     };
   }
 
-  // 3. Conversation memory persistence (if query lacks location, inherit current active location)
-  if (memory?.previousLocation && !detectedPlaces.length) {
-    return {
-      primaryLocation: memory.previousLocation,
-      isComparison: false,
-      resolutionType: 'FOLLOW_UP_MEMORY',
-      confidence: 'HIGH',
-      matchedRegion: getRegionByName(memory.previousLocation.state || memory.previousLocation.name),
-    };
-  }
-
-  // 4. Currently selected MAUSAM location in the app
-  if (selectedAppLocation && typeof selectedAppLocation.lat === 'number' && typeof selectedAppLocation.lng === 'number') {
+  // 3. Currently selected MAUSAM location in the app takes priority over stale conversation memory
+  if (
+    selectedAppLocation &&
+    typeof selectedAppLocation.lat === 'number' &&
+    Number.isFinite(selectedAppLocation.lat) &&
+    typeof selectedAppLocation.lng === 'number' &&
+    Number.isFinite(selectedAppLocation.lng)
+  ) {
     const appRegion = selectedAppLocation.state ? getRegionByName(selectedAppLocation.state) : undefined;
     const name = selectedAppLocation.city || selectedAppLocation.name || 'Current Location';
     return {
@@ -166,12 +161,23 @@ export function resolveLocation(
         state: selectedAppLocation.state,
         latitude: selectedAppLocation.lat,
         longitude: selectedAppLocation.lng,
-        timezone: 'Asia/Kolkata',
+        timezone: appRegion ? 'Asia/Kolkata' : 'auto',
       },
       isComparison: false,
       resolutionType: 'SELECTED_LOCATION',
       confidence: 'HIGH',
       matchedRegion: appRegion,
+    };
+  }
+
+  // 4. Conversation memory fallback when no active app location is supplied
+  if (memory?.previousLocation && !detectedPlaces.length) {
+    return {
+      primaryLocation: memory.previousLocation,
+      isComparison: false,
+      resolutionType: 'FOLLOW_UP_MEMORY',
+      confidence: 'HIGH',
+      matchedRegion: getRegionByName(memory.previousLocation.state || memory.previousLocation.name),
     };
   }
 

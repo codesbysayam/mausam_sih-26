@@ -87,22 +87,29 @@ test('Radar Proximity Alert: Detects severe echo entering geofence radius and ig
   assert.ok(drill.cellDistanceKm !== null && drill.cellDistanceKm < 75);
 });
 
-test('Climate Anomalies Data: Multi-decadal records, OLS warming trend, and state resolution', () => {
-  const nationalRecords = NATIONAL_CLIMATE_DATASET.records;
-  assert.equal(nationalRecords.length, 75);
-  assert.equal(nationalRecords[0].year, 1951);
-  assert.equal(nationalRecords[74].year, 2025);
+test('Climate Anomalies Data: Enforces provenance gate with zero synthetic records and accurate OLS math', () => {
+  assert.equal(NATIONAL_CLIMATE_DATASET.dataStatus, 'UNAVAILABLE');
+  assert.equal(NATIONAL_CLIMATE_DATASET.verified, false);
+  assert.equal(NATIONAL_CLIMATE_DATASET.records.length, 0);
   assert.ok(STATE_CLIMATE_DATASETS.length >= 12);
+  assert.ok(STATE_CLIMATE_DATASETS.every((s) => s.records.length === 0 && !s.verified));
 
-  const summary = computeClimateSummary(nationalRecords);
-  assert.ok(summary.decadalTempTrendC > 0.1 && summary.decadalTempTrendC < 0.5);
-  assert.ok(summary.warmestYear.year >= 2015);
-  assert.equal(summary.startYear, 1951);
-  assert.equal(summary.endYear, 2025);
+  const emptySummary = computeClimateSummary([]);
+  assert.equal(emptySummary.decadalTempTrendC, null);
+  assert.equal(emptySummary.warmestYear, null);
+  assert.equal(emptySummary.wettestYear, null);
+
+  const syntheticCheck = computeClimateSummary([
+    { year: 2000, tempAnomalyC: 0.1, tempRolling10C: null, rainfallDeparturePct: -12, rainfallRolling10Pct: null, monsoonDeparturePct: -10 },
+    { year: 2010, tempAnomalyC: 0.3, tempRolling10C: null, rainfallDeparturePct: 14, rainfallRolling10Pct: null, monsoonDeparturePct: 12 },
+  ]);
+  assert.equal(syntheticCheck.decadalTempTrendC, 0.2);
+  assert.equal(syntheticCheck.deficitYearsCount, 1);
+  assert.equal(syntheticCheck.excessYearsCount, 1);
 
   const rajasthan = resolveClimateStateDataset('Rajasthan');
   assert.equal(rajasthan.id, 'rajasthan');
-  assert.equal(rajasthan.records.length, 75);
+  assert.equal(rajasthan.records.length, 0);
 
   const fallback = resolveClimateStateDataset('Unknown Region');
   assert.equal(fallback.id, STATE_CLIMATE_DATASETS[0].id);

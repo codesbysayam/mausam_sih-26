@@ -15,6 +15,7 @@ import {
   DailyForecastContext,
 } from '../../types/askMausam';
 import { resolveLocation, locationToMetadata } from './locationResolver';
+import type { AskMausamTelemetryContext } from '../askMausamAssistant';
 import { routeIntent } from './intentRouter';
 import { validateAndEnforceGrounding, assertResponseMatchesIntent } from './responseValidator';
 import { conversationMemory } from './conversationMemory';
@@ -43,6 +44,7 @@ export interface OrchestratorParams {
     lng?: number;
     district?: string;
   };
+  liveTelemetrySeed?: AskMausamTelemetryContext;
   preferredLanguage?: string;
   stationCode?: string;
   signal?: AbortSignal;
@@ -69,7 +71,7 @@ export class AskMausamOrchestrator {
   public static async execute(params: OrchestratorParams): Promise<OrchestratorResult> {
     const startTime = performance.now();
     const requestId = ++currentRequestId;
-    const { query, selectedAppLocation, preferredLanguage = 'English', signal } = params;
+    const { query, selectedAppLocation, liveTelemetrySeed, preferredLanguage = 'English', signal } = params;
 
     const memory = conversationMemory.getState();
 
@@ -86,9 +88,13 @@ export class AskMausamOrchestrator {
     const primaryLoc = resolvedLoc.primaryLocation;
     const secLoc = resolvedLoc.secondaryLocation;
     const locKey = `${primaryLoc.latitude?.toFixed(2)}:${primaryLoc.longitude?.toFixed(2)}:${primaryLoc.name}`;
+    const seedTempKey =
+      liveTelemetrySeed && typeof liveTelemetrySeed.tempC === 'number'
+        ? liveTelemetrySeed.tempC.toFixed(1)
+        : 'none';
 
-    // 3. Fast In-Memory Cache Check
-    const cacheKey = `ans:${routing.intent}:${locKey}:${query.trim().toLowerCase()}`;
+    // 3. Fast In-Memory Cache Check (scoped by location, language, and live telemetry snapshot)
+    const cacheKey = `ans:${routing.intent}:${locKey}:${preferredLanguage}:${seedTempKey}:${query.trim().toLowerCase()}`;
     const cachedResult = requestCache.get<OrchestratorResult>(cacheKey);
     if (cachedResult) {
       if (process.env.NODE_ENV !== 'production') {
@@ -125,11 +131,16 @@ export class AskMausamOrchestrator {
           'Agrometeorological advisories and coastal marine conditions',
         ];
         let markdown = '';
+        const activeLabel =
+          liveTelemetrySeed?.locationName ||
+          selectedAppLocation?.city ||
+          selectedAppLocation?.name ||
+          primaryLoc.name;
         let followUps = [
           'What weather data can you provide?',
-          'Show current weather for Odisha',
-          'Are there active warnings?',
-          'Show the 7-day forecast',
+          `Show current weather for ${activeLabel}`,
+          `Are there active warnings for ${activeLabel}?`,
+          `Show the 7-day forecast for ${activeLabel}`,
         ];
 
         if (routing.intent === 'ABOUT_DEVELOPER') {
@@ -159,16 +170,16 @@ export class AskMausamOrchestrator {
           markdown = knowledgeEntry.markdown;
           followUps = knowledgeEntry.suggestedFollowUps;
         } else if (routing.intent === 'GREETING') {
-          title = 'Namaste & Welcome to Ask MAUSAM';
+          title = 'Welcome to Ask MAUSAM';
           summary =
-            'I am your National Meteorological Assistant, providing verified atmospheric observations, warnings, and forecasts across India.';
-          markdown = `### Welcome to Ask MAUSAM\n\nI am **Ask MAUSAM**, India's Atmospheric Intelligence Assistant. You can ask me about:\n- **Current Weather**: Temperature, humidity, wind, and sky condition for any Indian city.\n- **Forecasts**: 7-day predictions and rain probabilities.\n- **Official Warnings**: Color-coded disaster alerts (Red, Orange, Yellow).\n- **Air Quality (AQI)**: Live PM2.5 and PM10 pollution levels.\n- **Radar & Marine**: Doppler weather radar reflectivity and coastal sea state.\n\n*How can I help you today?*`;
-          bullets = ['36 States & UTs Covered', 'Official IMD / NDMA Bulletins', 'Real-time Telemetry'];
+            'I am your atmospheric intelligence assistant, providing live telemetry, warnings, and forecasts synced to your active location.';
+          markdown = `### Welcome to Ask MAUSAM\n\nI am Ask MAUSAM, synced to ${activeLabel}. You can ask me about:\n- Current Weather: Temperature, humidity, wind, and sky condition.\n- Forecasts: 7-day projections and precipitation chances.\n- Official Warnings: Active advisories and severe weather alerts.\n- Air Quality (AQI): Live index readings and particulate levels.\n- Radar & Overlays: Doppler radar, wind vectors, and cloud satellite layers.`;
+          bullets = ['Active Location Synced', 'Official Advisories', 'Real-time Telemetry'];
           followUps = [
             'What is MAUSAM?',
-            'Show current weather for Odisha',
-            'Are there active warnings?',
-            'What is the AQI in Bhubaneswar?',
+            `Show current weather for ${activeLabel}`,
+            `Are there active warnings for ${activeLabel}?`,
+            `What is the AQI in ${activeLabel}?`,
           ];
         } else {
           const overview = MAUSAM_PLATFORM_OVERVIEW;
@@ -447,22 +458,51 @@ export class AskMausamOrchestrator {
         });
       }
 
-      const curContext: CurrentWeatherContext | undefined = weatherRes?.current ? {
-        temperatureC: weatherRes.current.temperatureC,
-        feelsLikeC: weatherRes.current.feelsLikeC,
-        humidity: weatherRes.current.relativeHumidity,
-        windSpeedKmh: weatherRes.current.windSpeedKmh,
-        windDirection: weatherRes.current.windDirection,
-        precipitationMm: weatherRes.current.precipitationMm,
-        precipitationProbability: weatherRes.current.precipitationProbability,
-        weatherCode: weatherRes.current.weatherCode,
-        condition: weatherRes.current.condition,
-        isDay: weatherRes.current.isDay,
-        pressureHpa: weatherRes.current.pressureHpa,
-        visibilityKm: weatherRes.current.visibilityKm,
-        uvIndex: weatherRes.current.uvIndex,
-        observedAt: weatherRes.current.observedAt,
-      } : undefined;
+      const seedMatchesPrimary =
+        Boolean(liveTelemetrySeed) &&
+        Math.abs((liveTelemetrySeed?.lat ?? 999) - primaryLoc.latitude) < 0.25 &&
+        Math.abs((liveTelemetrySeed?.lon ?? 999) - primaryLoc.longitude) < 0.25;
+
+      const curContext: CurrentWeatherContext | undefined =
+        seedMatchesPrimary && liveTelemetrySeed && typeof liveTelemetrySeed.tempC === 'number'
+          ? {
+              temperatureC: liveTelemetrySeed.tempC,
+              feelsLikeC: liveTelemetrySeed.feelsLikeC ?? weatherRes?.current?.feelsLikeC,
+              humidity: liveTelemetrySeed.humidityPct ?? weatherRes?.current?.relativeHumidity,
+              windSpeedKmh: liveTelemetrySeed.windKmh ?? weatherRes?.current?.windSpeedKmh,
+              windDirection: liveTelemetrySeed.windDirection || weatherRes?.current?.windDirection,
+              precipitationMm: weatherRes?.current?.precipitationMm,
+              precipitationProbability:
+                liveTelemetrySeed.rainProbPct ?? weatherRes?.current?.precipitationProbability,
+              weatherCode: weatherRes?.current?.weatherCode,
+              condition:
+                liveTelemetrySeed.skyCondition && liveTelemetrySeed.skyCondition !== 'Monitoring'
+                  ? liveTelemetrySeed.skyCondition
+                  : weatherRes?.current?.condition || 'Monitoring',
+              isDay: weatherRes?.current?.isDay,
+              pressureHpa: liveTelemetrySeed.pressureHpa ?? weatherRes?.current?.pressureHpa,
+              visibilityKm: liveTelemetrySeed.visibilityKm ?? weatherRes?.current?.visibilityKm,
+              uvIndex: liveTelemetrySeed.uvIndex ?? weatherRes?.current?.uvIndex,
+              observedAt: liveTelemetrySeed.observedAt || weatherRes?.current?.observedAt || nowIso,
+            }
+          : weatherRes?.current
+          ? {
+              temperatureC: weatherRes.current.temperatureC,
+              feelsLikeC: weatherRes.current.feelsLikeC,
+              humidity: weatherRes.current.relativeHumidity,
+              windSpeedKmh: weatherRes.current.windSpeedKmh,
+              windDirection: weatherRes.current.windDirection,
+              precipitationMm: weatherRes.current.precipitationMm,
+              precipitationProbability: weatherRes.current.precipitationProbability,
+              weatherCode: weatherRes.current.weatherCode,
+              condition: weatherRes.current.condition,
+              isDay: weatherRes.current.isDay,
+              pressureHpa: weatherRes.current.pressureHpa,
+              visibilityKm: weatherRes.current.visibilityKm,
+              uvIndex: weatherRes.current.uvIndex,
+              observedAt: weatherRes.current.observedAt,
+            }
+          : undefined;
 
       const dailyContext: DailyForecastContext[] = (weatherRes?.daily || []).map((d) => ({
         date: d.date,
@@ -485,16 +525,35 @@ export class AskMausamOrchestrator {
           hourly: [],
         },
         warnings: warningsRes?.warnings || [],
-        aqi: aqiRes && aqiRes.aqi !== null ? {
-          index: aqiRes.aqi,
-          pm25: aqiRes.pollutants.pm25,
-          pm10: aqiRes.pollutants.pm10,
-          category: aqiRes.category,
-          dominantPollutant: (aqiRes.pollutants.pm25 ?? 0) > (aqiRes.pollutants.pm10 ?? 0) ? 'PM2.5' : 'PM10',
-          observedAt: aqiRes.observedAt,
-          source: aqiRes.provider,
-          status: aqiRes.status === 'LIVE' ? 'AVAILABLE' : 'UNAVAILABLE',
-        } : undefined,
+        aqi:
+          seedMatchesPrimary && liveTelemetrySeed && typeof liveTelemetrySeed.aqi === 'number'
+            ? {
+                index: liveTelemetrySeed.aqi,
+                pm25: liveTelemetrySeed.pm25 ?? aqiRes?.pollutants.pm25,
+                pm10: liveTelemetrySeed.pm10 ?? aqiRes?.pollutants.pm10,
+                category: liveTelemetrySeed.aqiCategory || aqiRes?.category || 'Observed',
+                dominantPollutant:
+                  (liveTelemetrySeed.pm25 ?? aqiRes?.pollutants.pm25 ?? 0) >
+                  (liveTelemetrySeed.pm10 ?? aqiRes?.pollutants.pm10 ?? 0)
+                    ? 'PM2.5'
+                    : 'PM10',
+                observedAt: liveTelemetrySeed.observedAt || aqiRes?.observedAt || nowIso,
+                source: liveTelemetrySeed.dataSource || aqiRes?.provider || 'Live Weather Bundle',
+                status: 'AVAILABLE',
+              }
+            : aqiRes && aqiRes.aqi !== null
+            ? {
+                index: aqiRes.aqi,
+                pm25: aqiRes.pollutants.pm25,
+                pm10: aqiRes.pollutants.pm10,
+                category: aqiRes.category,
+                dominantPollutant:
+                  (aqiRes.pollutants.pm25 ?? 0) > (aqiRes.pollutants.pm10 ?? 0) ? 'PM2.5' : 'PM10',
+                observedAt: aqiRes.observedAt,
+                source: aqiRes.provider,
+                status: aqiRes.status === 'LIVE' ? 'AVAILABLE' : 'UNAVAILABLE',
+              }
+            : undefined,
         marine: marineRes && marineRes.isCoastal ? {
           waveHeightM: marineRes.waveHeightM,
           seaCondition: marineRes.seaCondition,

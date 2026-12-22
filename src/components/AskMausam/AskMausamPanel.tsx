@@ -12,11 +12,13 @@ import {
   LanguageCode,
 } from '../../types/askMausam';
 import { AskMausamOrchestrator } from '../../services/askMausam/askMausamOrchestrator';
+import { conversationMemory } from '../../services/askMausam/conversationMemory';
 import { routeIntent, getIntentLoadingMessage } from '../../services/askMausam/intentRouter';
 import { INDIA_STATES_UTS } from '../../data/indiaRegions';
-import { MessageBubble } from './MessageBubble';
+import { MessageBubble, type SwitchLocationTarget } from './MessageBubble';
 import { motion } from 'motion/react';
 import { MAUSAM_MOTION, MOTION_SPRING, useMausamMotion } from '../../motion';
+import type { WeatherDataBundle } from '../../services/weatherService';
 import {
   buildGroundedTelemetryReply,
   getCapabilityItems,
@@ -25,18 +27,22 @@ import {
   type AskMausamTelemetryContext,
 } from '../../services/askMausamAssistant';
 
+export type { SwitchLocationTarget };
+
 interface AskMausamPanelProps {
   currentLocation?: {
     name: string;
     city?: string;
     state?: string;
+    country?: string;
     district?: string;
     lat: number;
     lng: number;
   };
   telemetryContext?: AskMausamTelemetryContext;
+  weatherBundle?: WeatherDataBundle;
   onClose?: () => void;
-  onSelectLocation?: (locationName: string) => void;
+  onSelectLocation?: (location: SwitchLocationTarget) => void;
 }
 
 const isValidNum = (v: unknown): v is number =>
@@ -45,6 +51,7 @@ const isValidNum = (v: unknown): v is number =>
 export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
   currentLocation,
   telemetryContext,
+  weatherBundle,
   onClose,
   onSelectLocation,
 }) => {
@@ -72,17 +79,27 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
     scrollToBottom();
   }, [messages, isLoading]);
 
-  // Initialize canonical context once per active location coordinate/name change
+  // Reset stale conversation memory and immediately sync canonical context when active location changes
   useEffect(() => {
     let isMounted = true;
+    conversationMemory.clear();
+    setMessages([]);
+    setCanonicalContext(null);
+
     const placeLabel =
       telemetryContext?.locationName || currentLocation?.city || currentLocation?.name || 'Active Location';
+    const hasFreshLiveTemp = isValidNum(telemetryContext?.tempC);
 
     async function init() {
+      // If live weatherBundle already supplied current telemetry, skip redundant initial fetch
+      if (hasFreshLiveTemp && telemetryContext) {
+        return;
+      }
       try {
         const result = await AskMausamOrchestrator.execute({
           query: `Current weather in ${placeLabel}`,
           selectedAppLocation: currentLocation,
+          liveTelemetrySeed: telemetryContext ? { ...telemetryContext, language: shortLang } : undefined,
           preferredLanguage,
         });
 
@@ -91,10 +108,6 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
         }
       } catch (err) {
         console.error('Failed to pre-fetch Ask MAUSAM context:', err);
-      }
-
-      if (isMounted) {
-        setMessages([]);
       }
     }
 
@@ -154,6 +167,7 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
       const result = await AskMausamOrchestrator.execute({
         query: textToSend,
         selectedAppLocation: currentLocation,
+        liveTelemetrySeed: resolvedTelemetry,
         preferredLanguage,
         signal: controller.signal,
       });
@@ -212,7 +226,8 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
     locationName:
       telemetryContext?.locationName || currentLocation?.city || canonicalContext?.location?.name || 'Active Location',
     regionLabel:
-      telemetryContext?.regionLabel || currentLocation?.state || canonicalContext?.location?.state || 'India',
+      telemetryContext?.regionLabel || currentLocation?.state || canonicalContext?.location?.state || 'Global Observatory',
+    country: telemetryContext?.country || currentLocation?.country,
     lat: telemetryContext?.lat ?? currentLocation?.lat ?? 20.2961,
     lon: telemetryContext?.lon ?? currentLocation?.lng ?? 85.8245,
     tempC:
@@ -220,6 +235,12 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
         ? telemetryContext.tempC
         : isValidNum(curWeather?.temperatureC)
         ? curWeather!.temperatureC
+        : null,
+    feelsLikeC:
+      telemetryContext?.feelsLikeC !== undefined && telemetryContext.feelsLikeC !== null
+        ? telemetryContext.feelsLikeC
+        : isValidNum(curWeather?.feelsLikeC)
+        ? curWeather!.feelsLikeC
         : null,
     skyCondition:
       telemetryContext?.skyCondition && telemetryContext.skyCondition !== 'Monitoring'
@@ -237,11 +258,49 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
         : isValidNum(curWeather?.windSpeedKmh)
         ? curWeather!.windSpeedKmh
         : null,
+    windDirection: telemetryContext?.windDirection || curWeather?.windDirection,
+    pressureHpa:
+      telemetryContext?.pressureHpa !== undefined && telemetryContext.pressureHpa !== null
+        ? telemetryContext.pressureHpa
+        : isValidNum(curWeather?.pressureHpa)
+        ? curWeather!.pressureHpa
+        : null,
+    rainProbPct:
+      telemetryContext?.rainProbPct !== undefined && telemetryContext.rainProbPct !== null
+        ? telemetryContext.rainProbPct
+        : isValidNum(curWeather?.precipitationProbability)
+        ? curWeather!.precipitationProbability
+        : null,
+    uvIndex:
+      telemetryContext?.uvIndex !== undefined && telemetryContext.uvIndex !== null
+        ? telemetryContext.uvIndex
+        : isValidNum(curWeather?.uvIndex)
+        ? curWeather!.uvIndex
+        : null,
+    visibilityKm:
+      telemetryContext?.visibilityKm !== undefined && telemetryContext.visibilityKm !== null
+        ? telemetryContext.visibilityKm
+        : isValidNum(curWeather?.visibilityKm)
+        ? curWeather!.visibilityKm
+        : null,
     aqi:
       telemetryContext?.aqi !== undefined && telemetryContext.aqi !== null
         ? telemetryContext.aqi
         : isValidNum(canonicalContext?.aqi?.index)
         ? canonicalContext!.aqi!.index!
+        : null,
+    aqiCategory: telemetryContext?.aqiCategory || canonicalContext?.aqi?.category || null,
+    pm25:
+      telemetryContext?.pm25 !== undefined && telemetryContext.pm25 !== null
+        ? telemetryContext.pm25
+        : isValidNum(canonicalContext?.aqi?.pm25)
+        ? canonicalContext!.aqi!.pm25!
+        : null,
+    pm10:
+      telemetryContext?.pm10 !== undefined && telemetryContext.pm10 !== null
+        ? telemetryContext.pm10
+        : isValidNum(canonicalContext?.aqi?.pm10)
+        ? canonicalContext!.aqi!.pm10!
         : null,
     warningSummary:
       telemetryContext && telemetryContext.alertCount > 0
@@ -253,7 +312,13 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
       telemetryContext && telemetryContext.alertCount > 0
         ? telemetryContext.alertCount
         : activeWarnings.length,
-    dataSource: telemetryContext?.dataSource || canonicalContext?.sources?.[0]?.provider || 'Open-Meteo Model Grid',
+    dataSource:
+      telemetryContext?.dataSource ||
+      weatherBundle?.provenance?.provider ||
+      canonicalContext?.sources?.[0]?.provider ||
+      'Open-Meteo Model Grid',
+    observedAt: telemetryContext?.observedAt || curWeather?.observedAt || null,
+    isLive: Boolean(telemetryContext?.isLive ?? weatherBundle?.isLive ?? isValidNum(curWeather?.temperatureC)),
     language: shortLang,
   };
 
@@ -261,7 +326,7 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
   const hasHumidity = isValidNum(resolvedTelemetry.humidityPct);
   const hasWind = isValidNum(resolvedTelemetry.windKmh);
   const hasAqi = isValidNum(resolvedTelemetry.aqi);
-  const aqiCat = canonicalContext?.aqi?.category;
+  const aqiCat = resolvedTelemetry.aqiCategory || canonicalContext?.aqi?.category;
   const capabilityItems = getCapabilityItems(
     resolvedTelemetry.locationName,
     resolvedTelemetry.regionLabel,
@@ -396,6 +461,20 @@ export const AskMausamPanel: React.FC<AskMausamPanelProps> = ({
               </span>
             )}
           </div>
+        </div>
+        <div className="flex items-center justify-between gap-2 px-1 text-[10px] font-mono text-[var(--m-text-muted)]">
+          <span className="truncate">
+            {resolvedTelemetry.lat.toFixed(3)}°, {resolvedTelemetry.lon.toFixed(3)}° · {resolvedTelemetry.dataSource}
+          </span>
+          <span
+            className={`shrink-0 px-1.5 py-0.5 rounded border uppercase tracking-wider text-[9px] ${
+              resolvedTelemetry.isLive
+                ? 'bg-[#2563EB]/16 text-[#93C5FD] border-[#3B82F6]/35'
+                : 'bg-[#F59E0B]/14 text-[#FCD34D] border-[#F59E0B]/35'
+            }`}
+          >
+            {resolvedTelemetry.isLive ? 'Synced' : 'Syncing'}
+          </span>
         </div>
       </div>
 

@@ -159,6 +159,7 @@ export function getColorForStateLayer(state: StateWeatherData, layer: SpatialLay
   switch (layer) {
     case 'conditions': {
       const t = state.temperature;
+      if (t === undefined) return '#475569';
       if (t >= 35) return '#E27B55';
       if (t >= 31) return '#D98548';
       if (t >= 27) return '#E6B96B';
@@ -167,6 +168,7 @@ export function getColorForStateLayer(state: StateWeatherData, layer: SpatialLay
     }
     case 'wind': {
       const w = state.windSpeed;
+      if (w === undefined) return '#475569';
       if (w >= 24) return '#E6B96B';
       if (w >= 16) return '#3B82F6';
       return '#94A3B8';
@@ -176,6 +178,7 @@ export function getColorForStateLayer(state: StateWeatherData, layer: SpatialLay
     case 'satellite':
     case 'mosdac': {
       const r = state.rainfall;
+      if (r === undefined) return '#475569';
       if (r >= 25) return '#E6B96B';
       if (r >= 12) return '#60A5FA';
       if (r >= 3) return '#93C5FD';
@@ -183,6 +186,7 @@ export function getColorForStateLayer(state: StateWeatherData, layer: SpatialLay
     }
     case 'aqi': {
       const aqi = state.aqi;
+      if (aqi === undefined) return '#475569';
       if (aqi <= 50) return '#3B82F6';
       if (aqi <= 100) return '#94A3B8';
       if (aqi <= 150) return '#D8B14F';
@@ -191,18 +195,20 @@ export function getColorForStateLayer(state: StateWeatherData, layer: SpatialLay
     }
     case 'warnings':
     case 'cyclones': {
+      if (!state.warningLevel) return '#475569';
       if (state.warningLevel === 'severe') return '#C94F4B';
       if (state.warningLevel === 'alert') return '#D98548';
       if (state.warningLevel === 'watch') return '#D8B14F';
       return '#3B82F6';
     }
     case 'agromet': {
-      if (state.humidity >= 82 || state.rainfall >= 18) return '#60A5FA';
-      if (state.humidity >= 60) return '#94A3B8';
+      if (state.humidity === undefined && state.rainfall === undefined) return '#475569';
+      if ((state.humidity ?? -1) >= 82 || (state.rainfall ?? -1) >= 18) return '#60A5FA';
+      if ((state.humidity ?? -1) >= 60) return '#94A3B8';
       return '#E6B96B';
     }
     default:
-      return '#3B82F6';
+      return '#475569';
   }
 }
 

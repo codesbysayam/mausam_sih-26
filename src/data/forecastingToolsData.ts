@@ -1,106 +1,79 @@
-import { ForecastingTool } from '../types';
+// ====================================================================
+// MAUSAM - Observation Instruments Educational Reference
+// Invented live telemetry readings and operational flight statuses have
+// been removed. This module provides factual reference specifications.
+// ====================================================================
 
-export const FORECASTING_TOOLS: ForecastingTool[] = [
+export interface InstrumentReference {
+  id: string;
+  name: string;
+  measures: string;
+  unit: string;
+  method: string;
+  forecastingRole: string;
+  officialSource: string;
+  liveFeedConnected: boolean;
+}
+
+export const FORECASTING_TOOLS: InstrumentReference[] = [
   {
     id: 'weather-satellites',
-    name: 'Weather Satellites',
-    subtitle: 'Orbital Geostationary & Polar Observation',
-    icon: 'satellite_alt',
-    description: 'Orbit Earth from space to track large-scale cloud patterns, storms, cyclones, and global temperature changes across the subcontinent.',
-    roleInForecasting: 'Provides synoptic planetary imagery every 15 minutes, tracking tropical cyclogenesis in the Arabian Sea and Bay of Bengal, cloud top temperatures, and water vapor plumes.',
-    specifications: [
-      'Primary Spacecraft: INSAT-3D, INSAT-3DR, INSAT-3DS',
-      'Orbital Altitude: 35,786 km (Geostationary)',
-      'Imaging Channels: Visible, Thermal Infrared, Water Vapor (6.5-7.1 µm)',
-      'Spatial Resolution: 1 km (Visible) / 4 km (Thermal IR)',
-    ],
-    liveStatus: 'OPERATIONAL • Continuous Uplink',
-    keyMetricLabel: 'Cloud Top Temp (CTT)',
-    keyMetricValue: '-64.2 °C (Deep Convective)',
+    name: 'Geostationary Weather Satellites',
+    measures: 'Cloud-top thermal infrared, visible reflectance, and water vapor plumes',
+    unit: '°C (Brightness Temp) / Albedo %',
+    method: 'Multi-spectral orbital imaging from ~35,786 km altitude',
+    forecastingRole: 'Tracks synoptic cloud bands, cyclones, and large-scale moisture transport.',
+    officialSource: 'ISRO MOSDAC (INSAT-3D / 3DR / 3DS)',
+    liveFeedConnected: false,
   },
   {
     id: 'doppler-radar',
     name: 'Doppler Weather Radar (DWR)',
-    subtitle: 'Micro-scale Precipitation & Wind Velocity Pulse',
-    icon: 'radar',
-    description: 'Sends radio waves that bounce off precipitation particles to measure storm location, intensity, movement speed, and severe wind rotation.',
-    roleInForecasting: 'Detects severe convective storm cells, microbursts, hailstorms, and tornadic vortex signatures within a 250-500 km radius, delivering critical nowcasts.',
-    specifications: [
-      'Frequency Bands: S-Band (2.7-2.9 GHz) & X-Band (9.3-9.5 GHz)',
-      'Peak Transmit Power: 750 kW (Klystron Transmitter)',
-      'Scan Cycle: Dual-Polarization volume scan every 10 minutes',
-      'Range: 250 km (Quantitative Precipitation) / 500 km (Surveillance)',
-    ],
-    liveStatus: 'SWEEPING • 0.5° Elevation Tilt',
-    keyMetricLabel: 'Max Reflectivity (Z)',
-    keyMetricValue: '48.5 dBZ (Heavy Rain Cell)',
+    measures: 'Precipitation reflectivity and radial wind velocity',
+    unit: 'dBZ / m/s',
+    method: 'Pulsed microwave backscatter across S-Band and X-Band sweeps',
+    forecastingRole: 'Monitors convective storm cores, heavy rain bands, and low-level wind shear.',
+    officialSource: 'IMD Doppler Radar Network / RainViewer',
+    liveFeedConnected: true,
   },
   {
     id: 'radiosondes',
-    name: 'Radiosondes (Weather Balloons)',
-    subtitle: 'Stratospheric Vertical Profile Sounding',
-    icon: 'flight',
-    description: 'Float high into the stratosphere twice daily to transmit vital upper-air data on pressure, temperature, dew point, and vector winds.',
-    roleInForecasting: 'Provides the fundamental 3D atmospheric thermodynamic profile (Skew-T Log-P diagram) ingested into global numerical weather prediction (NWP) models.',
-    specifications: [
-      'Launch Cadence: 00:00 UTC & 12:00 UTC daily across 39 IMD stations',
-      'Ascent Altitude: Up to 35 km (10 hPa stratospheric boundary)',
-      'Telemetry Frequency: 403 MHz UHF radio downlink',
-      'Balloon Material: 800g Natural Latex filled with Hydrogen/Helium',
-    ],
-    liveStatus: 'ASCENDING • 12:00 UTC Flight #84',
-    keyMetricLabel: 'Tropopause Pressure',
-    keyMetricValue: '96.4 hPa @ 16.8 km',
+    name: 'Radiosondes (Upper-Air Soundings)',
+    measures: 'Vertical profiles of pressure, temperature, humidity, and wind',
+    unit: 'hPa / °C / % RH / kt',
+    method: 'Balloon-borne telemetry launched typically at 00:00 and 12:00 UTC',
+    forecastingRole: 'Provides thermodynamic sounding data assimilated into global NWP models.',
+    officialSource: 'WMO / IMD Upper-Air Network',
+    liveFeedConnected: false,
   },
   {
     id: 'barometers',
     name: 'Barometers',
-    subtitle: 'Atmospheric Air Pressure & Synoptic Tendency',
-    icon: 'speed',
-    description: 'Measure atmospheric air pressure to help forecast incoming clear skies or approaching cyclonic storms and frontal depressions.',
-    roleInForecasting: 'Tracks 3-hour and 24-hour pressure tendencies (isallobars). A rapid pressure drop (>3 hPa/3h) signals imminent gale-force winds and squall lines.',
-    specifications: [
-      'Sensor Type: Digital Piezoresistive & Precision Aneroid Bellows',
-      'Operating Range: 500 to 1100 hPa',
-      'Accuracy: ± 0.1 hPa at standard temperature',
-      'Standard Sea Level Reference: 1013.25 hPa',
-    ],
-    liveStatus: 'MONITORING • 1 Hz Sampling',
-    keyMetricLabel: 'Station Pressure (QFE)',
-    keyMetricValue: '1008.4 hPa (Falling -1.4/3h)',
+    measures: 'Surface atmospheric pressure and synoptic pressure tendency',
+    unit: 'hPa (mb)',
+    method: 'Precision digital piezoresistive or aneroid sensors at standard elevation',
+    forecastingRole: 'Detects approaching low-pressure systems, troughs, and frontal passages.',
+    officialSource: 'WMO Surface Observing Standards',
+    liveFeedConnected: false,
   },
   {
     id: 'anemometers',
     name: 'Anemometers & Wind Vanes',
-    subtitle: 'Kinetic Wind Speed & Directional Vector',
-    icon: 'air',
-    description: 'Track and record wind speed using rotating cups that spin faster as the wind picks up, paired with directional wind vanes.',
-    roleInForecasting: 'Measures continuous surface boundary wind vectors, squall gusts, and aerodynamic shear crucial for aviation, agriculture, and gale advisories.',
-    specifications: [
-      'Sensor Mechanics: 3-Cup Robinson Anemometer & 2D Ultrasonic Vector',
-      'Starting Threshold: 0.2 m/s',
-      'Measurement Range: 0 to 75 m/s (0 to 270 km/h)',
-      'Standard Exposure Height: 10 meters above open ground',
-    ],
-    liveStatus: 'ROTATING • 18.2 km/h WNW',
-    keyMetricLabel: 'Peak 3-sec Gust',
-    keyMetricValue: '34.8 km/h',
+    measures: 'Surface wind speed, gusts, and direction vector',
+    unit: 'km/h / kt / degrees',
+    method: 'Ultrasonic 2D/3D acoustic or rotating cup sensors mounted at 10m AGL',
+    forecastingRole: 'Supports gale advisories, aviation safety, and dispersion modeling.',
+    officialSource: 'WMO Guide to Meteorological Instruments',
+    liveFeedConnected: false,
   },
   {
     id: 'hygrometers',
     name: 'Hygrometers & Psychrometers',
-    subtitle: 'Water Vapor Content & Dew Point Sensor',
-    icon: 'water_drop',
-    description: 'Calculate the amount of water vapor or humidity present in the air, determining dew point temperature and condensation levels.',
-    roleInForecasting: 'Calculates the atmospheric moisture deficit, convective available potential energy (CAPE), heat index, and fog/dew formation thresholds.',
-    specifications: [
-      'Sensor Mechanics: Thin-film capacitive polymer & Assmann psychrometer',
-      'Humidity Range: 0% to 100% Non-condensing',
-      'Dew Point Accuracy: ± 0.2 °C',
-      'Response Time: < 4 seconds (90% step change)',
-    ],
-    liveStatus: 'MEASURING • 64% RH',
-    keyMetricLabel: 'Calculated Dew Point',
-    keyMetricValue: '17.6 °C (High Comfort)',
+    measures: 'Atmospheric water vapor, relative humidity, and dew point',
+    unit: '% RH / °C (Dew Point)',
+    method: 'Thin-film capacitive sensors or wet/dry-bulb psychrometry',
+    forecastingRole: 'Informs fog potential, heat index calculation, and convective instability.',
+    officialSource: 'WMO Surface Observing Standards',
+    liveFeedConnected: false,
   },
 ];

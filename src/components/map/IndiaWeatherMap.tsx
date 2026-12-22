@@ -145,7 +145,9 @@ function getMetricValue(state: StateWeatherData, metric: WeatherMapMetric): numb
         ? 3
         : state.warningLevel === 'watch'
         ? 2
-        : 1;
+        : state.warningLevel === 'normal'
+        ? 1
+        : undefined;
     default:
       return undefined;
   }
@@ -199,7 +201,7 @@ function getWindColor(value?: number) {
 }
 
 function getWarningColor(level?: string) {
-  if (!level) return '#3B82F6';
+  if (!level) return '#334155';
   switch (level.toLowerCase()) {
     case 'severe':
       return '#C94F4B';
@@ -208,8 +210,9 @@ function getWarningColor(level?: string) {
     case 'watch':
       return '#D8B14F';
     case 'normal':
-    default:
       return '#3B82F6';
+    default:
+      return '#334155';
   }
 }
 
@@ -493,13 +496,14 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
 
   const handleCopyTelemetry = () => {
     const text =
-      `IMD REFERENCE OBSERVATION — ${activeObservationState.name} (${activeObservationState.city || 'Regional Center'})\n` +
-      `• Temperature: ${activeObservationState.temperature !== undefined ? `${activeObservationState.temperature}°C` : '—'}\n` +
-      `• 24h Rainfall: ${activeObservationState.rainfall !== undefined ? `${activeObservationState.rainfall} mm` : '—'}\n` +
-      `• Air Quality (NAQI): ${activeObservationState.aqi !== undefined ? `${activeObservationState.aqi} AQI` : '—'}\n` +
-      `• Relative Humidity: ${activeObservationState.humidity !== undefined ? `${activeObservationState.humidity}%` : '—'}\n` +
-      `• Condition: ${activeObservationState.condition || '—'}\n` +
-      `• Source: ${activeObservationState.dataSource || 'IMD Reference Dataset'}`;
+      `GEOGRAPHIC STATE INDEX — ${activeObservationState.name} (${activeObservationState.city || 'Regional Center'})\n` +
+      `• Temperature: ${activeObservationState.temperature !== undefined ? `${activeObservationState.temperature}°C` : 'Unavailable'}\n` +
+      `• 24h Rainfall: ${activeObservationState.rainfall !== undefined ? `${activeObservationState.rainfall} mm` : 'Unavailable'}\n` +
+      `• Air Quality (NAQI): ${activeObservationState.aqi !== undefined ? `${activeObservationState.aqi} AQI` : 'Unavailable'}\n` +
+      `• Relative Humidity: ${activeObservationState.humidity !== undefined ? `${activeObservationState.humidity}%` : 'Unavailable'}\n` +
+      `• Warning Level: ${activeObservationState.warningLevel ? activeObservationState.warningLevel.toUpperCase() : 'Unavailable'}\n` +
+      `• Condition: ${activeObservationState.condition || 'Unavailable'}\n` +
+      `• Source: ${activeObservationState.dataSource || 'Geographic State Index (no state-level observation feed)'}`;
 
     if (navigator.clipboard) {
       navigator.clipboard.writeText(text);
@@ -595,7 +599,8 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
         return { label: 'Moderate Breeze', badgeClass: 'bg-[#3B82F6]/12 text-[#93C5FD] border-[#3B82F6]/35' };
       }
       case 'warnings': {
-        const val = state.warningLevel || 'normal';
+        const val = state.warningLevel;
+        if (!val) return { label: 'Unavailable', badgeClass: 'bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] border-[var(--m-border)]' };
         if (val === 'severe') return { label: 'Red Alert', badgeClass: 'bg-[#EF4444]/15 text-[#FCA5A5] border-[#EF4444]/40' };
         if (val === 'alert') return { label: 'Orange Alert', badgeClass: 'bg-[#F97316]/15 text-[#FDBA74] border-[#F97316]/40' };
         if (val === 'watch') return { label: 'Yellow Watch', badgeClass: 'bg-[#F59E0B]/15 text-[#FCD34D] border-[#F59E0B]/40' };
@@ -646,7 +651,9 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
           ? `${activeObservationState.windSpeed} km/h ${activeObservationState.windDir ? `(${activeObservationState.windDir})` : ''}`
           : '—';
       case 'warnings':
-        return `${(activeObservationState.warningLevel || 'NORMAL').toUpperCase()} ALERT`;
+        return activeObservationState.warningLevel
+          ? `${activeObservationState.warningLevel.toUpperCase()} ALERT`
+          : 'Unavailable';
     }
   };
 
@@ -655,10 +662,10 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
       {/* Header with Title and Layer Controls */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <SectionHeading
-          title="National Synoptic Meteorological Map"
-          subtitle="All-India State & Union Territory observational reference layers"
+          title="Geographic State Index"
+          subtitle="All-India State & Union Territory selector — live state-level observation feed unavailable"
           icon={<MapIcon className="w-4 h-4" />}
-          badge={<SourceStatus status="REFERENCE" labelOverride="IMD REFERENCE LAYER" />}
+          badge={<SourceStatus status="UNAVAILABLE" labelOverride="GEOGRAPHIC INDEX" />}
           className="border-b-0 pb-0"
         />
 
@@ -904,7 +911,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                     onClick={() => handleStateClick(stateData)}
                   >
                     <title>
-                      {stateData.name}: {stateData.temperature !== undefined ? `${stateData.temperature}°C` : '—'} | {stateData.condition || 'Reference'} | AQI {stateData.aqi ?? '—'} | Rain {stateData.rainfall !== undefined ? `${stateData.rainfall}mm` : '—'}
+                      {stateData.name}: {stateData.temperature !== undefined ? `${stateData.temperature}°C` : 'Unavailable'} | {stateData.condition || 'No live state feed'} | AQI {stateData.aqi ?? 'Unavailable'} | Rain {stateData.rainfall !== undefined ? `${stateData.rainfall}mm` : 'Unavailable'}
                     </title>
                   </path>
                 );
@@ -961,8 +968,8 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
             <div className="absolute top-12 right-14 bg-[var(--m-surface-inset)]/95 border border-[var(--m-accent)] rounded-xl p-3 pointer-events-none text-xs z-20 min-w-[195px]">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-[var(--m-text-primary)] text-xs">{hoveredState.name}</span>
-                <span className="text-[10px] text-[var(--m-accent)] bg-[var(--m-accent-soft)] px-1.5 py-0.5 rounded font-mono">
-                  {hoveredState.condition || 'Reference'}
+                <span className="text-[10px] text-[var(--m-text-secondary)] bg-[var(--m-surface-2)] px-1.5 py-0.5 rounded font-mono">
+                  {hoveredState.condition || 'Unavailable'}
                 </span>
               </div>
               <div className="text-[var(--m-text-muted)] text-[10px] mt-0.5">
@@ -1021,7 +1028,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                     Center: <strong className="text-[var(--m-text-primary)]">{activeObservationState.city || 'Regional'}</strong>
                   </span>
                   <span className="text-[var(--m-text-muted)]">·</span>
-                  <span className="text-[#93C5FD]">{activeObservationState.condition || 'Reference'}</span>
+                  <span className="text-[var(--m-text-secondary)]">{activeObservationState.condition || 'No live state feed'}</span>
                 </div>
               </div>
 
@@ -1140,10 +1147,12 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                       ? 'text-[#FDBA74]'
                       : activeObservationState.warningLevel === 'watch'
                       ? 'text-[#FCD34D]'
-                      : 'text-[#93C5FD]'
+                      : activeObservationState.warningLevel === 'normal'
+                      ? 'text-[#93C5FD]'
+                      : 'text-[var(--m-text-muted)]'
                   }`}
                 >
-                  {activeObservationState.warningLevel || 'NORMAL'}
+                  {activeObservationState.warningLevel || 'UNAVAILABLE'}
                 </span>
               </button>
             </div>
@@ -1151,7 +1160,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
             {activeObservationState.warningMessage && (
               <div className="bg-[var(--m-surface-inset)] p-2.5 rounded-lg border border-[var(--m-border)] text-xs">
                 <span className="text-[10px] font-mono text-[var(--m-text-muted)] uppercase font-semibold block mb-0.5">
-                  Reference Note
+                  Bulletin Note
                 </span>
                 <p className="text-[var(--m-text-secondary)] text-[11px] leading-relaxed">
                   {activeObservationState.warningMessage}
@@ -1162,12 +1171,12 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
             <div className="bg-[var(--m-surface-inset)] p-2.5 rounded-lg border border-[var(--m-border)] text-[11px] flex flex-col gap-1 font-mono">
               <div className="flex justify-between items-center">
                 <span className="text-[var(--m-text-muted)]">Cycle Tag</span>
-                <span className="text-[var(--m-accent)] font-semibold">{activeObservationState.updatedAt || 'Reference Baseline'}</span>
+                <span className="text-[var(--m-text-secondary)] font-semibold">{activeObservationState.updatedAt || 'No live state feed'}</span>
               </div>
               <div className="flex justify-between items-center gap-2">
                 <span className="text-[var(--m-text-muted)] shrink-0">Data Source</span>
-                <span className="text-[var(--m-text-primary)] truncate" title={activeObservationState.dataSource || 'IMD Reference Dataset'}>
-                  {activeObservationState.dataSource || 'IMD Reference Dataset'}
+                <span className="text-[var(--m-text-primary)] truncate" title={activeObservationState.dataSource || 'Geographic State Index'}>
+                  {activeObservationState.dataSource || 'Geographic State Index'}
                 </span>
               </div>
             </div>

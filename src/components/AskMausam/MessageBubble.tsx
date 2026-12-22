@@ -8,10 +8,21 @@ import { AskMausamMessage } from '../../types/askMausam';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { ComparisonAnswer } from './ComparisonAnswer';
 
+export type SwitchLocationTarget =
+  | string
+  | {
+      name: string;
+      district?: string;
+      state?: string;
+      country?: string;
+      lat?: number;
+      lng?: number;
+    };
+
 interface MessageBubbleProps {
   message: AskMausamMessage;
   onSelectPrompt: (prompt: string) => void;
-  onSelectLocation?: (locationName: string) => void;
+  onSelectLocation?: (location: SwitchLocationTarget) => void;
 }
 
 export const MessageBubble: React.FC<MessageBubbleProps> = ({
@@ -118,7 +129,16 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => onSelectLocation(context.location.name)}
+                onClick={() =>
+                  onSelectLocation({
+                    name: context.location.name,
+                    district: context.location.district,
+                    state: context.location.state || context.location.unionTerritory,
+                    country: context.location.country,
+                    lat: context.location.latitude,
+                    lng: context.location.longitude,
+                  })
+                }
                 className="min-h-[36px] px-2 text-[var(--m-accent)] hover:underline font-mono font-semibold shrink-0 ml-2 cursor-pointer"
               >
                 Switch Location
