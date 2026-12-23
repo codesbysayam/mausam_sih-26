@@ -34,6 +34,7 @@ export interface GeocodedAddress {
   streetLine?: string;
   pincode?: string;
   formattedAddress: string;
+  addressLookupUnavailable?: boolean;
 }
 
 export interface NearestStationResult {
@@ -144,7 +145,8 @@ export function normalizeIndianState(rawState: string): string {
 class GeolocationService {
   private lastResolvedLocation: ResolvedUserLocation | null = null;
   private pendingRequest: Promise<ResolvedUserLocation> | null = null;
-  private abortController: AbortController | null = null;
+  private requestGeneration = 0;
+  private pendingToken = 0;
 
   /**
    * Check if Geolocation API is available in current browser environment
@@ -169,166 +171,172 @@ class GeolocationService {
   }
 
   /**
-   * Acquires coordinates directly from browser Geolocation API
-   * Options: enableHighAccuracy: true, timeout: 12000, maximumAge: 60000
+   * Acquires coordinates via two-stage browser Geolocation:
+   * 1. Fast cached/network-assisted fix (maximumAge: 60s, timeout: 8s)
+   * 2. High-accuracy fallback (maximumAge: 0, timeout: 15s) unless permission denied
    */
   async getCurrentCoordinates(): Promise<GeolocationPositionResult> {
     if (!this.isGeolocationSupported()) {
       throw {
         code: 'UNSUPPORTED',
-        message: 'Browser Geolocation is not supported on this device or context.',
-        instruction: 'Please search your city or station manually.',
+        message: 'Browser location is unavailable in this context.',
+        instruction:
+          'Open MAUSAM over HTTPS or localhost and allow location access in browser site settings.',
       } as GeolocationServiceError;
     }
 
-    return new Promise((resolve, reject) => {
-      const options: PositionOptions = {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0,
-      };
+    const request = (options: PositionOptions) =>
+      new Promise<GeolocationPositionResult>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            const { latitude, longitude, accuracy, altitude, speed, heading } = position.coords;
 
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          resolve({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            accuracy: Math.round(pos.coords.accuracy),
-            altitude: pos.coords.altitude,
-            speed: pos.coords.speed,
-            heading: pos.coords.heading,
-            timestamp: pos.timestamp,
-          });
-        },
-        (err) => {
-          let errorResult: GeolocationServiceError;
-          switch (err.code) {
-            case err.PERMISSION_DENIED:
-              errorResult = {
+            if (
+              !Number.isFinite(latitude) ||
+              !Number.isFinite(longitude) ||
+              latitude < -90 ||
+              latitude > 90 ||
+              longitude < -180 ||
+              longitude > 180
+            ) {
+              reject({
+                code: 'POSITION_UNAVAILABLE',
+                message: 'The browser returned invalid coordinates.',
+                instruction: 'Try again or select your location manually.',
+              } satisfies GeolocationServiceError);
+              return;
+            }
+
+            resolve({
+              latitude,
+              longitude,
+              accuracy: Number.isFinite(accuracy) && accuracy >= 0 ? Math.round(accuracy) : 0,
+              altitude,
+              speed,
+              heading,
+              timestamp: position.timestamp,
+            });
+          },
+          (error) => {
+            let mapped: GeolocationServiceError;
+
+            if (error.code === error.PERMISSION_DENIED) {
+              mapped = {
                 code: 'PERMISSION_DENIED',
                 message: 'Location permission was denied.',
                 instruction:
-                  'You can enable location access in your browser settings (Site Settings → Location) and try again.',
+                  'Use the browser address-bar permission icon or Site Settings → Location → Allow, then retry.',
               };
-              break;
-            case err.POSITION_UNAVAILABLE:
-              errorResult = {
+            } else if (error.code === error.POSITION_UNAVAILABLE) {
+              mapped = {
                 code: 'POSITION_UNAVAILABLE',
-                message: 'Unable to acquire satellite/network position.',
-                instruction: 'Please ensure location services are turned on on your device, or search manually.',
+                message: 'Your device could not determine a position.',
+                instruction:
+                  'Enable device location services, check Wi-Fi/network access, or retry outdoors.',
               };
-              break;
-            case err.TIMEOUT:
-              errorResult = {
+            } else if (error.code === error.TIMEOUT) {
+              mapped = {
                 code: 'TIMEOUT',
-                message: 'Location detection timed out.',
-                instruction: 'The device took too long to return coordinates. Please try again.',
+                message: 'Location request timed out.',
+                instruction:
+                  'Retry. A network-assisted location may be available even when satellite GPS is weak.',
               };
-              break;
-            default:
-              errorResult = {
+            } else {
+              mapped = {
                 code: 'UNKNOWN',
-                message: err.message || 'Unable to determine your current location.',
-                instruction: 'Please search your city or district manually.',
+                message: error.message || 'Unable to determine your location.',
+                instruction: 'Check browser permissions or search for your location manually.',
               };
-          }
-          reject(errorResult);
-        },
-        options
-      );
+            }
+
+            reject(mapped);
+          },
+          options
+        );
+      });
+
+    try {
+      return await request({
+        enableHighAccuracy: false,
+        timeout: 8000,
+        maximumAge: 60000,
+      });
+    } catch (firstError) {
+      if ((firstError as GeolocationServiceError).code === 'PERMISSION_DENIED') {
+        throw firstError;
+      }
+    }
+
+    return request({
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 0,
     });
   }
 
   /**
-   * Performs reverse geocoding to resolve Country, State, District, City, and Locality
-   * Uses BigDataCloud client reverse geocode + OSM fallback with local Indian station dataset fallback
+   * Performs reverse geocoding via MAUSAM's same-origin `/api/geocode/reverse` gateway first.
+   * On failure, preserves the exact GPS coordinates and marks addressLookupUnavailable.
    */
   async reverseGeocode(lat: number, lng: number): Promise<GeocodedAddress> {
-    // 1. Primary: OpenStreetMap Nominatim zoom=18 (returns exact suburb/town/village instead of broad metro city)
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4500);
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`,
-        {
-          headers: { Accept: 'application/json', 'Accept-Language': 'en' },
+    if (typeof fetch === 'function') {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        const params = new URLSearchParams({
+          lat: lat.toFixed(6),
+          lon: lng.toFixed(6),
+        });
+        const res = await fetch(`/api/geocode/reverse?${params.toString()}`, {
+          headers: { Accept: 'application/json' },
           signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+
+        const contentType = res.headers?.get?.('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const payload = await res.json();
+          const place = payload?.data || payload;
+          if (
+            place &&
+            place.dataAvailability !== 'COORDINATES_ONLY' &&
+            isWithinReverseGeocodeRadius(lat, lng, place?.latitude, place?.longitude, 5)
+          ) {
+            const countryCode = String(place.countryCode || '').toUpperCase();
+            const country = String(place.country || (countryCode === 'IN' ? 'India' : ''));
+            const rawState = String(place.state || '');
+            const state = countryCode === 'IN' ? normalizeIndianState(rawState) : rawState;
+            const locality = String(place.locality || place.name || '').trim();
+            const district = String(place.district || locality || '').trim();
+            const city = locality || district || formatCoordLabel(lat, lng);
+            const pincode = String(place.postcode || '').trim();
+            const streetLine = place.streetLine ? String(place.streetLine).trim() : undefined;
+            const formattedAddress = String(
+              place.displayName ||
+                [streetLine, city, district !== city ? district : '', state, pincode, country]
+                  .filter(Boolean)
+                  .join(', ')
+            );
+
+            return {
+              country,
+              countryCode,
+              state,
+              district: district || city,
+              city,
+              locality: locality || city,
+              streetLine,
+              pincode,
+              formattedAddress,
+            };
+          }
         }
-      );
-      clearTimeout(timeoutId);
-
-      if (res.ok) {
-        const data = await res.json();
-        if (!isWithinReverseGeocodeRadius(lat, lng, data?.lat, data?.lon, 1.5)) {
-          throw new Error('Reverse geocode mismatch rejected (>1.5 km away)');
-        }
-        const addr = data.address || {};
-        const countryCode = (addr.country_code || '').toUpperCase() || 'IN';
-        const country = addr.country || (countryCode === 'IN' ? 'India' : 'Unknown');
-        const rawState = addr.state || addr.region || '';
-        const state = countryCode === 'IN' ? normalizeIndianState(rawState) : rawState;
-        const houseNumber = (addr.house_number || '').trim();
-        const road = (addr.road || addr.pedestrian || addr.footway || addr.residential || addr.path || '').trim();
-        const streetLine = [houseNumber, road].filter(Boolean).join(' ');
-        const district = (addr.state_district || addr.county || addr.district || '')
-          .replace(/\b(district|division)\b/gi, '')
-          .trim();
-        const locality = (
-          addr.neighbourhood ||
-          addr.quarter ||
-          addr.suburb ||
-          addr.residential ||
-          addr.hamlet ||
-          addr.isolated_dwelling ||
-          ''
-        ).trim();
-        const townOrCity = (
-          addr.town ||
-          addr.city_district ||
-          addr.municipality ||
-          addr.village ||
-          addr.city ||
-          ''
-        ).trim();
-        const city = locality || townOrCity || road || district || 'Local Station';
-        const pincode = addr.postcode || '';
-
-        const formattedAddress = [
-          streetLine && streetLine.toLowerCase() !== city.toLowerCase() ? streetLine : '',
-          city,
-          townOrCity && townOrCity.toLowerCase() !== city.toLowerCase() ? townOrCity : '',
-          district &&
-          district.toLowerCase() !== city.toLowerCase() &&
-          district.toLowerCase() !== townOrCity.toLowerCase()
-            ? district
-            : '',
-          state && state.toLowerCase() !== city.toLowerCase() && state.toLowerCase() !== district.toLowerCase()
-            ? state
-            : '',
-          pincode,
-          country,
-        ]
-          .filter(Boolean)
-          .join(', ');
-
-        return {
-          country,
-          countryCode,
-          state,
-          district: district || townOrCity || city,
-          city,
-          locality: locality || townOrCity || city,
-          streetLine: streetLine || undefined,
-          pincode,
-          formattedAddress,
-        };
+      } catch (err) {
+        console.debug('[GeolocationService] Same-origin reverse geocode unavailable:', err);
       }
-    } catch (err) {
-      console.warn('[GeolocationService] Nominatim geocoding failed, trying BigDataCloud:', err);
     }
 
-    // Never snap to BigDataCloud or a different city/station name when reverse-geocoding fails or is rejected.
-    // Always return clean formatted coordinates for the exact fetched (lat, lon).
+    // Never fail location acquisition or invent a city name when reverse-geocoding fails.
     const coordName = formatCoordLabel(lat, lng);
     return {
       country: '',
@@ -339,6 +347,7 @@ class GeolocationService {
       locality: coordName,
       pincode: '',
       formattedAddress: coordName,
+      addressLookupUnavailable: true,
     };
   }
 
@@ -380,20 +389,23 @@ class GeolocationService {
    * 4. Build unified LocationRecord for downstream weather pipelines
    */
   async detectUserLocation(forceRefresh = false): Promise<ResolvedUserLocation> {
-    // If request already in progress, reuse promise (request deduplication)
-    if (this.pendingRequest) {
+    // Reuse in-flight request only for non-forced callers
+    if (this.pendingRequest && !forceRefresh) {
       return this.pendingRequest;
     }
 
-    // If cached recently and not forceRefresh, return memory cache
+    // Return recent memory cache only when not explicitly forcing a refresh
     if (!forceRefresh && this.lastResolvedLocation) {
       const ageMs = Date.now() - this.lastResolvedLocation.detectedAt.getTime();
-      if (ageMs < 120000) { // 2 minutes cache
+      if (ageMs < 120000) {
         return this.lastResolvedLocation;
       }
     }
 
-    this.pendingRequest = (async () => {
+    const generation = ++this.requestGeneration;
+    const token = generation;
+
+    const requestPromise = (async (): Promise<ResolvedUserLocation> => {
       try {
         // Strictly use the actual browser GPS coordinates — never substitute an IP/ISP gateway city.
         const coords = await this.getCurrentCoordinates();
@@ -410,7 +422,6 @@ class GeolocationService {
         const effectiveState = address.state || '';
         const effectiveCountry = address.country || '';
 
-        // Determine coastal status based on distance to nearest coastal station or state
         const isCoastal =
           isIndia &&
           (nearest.station.coastalStatus === 'coastal' ||
@@ -418,9 +429,8 @@ class GeolocationService {
               effectiveState
             ));
 
-        // Build exact location record (never round away street-level precision)
         const locationId = `gps-${coords.latitude.toFixed(5)}-${coords.longitude.toFixed(5)}`;
-        const isLowAccuracy = coords.accuracy > 1500;
+        const isLowAccuracy = coords.accuracy > 1000;
         const record: LocationRecord = {
           id: locationId,
           city: effectiveCity,
@@ -438,7 +448,9 @@ class GeolocationService {
             .filter(Boolean)
             .join(', '),
           elevation: nearest.distanceKm <= 250 ? (nearest.station.elevation || '45m ASL') : undefined,
-          weatherStation: `${effectiveCity} Live GPS`,
+          weatherStation: address.addressLookupUnavailable
+            ? `${formatCoordLabel(coords.latitude, coords.longitude)} (Address lookup unavailable)`
+            : `${effectiveCity} Live GPS`,
           imdStation: isIndia && nearest.distanceKm <= 250 ? nearest.code : null,
           radarCoverage: isIndia && nearest.distanceKm <= 250 ? nearest.station.radarCoverage : null,
           coastalStatus: isCoastal ? 'coastal' : 'inland',
@@ -464,15 +476,22 @@ class GeolocationService {
           source: resolvedSource,
         };
 
-        this.lastResolvedLocation = result;
-        this.saveLocationLocally(result);
+        // Only commit cache/storage if no newer request superseded this one
+        if (generation === this.requestGeneration) {
+          this.lastResolvedLocation = result;
+          this.saveLocationLocally(result);
+        }
         return result;
       } finally {
-        this.pendingRequest = null;
+        if (this.pendingToken === token) {
+          this.pendingRequest = null;
+        }
       }
     })();
 
-    return this.pendingRequest;
+    this.pendingToken = token;
+    this.pendingRequest = requestPromise;
+    return requestPromise;
   }
 
   /**

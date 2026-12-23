@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { LocationRecord } from '../types';
 import { locationService } from '../services/locationService';
 import {
@@ -60,6 +60,7 @@ export function useUserLocation(
   });
 
   const isGeolocationSupported = geolocationService.isGeolocationSupported();
+  const selectionGenerationRef = useRef(0);
 
   const resetError = useCallback(() => {
     setLocateError(null);
@@ -68,9 +69,11 @@ export function useUserLocation(
 
   const selectLocation = useCallback(
     (loc: LocationRecord, source: 'DEVICE_GPS' | 'MANUAL_SEARCH' = 'MANUAL_SEARCH') => {
+      selectionGenerationRef.current += 1;
       const updated = locationService.setSelectedLocation(loc, source);
       setSelectedLocationState(updated);
       setLocationSource(source);
+      setIsLocating(false);
       resetError();
       if (source === 'MANUAL_SEARCH') {
         setAccuracyMeters(null);
@@ -95,6 +98,7 @@ export function useUserLocation(
         return null;
       }
 
+      const requestId = ++selectionGenerationRef.current;
       setIsLocating(true);
       setLocatePhase('locating');
       setLocateError(null);
@@ -103,37 +107,24 @@ export function useUserLocation(
         setLocatePhase('locating');
         const resolved: ResolvedUserLocation = await geolocationService.detectUserLocation(forceRefresh);
 
-        const fixAccuracy = resolved.rawCoordinates.accuracy;
-        const isIpFallback = resolved.source === 'IP_FALLBACK';
-        const hasLockedStation =
-          locationSource === 'MANUAL_SEARCH' ||
-          (typeof accuracyMeters === 'number' && Number.isFinite(accuracyMeters) && accuracyMeters <= 500);
-        if (
-          !forceRefresh &&
-          !isIpFallback &&
-          hasLockedStation &&
-          typeof fixAccuracy === 'number' &&
-          Number.isFinite(fixAccuracy) &&
-          fixAccuracy > 500
-        ) {
-          setLocateError({
-            code: 'LOW_ACCURACY',
-            message: `Coarse GPS fix (±${Math.round(fixAccuracy)}m) ignored to keep your pinned location.`,
-            instruction: 'Move outdoors for a stronger GPS lock, search by name, or click the map to drop an exact pin.',
-          });
-          setLocatePhase('error');
-          return selectedLocation;
+        // Ignore stale GPS result if user manually selected a location or triggered a newer refresh
+        if (requestId !== selectionGenerationRef.current) {
+          return null;
         }
 
-        setLocatePhase('geocoding');
-        await new Promise((r) => setTimeout(r, 120));
+        const fixAccuracy = resolved.rawCoordinates.accuracy;
+        const isIpFallback = resolved.source === 'IP_FALLBACK';
 
+        // Accept valid coordinate fixes regardless of accuracy (>500m is kept and disclosed).
+        // A subsequent explicit refresh can improve the fix.
+        setLocatePhase('geocoding');
         setAccuracyMeters(isIpFallback ? null : fixAccuracy);
         setLastDetectedAt(resolved.detectedAt);
         setNearestStationInfo(resolved.nearestStation);
-        setLocationSource('DEVICE_GPS');
+        const resolvedSource = isIpFallback ? 'MANUAL_SEARCH' : 'DEVICE_GPS';
+        setLocationSource(resolvedSource);
 
-        const updated = locationService.setSelectedLocation(resolved.record, 'DEVICE_GPS');
+        const updated = locationService.setSelectedLocation(resolved.record, resolvedSource);
         setSelectedLocationState(updated);
         setLocatePhase('success');
 
@@ -147,11 +138,16 @@ export function useUserLocation(
 
         // Return to idle state after showing success feedback
         setTimeout(() => {
-          setLocatePhase('idle');
+          if (requestId === selectionGenerationRef.current) {
+            setLocatePhase('idle');
+          }
         }, 2500);
 
         return updated;
       } catch (err: any) {
+        if (requestId !== selectionGenerationRef.current) {
+          return null;
+        }
         console.debug('[useUserLocation] Geolocation info/status:', err);
         const geoError: GeolocationServiceError = err.code
           ? err
@@ -164,13 +160,16 @@ export function useUserLocation(
         setLocatePhase('error');
         return null;
       } finally {
-        setIsLocating(false);
+        if (requestId === selectionGenerationRef.current) {
+          setIsLocating(false);
+        }
       }
     },
-    [isGeolocationSupported, onLocationChanged, locationSource, accuracyMeters, selectedLocation]
+    [isGeolocationSupported, onLocationChanged]
   );
 
   const clearSavedLocation = useCallback(() => {
+    selectionGenerationRef.current += 1;
     geolocationService.clearSavedLocation();
     locationService.clearSavedLocation();
     const fallback = locationService.getPrimaryLocation();
@@ -179,6 +178,7 @@ export function useUserLocation(
     setAccuracyMeters(null);
     setLastDetectedAt(null);
     setNearestStationInfo(null);
+    setIsLocating(false);
     resetError();
     if (onLocationChanged) {
       onLocationChanged(fallback);

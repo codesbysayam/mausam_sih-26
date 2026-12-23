@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { CurrentWeather, LocationRecord } from '../../types';
+import React, { useState, useMemo } from 'react';
+import { CurrentWeather, HourlyForecastItem, LocationRecord } from '../../types';
 import { LocatingPhase } from '../../services/geolocationService';
 import { getWeatherVisualConfig } from '../../utils/weatherIcons';
 import {
@@ -13,8 +13,20 @@ import {
   Crosshair,
   Loader2,
   AlertCircle,
+  ChevronDown,
 } from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { AnimatePresence, motion } from 'motion/react';
 import { DataPanel, SourceStatus, ProvenanceStatus } from '../ui/ObservatoryPrimitives';
+import { DataAvailability } from '../ui/DataAvailability';
 import { MetricValue } from '../common/MetricValue';
 import { getMetricStatus } from '../../types/dataProvenance';
 import { formatLocationTitle } from '../../utils/locationFormatter';
@@ -40,6 +52,7 @@ const LazyAtmosphericOrbitalCanvas = React.lazy(
 interface HomeAtmosphericHeroProps {
   weather: CurrentWeather;
   location: LocationRecord;
+  hourly?: HourlyForecastItem[];
   onExploreWeather?: () => void;
   onExploreForecast?: () => void;
   onExploreMap?: () => void;
@@ -52,6 +65,7 @@ interface HomeAtmosphericHeroProps {
 export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
   weather,
   location,
+  hourly = [],
   onExploreWeather,
   onExploreForecast,
   onExploreMap,
@@ -61,7 +75,44 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
   locatePhase = 'idle',
 }) => {
   const [locationError, setLocationError] = useState<string | null>(null);
+  const [isPrecipExpanded, setIsPrecipExpanded] = useState(false);
   const { allowThreeJsAmbient, reducedMotion } = useMausamMotion();
+
+  const precipTrendData = useMemo(() => {
+    return hourly
+      .slice(0, 12)
+      .map((item) => {
+        const rawProb =
+          typeof item.rainProb === 'number' && Number.isFinite(item.rainProb)
+            ? item.rainProb
+            : typeof item.precipitationProbability === 'number' &&
+              Number.isFinite(item.precipitationProbability)
+            ? item.precipitationProbability
+            : null;
+        if (rawProb === null) return null;
+        const rawRain =
+          typeof item.precipitation === 'number' && Number.isFinite(item.precipitation)
+            ? item.precipitation
+            : typeof item.qpf === 'number' && Number.isFinite(item.qpf)
+            ? item.qpf
+            : null;
+        return {
+          time: item.time,
+          probability: Math.max(0, Math.min(100, Math.round(rawProb))),
+          rainMm: rawRain !== null ? Number(rawRain.toFixed(1)) : null,
+        };
+      })
+      .filter((point): point is { time: string; probability: number; rainMm: number | null } => point !== null);
+  }, [hourly]);
+
+  const peakPrecipProbability = useMemo(() => {
+    if (precipTrendData.length === 0) return null;
+    return Math.max(...precipTrendData.map((d) => d.probability));
+  }, [precipTrendData]);
+
+  const handleToggleExpand = () => {
+    setIsPrecipExpanded((prev) => !prev);
+  };
 
   const handleDetectLocation = async () => {
     setLocationError(null);
@@ -223,7 +274,13 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
       : 'Condition not reported by source';
 
   return (
-    <DataPanel id="current-conditions-hero" className="relative overflow-hidden p-4 sm:p-6">
+    <DataPanel
+      id="current-conditions-hero"
+      className={`relative overflow-hidden p-4 sm:p-6 transition-colors cursor-pointer ${
+        isPrecipExpanded ? 'border-[#3B82F6]/45' : 'hover:border-[var(--m-border-strong)]'
+      }`}
+      onClick={handleToggleExpand}
+    >
       <AmbientBackground condition={weather.condition} isDay={weather.isDay !== false} />
       <ContourBackground variant="hero" />
 
@@ -347,7 +404,10 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
               <MagneticButton
                 type="button"
                 id="hero-primary-location-cta"
-                onClick={handleDetectLocation}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleDetectLocation();
+                }}
                 disabled={isLocating}
                 className="w-full min-h-[44px] py-2.5 px-4 rounded-[7px] bg-[var(--m-accent)] hover:bg-[var(--m-accent-hover)] text-[var(--m-on-accent)] font-semibold text-xs sm:text-sm tracking-wide transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed m-focus-ring"
               >
@@ -383,7 +443,7 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2" onClick={(e) => e.stopPropagation()}>
               {onExploreMap && (
                 <button
                   type="button"
@@ -470,6 +530,142 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
             );
           })}
         </div>
+      </div>
+
+      {/* Expandable Trigger Row for Hourly Precipitation Probability Trends */}
+      <div className="mt-5 pt-3 border-t border-[var(--m-border)]">
+        <button
+          type="button"
+          id="hero-precip-trend-toggle"
+          aria-expanded={isPrecipExpanded}
+          aria-controls="hero-precip-trend-panel"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleToggleExpand();
+          }}
+          className="w-full flex items-center justify-between gap-3 py-1 text-left text-xs text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring rounded-md"
+        >
+          <span className="inline-flex items-center gap-2 font-medium">
+            <CloudRain className="w-3.5 h-3.5 text-[#3B82F6] shrink-0" aria-hidden="true" />
+            <span>Hourly precipitation probability trend</span>
+            {peakPrecipProbability !== null && (
+              <span className="font-mono tabular-nums text-[11px] text-[#93C5FD] px-1.5 py-0.5 rounded bg-[#3B82F6]/12 border border-[#3B82F6]/30">
+                Peak {peakPrecipProbability}%
+              </span>
+            )}
+          </span>
+          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--m-accent)] shrink-0">
+            <span>{isPrecipExpanded ? 'Hide trend' : 'View trend'}</span>
+            <ChevronDown
+              className={`w-4 h-4 transition-transform duration-200 ${
+                isPrecipExpanded ? 'rotate-180' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </span>
+        </button>
+
+        <AnimatePresence initial={false}>
+          {isPrecipExpanded && (
+            <motion.div
+              id="hero-precip-trend-panel"
+              initial={reducedMotion ? false : { opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+              transition={{ duration: reducedMotion ? 0 : 0.24, ease: [0.2, 0.7, 0.2, 1] }}
+              className="overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="pt-4">
+                {precipTrendData.length >= 2 ? (
+                  <div className="rounded-xl border border-[var(--m-border)] bg-[var(--m-surface-inset)] p-3.5 sm:p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                      <div>
+                        <div className="text-xs font-semibold text-[var(--m-text-primary)]">
+                          Next {precipTrendData.length} Hours · Precipitation Probability
+                        </div>
+                        <div className="text-[11px] text-[var(--m-text-muted)]">
+                          Source: {shortSourceLabel} hourly forecast
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
+                        <span className="text-[#93C5FD]">
+                          Peak: <strong>{peakPrecipProbability}%</strong>
+                        </span>
+                        <span className="text-[var(--m-text-secondary)]">
+                          Now: <strong>{precipTrendData[0].probability}%</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="h-44 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={precipTrendData} margin={{ top: 8, right: 8, left: -22, bottom: 0 }}>
+                          <defs>
+                            <linearGradient id="mausamHeroPrecipFill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.42} />
+                              <stop offset="95%" stopColor="#3B82F6" stopOpacity={0.02} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" vertical={false} />
+                          <XAxis
+                            dataKey="time"
+                            tick={{ fill: '#A6B0C3', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}
+                            axisLine={false}
+                            tickLine={false}
+                            interval="preserveStartEnd"
+                          />
+                          <YAxis
+                            domain={[0, 100]}
+                            tickFormatter={(v) => `${v}%`}
+                            tick={{ fill: '#6B768D', fontSize: 10, fontFamily: 'JetBrains Mono, monospace' }}
+                            axisLine={false}
+                            tickLine={false}
+                          />
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: 'rgba(9, 13, 26, 0.96)',
+                              border: '1px solid rgba(59, 130, 246, 0.35)',
+                              borderRadius: '10px',
+                              color: '#F8FAFC',
+                              fontSize: '11px',
+                              fontFamily: 'JetBrains Mono, monospace',
+                            }}
+                            formatter={(value: any, _name: any, item: any) => {
+                              const rainMm = item?.payload?.rainMm;
+                              return [
+                                rainMm !== null && rainMm !== undefined
+                                  ? `${value}% (${rainMm} mm)`
+                                  : `${value}%`,
+                                'Precip prob.',
+                              ];
+                            }}
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey="probability"
+                            stroke="#3B82F6"
+                            strokeWidth={2}
+                            fillOpacity={1}
+                            fill="url(#mausamHeroPrecipFill)"
+                            isAnimationActive={!reducedMotion}
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                ) : (
+                  <DataAvailability
+                    title="Hourly Precipitation Probability Unavailable"
+                    status="unavailable"
+                    source={shortSourceLabel}
+                    description="The current forecast response did not include hourly precipitation probability values for this location."
+                  />
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
       </div>
     </DataPanel>

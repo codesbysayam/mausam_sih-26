@@ -5,27 +5,27 @@
  * ==================================================================== */
 
 :root {
-  --m-motion-fast: 180ms;
-  --m-motion-standard: 360ms;
-  --m-motion-emphasis: 560ms;
-  --m-motion-cinematic: 900ms;
-  --m-ease-feedback: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --m-motion-instant: 100ms;
+  --m-motion-fast: 160ms;
+  --m-motion-standard: 220ms;
+  --m-motion-emphasis: 320ms;
+  --m-motion-cinematic: 640ms;
+  --m-ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --m-ease-feedback: var(--m-ease-standard);
   --m-ease-entrance: cubic-bezier(0.16, 1, 0.3, 1);
   --m-ease-cinematic: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Smooth subtle surface elevation on fine-pointer hover */
+/* Smooth subtle surface elevation on fine-pointer hover (no permanent will-change) */
 @media (hover: hover) and (pointer: fine) {
   .mausam-interactive-card {
     transition:
-      transform var(--m-motion-fast) var(--m-ease-feedback),
-      border-color var(--m-motion-fast) var(--m-ease-feedback),
-      box-shadow var(--m-motion-standard) var(--m-ease-feedback);
-    will-change: transform;
+      transform var(--m-motion-fast) var(--m-ease-standard),
+      border-color var(--m-motion-fast) var(--m-ease-standard);
   }
 
   .mausam-interactive-card:hover {
-    transform: translateY(-2px);
+    transform: translateY(-1px);
   }
 
   .mausam-interactive-card:active {
@@ -129,6 +129,15 @@
 
 /* Reduced-motion hard guarantee (OS preference OR in-app ExperienceContext toggle) */
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
   .mausam-ambient-aura,
   .mausam-ambient-drift,
   .mausam-rain-streak,
@@ -137,14 +146,21 @@
     animation: none !important;
   }
 
-  .mausam-interactive-card {
-    transition: none !important;
-  }
-
+  .mausam-interactive-card,
   .mausam-interactive-card:hover,
   .mausam-interactive-card:active {
+    transition: none !important;
     transform: none !important;
   }
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }
 
 [data-reduced-motion="true"] .mausam-ambient-aura,

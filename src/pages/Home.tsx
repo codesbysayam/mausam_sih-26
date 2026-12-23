@@ -249,6 +249,7 @@ export const HomePage: React.FC<HomePageProps> = ({
       <HomeAtmosphericHero
         weather={current}
         location={selectedLocation}
+        hourly={hourly}
         lastUpdated={current.lastUpdated}
         onExploreMap={() => onNavigateToTab('radar')}
         onExploreWeather={() => onNavigateToTab('weather')}

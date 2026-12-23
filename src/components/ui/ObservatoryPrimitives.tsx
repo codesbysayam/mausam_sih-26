@@ -389,6 +389,7 @@ export interface DataPanelProps {
   variant?: 'surface-1' | 'surface-2' | 'inset';
   className?: string;
   id?: string;
+  onClick?: React.MouseEventHandler<HTMLDivElement>;
 }
 
 export const DataPanel: React.FC<DataPanelProps> = ({
@@ -396,6 +397,7 @@ export const DataPanel: React.FC<DataPanelProps> = ({
   variant = 'surface-1',
   className = '',
   id,
+  onClick,
 }) => {
   const variantClass =
     variant === 'surface-2'
@@ -405,7 +407,7 @@ export const DataPanel: React.FC<DataPanelProps> = ({
       : 'm-panel';
 
   return (
-    <div id={id} className={`${variantClass} p-4 sm:p-6 ${className}`}>
+    <div id={id} onClick={onClick} className={`${variantClass} p-4 sm:p-6 ${className}`}>
       {children}
     </div>
   );

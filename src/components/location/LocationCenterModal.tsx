@@ -20,7 +20,12 @@ import { LocationRecord, WeatherPin } from '../../types';
 import { locationService } from '../../services/locationService';
 import { UseMyLocationButton } from './UseMyLocationButton';
 import { LocatingPhase } from '../../hooks/useUserLocation';
-import { GeolocationServiceError, NearestStationResult } from '../../services/geolocationService';
+import {
+  geolocationService,
+  GeolocationServiceError,
+  NearestStationResult,
+} from '../../services/geolocationService';
+import { LocationAccuracyNotice } from './LocationAccuracyNotice';
 import { formatCoordinatePair } from '../../../shared/weatherContract';
 
 function formatWeatherCondition(code?: number): string {
@@ -101,152 +106,137 @@ export const LocationCenterModal: React.FC<LocationCenterModalProps> = ({
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [snapshotSuccess, setSnapshotSuccess] = useState<string | null>(null);
 
-  const takeSnapshot = () => {
-    if (typeof window === 'undefined' || !('geolocation' in navigator)) {
-      setSnapshotError('Browser geolocation is not supported in this environment.');
-      return;
-    }
-
+  const takeSnapshot = async () => {
     setIsSnapping(true);
     setSnapshotError(null);
     setSnapshotSuccess(null);
 
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        const accuracy = Math.round(pos.coords.accuracy);
+    try {
+      const pos = await geolocationService.getCurrentCoordinates();
+      const lat = pos.latitude;
+      const lng = pos.longitude;
+      const accuracy = Math.round(pos.accuracy);
 
-        try {
-          let temp: number | null = null;
-          let feelsLike: number | null = null;
-          let condition = '—';
-          let humidity: number | null = null;
-          let windSpeed: number | null = null;
-          let city = '';
-          let district = '';
-          let state = '';
+      let temp: number | null = null;
+      let feelsLike: number | null = null;
+      let condition = '—';
+      let humidity: number | null = null;
+      let windSpeed: number | null = null;
+      let city = '';
+      let district = '';
+      let state = '';
 
-          try {
-            const res = await fetch(`/api/weather?mode=current&lat=${lat.toFixed(4)}&lon=${lng.toFixed(4)}`);
-            if (res.ok) {
-              const json = await res.json();
-              const wData = json.data || json;
-              if (wData) {
-                const rawTemp = wData.temperature ?? wData.temp;
-                temp = typeof rawTemp === 'number' && Number.isFinite(rawTemp) ? Math.round(rawTemp) : null;
-                const rawFeels = wData.feelsLike;
-                feelsLike =
-                  typeof rawFeels === 'number' && Number.isFinite(rawFeels)
-                    ? Math.round(rawFeels)
-                    : temp;
-                condition = wData.condition || formatWeatherCondition(wData.weatherCode);
-                humidity =
-                  typeof wData.humidity === 'number' && Number.isFinite(wData.humidity)
-                    ? Math.round(wData.humidity)
-                    : null;
-                windSpeed =
-                  typeof wData.windSpeed === 'number' && Number.isFinite(wData.windSpeed)
-                    ? Math.round(wData.windSpeed)
-                    : null;
-                city = wData.location?.city || wData.location?.name || '';
-                district = wData.location?.district || '';
-                state = wData.location?.state || '';
-              }
-            } else {
-              throw new Error('API returned status ' + res.status);
-            }
-          } catch {
-            const omRes = await fetch(
-              `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m`
-            );
-            if (omRes.ok) {
-              const omJson = await omRes.json();
-              const curr = omJson.current || {};
-              temp =
-                typeof curr.temperature_2m === 'number' && Number.isFinite(curr.temperature_2m)
-                  ? Math.round(curr.temperature_2m)
-                  : null;
-              feelsLike =
-                typeof curr.apparent_temperature === 'number' && Number.isFinite(curr.apparent_temperature)
-                  ? Math.round(curr.apparent_temperature)
-                  : temp;
-              condition = formatWeatherCondition(curr.weather_code);
-              humidity =
-                typeof curr.relative_humidity_2m === 'number' && Number.isFinite(curr.relative_humidity_2m)
-                  ? Math.round(curr.relative_humidity_2m)
-                  : null;
-              windSpeed =
-                typeof curr.wind_speed_10m === 'number' && Number.isFinite(curr.wind_speed_10m)
-                  ? Math.round(curr.wind_speed_10m)
-                  : null;
-            }
+      try {
+        const res = await fetch(`/api/weather?mode=current&lat=${lat.toFixed(4)}&lon=${lng.toFixed(4)}`);
+        if (res.ok) {
+          const json = await res.json();
+          const wData = json.data || json;
+          if (wData) {
+            const rawTemp = wData.temperature ?? wData.temp;
+            temp = typeof rawTemp === 'number' && Number.isFinite(rawTemp) ? Math.round(rawTemp) : null;
+            const rawFeels = wData.feelsLike;
+            feelsLike =
+              typeof rawFeels === 'number' && Number.isFinite(rawFeels)
+                ? Math.round(rawFeels)
+                : temp;
+            condition = wData.condition || formatWeatherCondition(wData.weatherCode);
+            humidity =
+              typeof wData.humidity === 'number' && Number.isFinite(wData.humidity)
+                ? Math.round(wData.humidity)
+                : null;
+            windSpeed =
+              typeof wData.windSpeed === 'number' && Number.isFinite(wData.windSpeed)
+                ? Math.round(wData.windSpeed)
+                : null;
+            city = wData.location?.city || wData.location?.name || '';
+            district = wData.location?.district || '';
+            state = wData.location?.state || '';
           }
-
-          if (temp === null) {
-            setSnapshotError('Live atmospheric telemetry unavailable for this coordinate right now.');
-            return;
-          }
-
-          const label = city || district || formatCoordinatePair(lat, lng, 3);
-          const formattedTime =
-            new Intl.DateTimeFormat('en-IN', {
-              timeZone: 'Asia/Kolkata',
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-              hour12: true,
-            }).format(new Date()) + ' IST';
-
-          const newPin: WeatherPin = {
-            id: `pin-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-            lat,
-            lng,
-            label,
-            city: city || label,
-            district: district || city || label,
-            state: state || 'India',
-            temperature: temp,
-            feelsLike: feelsLike ?? temp,
-            condition,
-            humidity: humidity ?? undefined,
-            windSpeed: windSpeed ?? undefined,
-            accuracyMeters: accuracy,
-            timestamp: formattedTime,
-            rawTimestamp: Date.now(),
-          };
-
-          setRecentPins((prev) => {
-            const filtered = prev.filter((p) => Math.abs(p.lat - lat) > 0.005 || Math.abs(p.lng - lng) > 0.005);
-            const updated = [newPin, ...filtered].slice(0, 10);
-            try {
-              localStorage.setItem('mausam_recent_pins_v1', JSON.stringify(updated));
-            } catch {}
-            return updated;
-          });
-
-          const accuracyNote =
-            accuracy > 1500 ? ` · Low accuracy (±${accuracy}m) — drop pin on map to refine` : ` · ±${accuracy}m`;
-          setSnapshotSuccess(`Pinned ${label} · ${temp}°C (${condition})${accuracyNote}`);
-          setTimeout(() => setSnapshotSuccess(null), 5500);
-        } catch (err: any) {
-          setSnapshotError(err?.message || 'Failed to capture weather snapshot.');
-        } finally {
-          setIsSnapping(false);
-        }
-      },
-      (err) => {
-        setIsSnapping(false);
-        if (err.code === err.PERMISSION_DENIED) {
-          setSnapshotError('Geolocation permission was denied. Please allow location access in your browser.');
-        } else if (err.code === err.TIMEOUT) {
-          setSnapshotError('Location request timed out. Please retry.');
         } else {
-          setSnapshotError('Could not acquire GPS position (' + err.message + ').');
+          throw new Error('API returned status ' + res.status);
         }
-      },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
-    );
+      } catch {
+        const omRes = await fetch(
+          `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m`
+        );
+        if (omRes.ok) {
+          const omJson = await omRes.json();
+          const curr = omJson.current || {};
+          temp =
+            typeof curr.temperature_2m === 'number' && Number.isFinite(curr.temperature_2m)
+              ? Math.round(curr.temperature_2m)
+              : null;
+          feelsLike =
+            typeof curr.apparent_temperature === 'number' && Number.isFinite(curr.apparent_temperature)
+              ? Math.round(curr.apparent_temperature)
+              : temp;
+          condition = formatWeatherCondition(curr.weather_code);
+          humidity =
+            typeof curr.relative_humidity_2m === 'number' && Number.isFinite(curr.relative_humidity_2m)
+              ? Math.round(curr.relative_humidity_2m)
+              : null;
+          windSpeed =
+            typeof curr.wind_speed_10m === 'number' && Number.isFinite(curr.wind_speed_10m)
+              ? Math.round(curr.wind_speed_10m)
+              : null;
+        }
+      }
+
+      if (temp === null) {
+        setSnapshotError('Live atmospheric telemetry unavailable for this coordinate right now.');
+        return;
+      }
+
+      const label = city || district || formatCoordinatePair(lat, lng, 3);
+      const formattedTime =
+        new Intl.DateTimeFormat('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: true,
+        }).format(new Date()) + ' IST';
+
+      const newPin: WeatherPin = {
+        id: `pin-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        lat,
+        lng,
+        label,
+        city: city || label,
+        district: district || city || label,
+        state: state || 'India',
+        temperature: temp,
+        feelsLike: feelsLike ?? temp,
+        condition,
+        humidity: humidity ?? undefined,
+        windSpeed: windSpeed ?? undefined,
+        accuracyMeters: accuracy,
+        timestamp: formattedTime,
+        rawTimestamp: Date.now(),
+      };
+
+      setRecentPins((prev) => {
+        const filtered = prev.filter((p) => Math.abs(p.lat - lat) > 0.005 || Math.abs(p.lng - lng) > 0.005);
+        const updated = [newPin, ...filtered].slice(0, 10);
+        try {
+          localStorage.setItem('mausam_recent_pins_v1', JSON.stringify(updated));
+        } catch {}
+        return updated;
+      });
+
+      const accuracyNote =
+        accuracy > 1000 ? ` · Approximate (±${(accuracy / 1000).toFixed(1)} km)` : ` · ±${accuracy}m`;
+      setSnapshotSuccess(`Pinned ${label} · ${temp}°C (${condition})${accuracyNote}`);
+      setTimeout(() => setSnapshotSuccess(null), 5500);
+    } catch (err: any) {
+      setSnapshotError(
+        err?.instruction
+          ? `${err.message} ${err.instruction}`
+          : err?.message || 'Failed to capture weather snapshot.'
+      );
+    } finally {
+      setIsSnapping(false);
+    }
   };
 
   const handleSelectPin = (pin: WeatherPin) => {
@@ -400,6 +390,16 @@ export const LocationCenterModal: React.FC<LocationCenterModalProps> = ({
                 </div>
               </div>
             </div>
+
+            <LocationAccuracyNotice
+              accuracyMeters={accuracyMeters}
+              source={locationSource}
+              updatedAt={lastDetectedAt}
+              addressLookupUnavailable={Boolean(
+                selectedLocation.weatherStation?.includes('Address lookup unavailable')
+              )}
+              className="mt-3 pt-2.5 border-t border-[var(--m-border)]"
+            />
 
             {/* Nearest Observation Telemetry Station Info */}
             <div className="mt-3.5 pt-3 border-t border-[var(--m-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px]">
