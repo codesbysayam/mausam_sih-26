@@ -155,6 +155,10 @@ export const LayerDock: React.FC<LayerDockProps> = ({
   const [stationFilter, setStationFilter] = useState('');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isScaleModalOpen, setIsScaleModalOpen] = useState(false);
+  const [isLegendExpanded, setIsLegendExpanded] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth >= 1500 && window.innerHeight >= 850;
+  });
   const { reducedMotion } = useMausamMotion();
 
   const customizableOverlayId: CustomizableOverlayId = isCustomizableOverlayId(activeLayer)
@@ -253,11 +257,12 @@ export const LayerDock: React.FC<LayerDockProps> = ({
 
   return (
     <>
-      {/* Desktop (>=1024px): Collapsible Left Observatory Rail (clears dynamic header height) */}
+      {/* Desktop (>=900px): Docked Left Observatory Rail */}
       <aside
         aria-label="Atmospheric Layers and Global Stations"
+        data-collapsed={isDesktopCollapsed ? 'true' : 'false'}
         style={{ zIndex: 'var(--z-floating-panels)' }}
-        className="explore-layer-rail hidden min-[900px]:flex fixed left-3 top-[68px] flex-col gap-2 pointer-events-none"
+        className="explore-layer-rail hidden min-[900px]:flex flex-col gap-2 pointer-events-none"
       >
         {isDesktopCollapsed ? (
           <button
@@ -274,7 +279,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
             <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8]" />
           </button>
         ) : (
-          <div className="pointer-events-auto flex-1 min-h-0 flex flex-col gap-2 w-[clamp(242px,19vw,268px)] max-w-[calc(100vw-24px)] overflow-hidden">
+          <div className="pointer-events-auto flex-1 min-h-0 flex flex-col gap-2 w-full overflow-hidden">
             {/* Rail Header: Layers / Global Hubs Tabs + Collapse */}
             <div className="shrink-0 spatial-hud-surface rounded-[11px] p-1 flex items-center gap-1">
               <button
@@ -458,110 +463,125 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                   })}
                 </div>
 
-                {/* Active Layer Scientific Scale Legend (always visible, never clipped) */}
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={activeLayerDef.id}
-                    initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -3 }}
-                    transition={{ duration: reducedMotion ? 0 : MAUSAM_MOTION.duration.fast, ease: MAUSAM_MOTION.ease.out }}
-                    className="shrink-0 spatial-hud-surface rounded-[11px] px-3 py-2.5 flex flex-col gap-1.5"
-                  >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[var(--m-text-primary)] leading-snug">
-                      {activeLayerDef.label}
-                    </span>
-                    <span className="text-[10px] font-mono tabular-nums text-[var(--m-accent)] shrink-0">
-                      {activeLegendScale.unit}
-                    </span>
-                  </div>
-                  <div
-                    className="h-2 w-full rounded-sm border border-[#94A3B8]/15"
-                    style={{ background: activeLegendScale.gradientCss }}
-                  />
-                  <div className="flex items-center justify-between text-[10px] font-mono text-[var(--m-text-muted)] tabular-nums">
-                    <span>{activeLegendScale.min}</span>
-                    <span>{activeLegendScale.mid}</span>
-                    <span>{activeLegendScale.max}</span>
-                  </div>
-                  {activeLayer === 'wind' && (
-                    <div className="text-[9.5px] font-mono text-[#93C5FD]/90 leading-snug">
-                      Global 10m field (kt) · right panel reports local wind (km/h)
-                    </div>
-                  )}
-                  <div className="flex items-start justify-between gap-1.5 text-[10px] text-[var(--m-text-muted)] leading-snug pt-1 border-t border-[var(--m-border)]">
-                    <span className="break-words min-w-0">Source: {activeLayerDef.source}</span>
-                    <span className="font-mono text-[9px] uppercase px-1 py-0.5 rounded bg-[var(--m-surface-inset)] border border-[var(--m-border)] shrink-0">
-                      {activeLayerDef.coverage === 'global' ? 'GLOBAL' : 'INDIA'}
-                    </span>
-                  </div>
+                {/* Active Layer Scientific Scale Legend — compact collapsible footer inside the rail */}
+                <div className="explore-layer-legend shrink-0 spatial-hud-surface rounded-[11px] overflow-hidden">
                   <button
                     type="button"
-                    onClick={() => setIsScaleModalOpen(true)}
-                    className="mt-0.5 w-full min-h-[28px] px-2 py-1 rounded-lg bg-[#060A14] hover:bg-[#131B2E] border border-[#94A3B8]/18 hover:border-[#3B82F6]/50 text-[10.5px] font-mono font-medium text-[#A6B0C3] hover:text-[#F8FAFC] flex items-center justify-center gap-1.5 cursor-pointer transition-colors m-focus-ring"
+                    onClick={() => setIsLegendExpanded((prev) => !prev)}
+                    aria-expanded={isLegendExpanded}
+                    aria-label={
+                      isLegendExpanded
+                        ? `Collapse ${activeLayerDef.label} legend`
+                        : `Expand ${activeLayerDef.label} legend`
+                    }
+                    className="w-full px-2.5 py-2 flex flex-col gap-1 text-left cursor-pointer hover:bg-[#131B2E]/55 transition-colors m-focus-ring"
                   >
-                    <Palette className="w-3 h-3 text-[#60A5FA]" />
-                    <span>{activeLegendScale.isCustom ? 'Customize scale (Custom)' : 'Customize scale'}</span>
+                    <div className="w-full flex items-center justify-between gap-2 min-w-0">
+                      <span className="text-[10.5px] font-semibold text-[var(--m-text-primary)] leading-tight truncate">
+                        {activeLayerDef.label}
+                      </span>
+                      <span className="flex items-center gap-1 shrink-0">
+                        <span className="text-[9.5px] font-mono tabular-nums text-[var(--m-accent)]">
+                          {activeLegendScale.unit}
+                        </span>
+                        {isLegendExpanded ? (
+                          <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8]" />
+                        ) : (
+                          <ChevronUp className="w-3.5 h-3.5 text-[#94A3B8]" />
+                        )}
+                      </span>
+                    </div>
+                    <div
+                      className="h-1.5 w-full rounded-sm border border-[#94A3B8]/15"
+                      style={{ background: activeLegendScale.gradientCss }}
+                    />
+                    <div className="w-full flex items-center justify-between text-[9px] font-mono text-[var(--m-text-muted)] tabular-nums leading-none">
+                      <span>{activeLegendScale.min}</span>
+                      {isLegendExpanded && <span>{activeLegendScale.mid}</span>}
+                      <span>{activeLegendScale.max}</span>
+                    </div>
                   </button>
-                  {activeLayer === 'wind' && (
-                    <button
-                      type="button"
-                      onClick={() => setIsWindFlowPaused((p) => !p)}
-                      aria-pressed={isWindFlowPaused}
-                      className="mt-1 w-full min-h-[32px] px-2.5 py-1 rounded-lg bg-[var(--m-surface-inset)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-[11px] font-mono font-semibold text-[var(--m-text-primary)] flex items-center justify-center gap-1.5 cursor-pointer m-focus-ring"
-                    >
-                      {isWindFlowPaused ? (
-                        <>
-                          <Play className="w-3 h-3 text-[var(--m-accent)]" />
-                          <span>Resume Wind Flow</span>
-                        </>
-                      ) : (
-                        <>
-                          <Pause className="w-3 h-3 text-[var(--m-accent)]" />
-                          <span>Pause Wind Flow</span>
-                        </>
+
+                  {isLegendExpanded && (
+                    <div className="explore-layer-legend-body px-2.5 pb-2.5 pt-1.5 border-t border-[var(--m-border)] flex flex-col gap-1.5 max-h-[min(30dvh,196px)] overflow-y-auto overscroll-contain scrollbar-thin">
+                      {activeLayer === 'wind' && (
+                        <div className="text-[9.5px] font-mono text-[#93C5FD]/90 leading-snug">
+                          Global 10m field (kt) · right panel reports local wind (km/h)
+                        </div>
                       )}
-                    </button>
-                  )}
-                  {activeLayer === 'mosdac' && (
-                    <div className="mt-1.5 flex flex-col gap-1.5">
-                      <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono text-[#94A3B8]">
-                        <span className="uppercase tracking-wider">INSAT-3D/3DR Band</span>
-                        <a
-                          href="https://www.mosdac.gov.in/"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[#60A5FA] hover:underline"
+                      <div className="flex items-start justify-between gap-1.5 text-[9.5px] text-[var(--m-text-muted)] leading-snug">
+                        <span className="break-words min-w-0">Source: {activeLayerDef.source}</span>
+                        <span className="font-mono text-[8.5px] uppercase px-1 py-0.5 rounded bg-[var(--m-surface-inset)] border border-[var(--m-border)] shrink-0">
+                          {activeLayerDef.coverage === 'global' ? 'GLOBAL' : 'INDIA'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsScaleModalOpen(true)}
+                        className="w-full min-h-[28px] px-2 py-1 rounded-lg bg-[#060A14] hover:bg-[#131B2E] border border-[#94A3B8]/18 hover:border-[#3B82F6]/50 text-[10px] font-mono font-medium text-[#A6B0C3] hover:text-[#F8FAFC] flex items-center justify-center gap-1.5 cursor-pointer transition-colors m-focus-ring"
+                      >
+                        <Palette className="w-3 h-3 text-[#60A5FA]" />
+                        <span>{activeLegendScale.isCustom ? 'Customize scale (Custom)' : 'Customize scale'}</span>
+                      </button>
+                      {activeLayer === 'wind' && (
+                        <button
+                          type="button"
+                          onClick={() => setIsWindFlowPaused((p) => !p)}
+                          aria-pressed={isWindFlowPaused}
+                          className="w-full min-h-[28px] px-2.5 py-1 rounded-lg bg-[var(--m-surface-inset)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-[10.5px] font-mono font-semibold text-[var(--m-text-primary)] flex items-center justify-center gap-1.5 cursor-pointer m-focus-ring"
                         >
-                          mosdac.gov.in ↗
-                        </a>
-                      </div>
-                      <div className="grid grid-cols-4 gap-1">
-                        {MOSDAC_CHANNELS.map((ch) => {
-                          const active = mosdacChannel === ch.id;
-                          return (
-                            <button
-                              key={ch.id}
-                              type="button"
-                              onClick={() => setMosdacChannel(ch.id as MosdacChannelId)}
-                              aria-pressed={active}
-                              title={`${ch.label} (${ch.band}) — ${ch.description}`}
-                              className={`min-h-[26px] px-1 rounded-md text-[10px] font-mono font-semibold border cursor-pointer transition-colors m-focus-ring ${
-                                active
-                                  ? 'bg-[#2563EB] text-[#F8FAFC] border-[#3B82F6]'
-                                  : 'bg-[#070B14] text-[#94A3B8] border-[var(--m-border)] hover:text-[#F8FAFC]'
-                              }`}
+                          {isWindFlowPaused ? (
+                            <>
+                              <Play className="w-3 h-3 text-[var(--m-accent)]" />
+                              <span>Resume Wind Flow</span>
+                            </>
+                          ) : (
+                            <>
+                              <Pause className="w-3 h-3 text-[var(--m-accent)]" />
+                              <span>Pause Wind Flow</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                      {activeLayer === 'mosdac' && (
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center justify-between gap-1 text-[9.5px] font-mono text-[#94A3B8]">
+                            <span className="uppercase tracking-wider">INSAT-3D/3DR Band</span>
+                            <a
+                              href="https://www.mosdac.gov.in/"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[#60A5FA] hover:underline"
                             >
-                              {ch.label}
-                            </button>
-                          );
-                        })}
-                      </div>
+                              mosdac.gov.in ↗
+                            </a>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1">
+                            {MOSDAC_CHANNELS.map((ch) => {
+                              const active = mosdacChannel === ch.id;
+                              return (
+                                <button
+                                  key={ch.id}
+                                  type="button"
+                                  onClick={() => setMosdacChannel(ch.id as MosdacChannelId)}
+                                  aria-pressed={active}
+                                  title={`${ch.label} (${ch.band}) — ${ch.description}`}
+                                  className={`min-h-[26px] px-1 rounded-md text-[10px] font-mono font-semibold border cursor-pointer transition-colors m-focus-ring ${
+                                    active
+                                      ? 'bg-[#2563EB] text-[#F8FAFC] border-[#3B82F6]'
+                                      : 'bg-[#070B14] text-[#94A3B8] border-[var(--m-border)] hover:text-[#F8FAFC]'
+                                  }`}
+                                >
+                                  {ch.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
-                  </motion.div>
-                </AnimatePresence>
+                </div>
               </>
             ) : (
               /* Accessible Global Observatory Hubs & Region Directory */

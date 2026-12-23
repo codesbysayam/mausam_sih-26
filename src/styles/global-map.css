@@ -15,6 +15,10 @@
   isolation: isolate;
 }
 
+.global-map-shell--stage-bounded {
+  min-height: 0;
+}
+
 .global-map-shell--embedded {
   border: 1px solid rgba(148, 163, 184, 0.18);
   border-radius: 14px;
@@ -99,21 +103,50 @@
 }
 
 /* Position MapLibre zoom/compass & scale controls cleanly clear of ForecastTimeline & side rails. */
-.global-map-shell:not(.global-map-shell--embedded) .maplibregl-ctrl-bottom-right {
+.global-map-shell:not(.global-map-shell--embedded):not(.global-map-shell--stage-bounded) .maplibregl-ctrl-bottom-right {
   bottom: max(106px, calc(env(safe-area-inset-bottom, 0px) + 104px));
   right: calc(clamp(256px, 22vw, 300px) + 24px);
   z-index: 25;
 }
 
-.global-map-shell:not(.global-map-shell--embedded) .maplibregl-ctrl-bottom-left {
+.global-map-shell:not(.global-map-shell--embedded):not(.global-map-shell--stage-bounded) .maplibregl-ctrl-bottom-left {
   bottom: max(106px, calc(env(safe-area-inset-bottom, 0px) + 104px));
   left: calc(clamp(228px, 18.5vw, 252px) + 24px);
   z-index: 25;
 }
 
-/* Wide desktop (>=1520px): centered 740px timeline leaves ample horizontal clearance on both sides */
+/* Stage-bounded Explore desktop: map stage already excludes rails & timeline! */
+@media (min-width: 900px) and (min-height: 541px) {
+  .global-map-shell--stage-bounded .maplibregl-ctrl-bottom-right {
+    bottom: 12px;
+    right: 12px;
+    z-index: 25;
+  }
+
+  .global-map-shell--stage-bounded .maplibregl-ctrl-bottom-left {
+    bottom: 12px;
+    left: 12px;
+    z-index: 25;
+  }
+}
+
+@media (max-width: 899px), (max-height: 540px) {
+  .global-map-shell--stage-bounded .maplibregl-ctrl-bottom-right {
+    bottom: max(106px, calc(env(safe-area-inset-bottom, 0px) + 104px));
+    right: 12px;
+    z-index: 25;
+  }
+
+  .global-map-shell--stage-bounded .maplibregl-ctrl-bottom-left {
+    bottom: max(106px, calc(env(safe-area-inset-bottom, 0px) + 104px));
+    left: 12px;
+    z-index: 25;
+  }
+}
+
+/* Wide desktop (>=1520px): keep legacy non-stage-bounded offset intact */
 @media (min-width: 1520px) {
-  .global-map-shell:not(.global-map-shell--embedded) .maplibregl-ctrl-bottom-right {
+  .global-map-shell:not(.global-map-shell--embedded):not(.global-map-shell--stage-bounded) .maplibregl-ctrl-bottom-right {
     bottom: max(54px, calc(env(safe-area-inset-bottom, 0px) + 50px));
     right: calc(clamp(256px, 22vw, 300px) + 24px);
   }

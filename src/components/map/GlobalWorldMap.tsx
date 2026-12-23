@@ -26,6 +26,7 @@ if (typeof window !== 'undefined' && typeof maplibreWorkerUrl === 'string' && ma
 
 import {
   computeInitialGlobeZoom,
+  computeStageGlobeZoom,
   GLOBAL_MAJOR_ANCHORS,
   GLOBAL_MAP_CONFIG,
   GLOBAL_MAP_FALLBACK_STYLE,
@@ -136,6 +137,7 @@ export interface GlobalWorldMapProps {
   onSelectFeature: (feature: InspectedSpatialFeature) => void;
   onWebGLUnavailable?: (reason: string) => void;
   embedded?: boolean;
+  stageBounded?: boolean;
   dropPinMode?: boolean;
   onPinDropped?: (lat: number, lng: number) => void;
   activeLocationLabel?: string;
@@ -259,6 +261,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   onSelectFeature,
   onWebGLUnavailable,
   embedded = false,
+  stageBounded = false,
   dropPinMode = false,
   onPinDropped,
   activeLocationLabel,
@@ -815,7 +818,9 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
     const initialZoom =
       projectionRef.current === 'globe'
-        ? computeInitialGlobeZoom(container.clientWidth, container.clientHeight)
+        ? stageBounded
+          ? computeStageGlobeZoom(container.clientWidth, container.clientHeight)
+          : computeInitialGlobeZoom(container.clientWidth, container.clientHeight)
         : 1.5;
 
     let map: MapLibreMap;
@@ -1217,11 +1222,13 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       if (w <= 0 || h <= 0) return;
       map.resize();
       resizeWindCanvasRef.current?.();
-      // Keep world globe aspect-balanced across resizes/rotations without overriding manual zoom
+      // Keep world globe aspect-balanced across resizes/panel collapses without overriding manual zoom
       if (projectionRef.current === 'globe' && !map.isMoving() && map.getZoom() < 2.55) {
-        const nextZoom = computeInitialGlobeZoom(w, h);
-        if (Math.abs(map.getZoom() - nextZoom) > 0.16) {
-          safeEaseTo(map, { zoom: nextZoom, duration: 240, essential: true });
+        const nextZoom = stageBounded
+          ? computeStageGlobeZoom(w, h)
+          : computeInitialGlobeZoom(w, h);
+        if (Math.abs(map.getZoom() - nextZoom) > 0.1) {
+          safeEaseTo(map, { zoom: nextZoom, duration: 220, essential: true });
         }
       }
     });
@@ -1945,11 +1952,12 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
   return (
     <div
-      className={`mausam-map-surface global-map-shell ${embedded ? 'global-map-shell--embedded' : ''}`}
+      className={`mausam-map-surface global-map-shell ${embedded ? 'global-map-shell--embedded' : ''} ${stageBounded ? 'global-map-shell--stage-bounded' : ''}`}
       data-map-interactive="true"
     >
       <div
         ref={containerRef}
+        data-stage-bounded={stageBounded ? 'true' : 'false'}
         className="global-map-canvas"
         aria-label="MAUSAM interactive global world weather map"
       />
@@ -1960,7 +1968,9 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       {dropPinMode && (
         <div
           role="status"
-          className="pointer-events-none fixed top-[104px] left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-full bg-[#F59E0B] text-[#05080F] text-xs font-semibold shadow-lg whitespace-nowrap"
+          className={`pointer-events-none left-1/2 -translate-x-1/2 z-40 px-3.5 py-1.5 rounded-full bg-[#F59E0B] text-[#05080F] text-xs font-semibold shadow-lg whitespace-nowrap ${
+            stageBounded ? 'absolute top-3' : 'fixed top-[104px]'
+          }`}
         >
           Click your exact spot on the map to drop a pin
         </div>
@@ -1968,8 +1978,10 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
       {/* Top-Center Projection Switcher (embedded mode only; Explore mode renders inside FloatingBrandBar center column to prevent collisions) */}
       <div
-        className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 max-w-[calc(100vw-32px)] ${
-          embedded ? 'top-3' : 'explore-map-status-anchor hidden min-[1200px]:flex'
+        className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 max-w-[calc(100%-24px)] ${
+          embedded || stageBounded
+            ? 'top-2.5'
+            : 'explore-map-status-anchor hidden min-[1200px]:flex'
         }`}
       >
         <div className="flex items-center gap-2 max-w-full">

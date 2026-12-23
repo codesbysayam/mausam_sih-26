@@ -200,7 +200,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
     return (
       <div
         role="status"
-        className="explore-forecast-timeline fixed bottom-3 left-1/2 -translate-x-1/2 z-[25] spatial-hud-surface rounded-[11px] px-4 py-2 text-xs text-[var(--m-text-muted)] font-mono max-w-[calc(100vw-20px)] text-center"
+        className="explore-forecast-timeline spatial-hud-surface rounded-[11px] px-4 py-2 text-xs text-[var(--m-text-muted)] font-mono max-w-[calc(100vw-20px)] text-center"
       >
         Timeline unavailable — awaiting verified hourly or radar time series.
       </div>
@@ -211,9 +211,9 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
     <section
       aria-label="Atmospheric Time Progression"
       style={{ zIndex: 'var(--z-timeline)' }}
-      className="explore-forecast-timeline fixed bottom-3 left-2.5 right-2.5 md:left-1/2 md:right-auto md:-translate-x-1/2 pointer-events-auto safe-area-bottom"
+      className="explore-forecast-timeline pointer-events-auto safe-area-bottom"
     >
-      <div className="spatial-hud-surface rounded-[14px] px-3 py-2 flex flex-col gap-1.5">
+      <div className="spatial-hud-surface rounded-[14px] px-3 py-1.5 flex flex-col gap-1">
         {/* Row 1: Transport + Speed (left) & Provenance + Active Telemetry (right) */}
         <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
           {/* Playback Transport & Speed Switcher */}

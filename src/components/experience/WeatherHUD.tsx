@@ -461,11 +461,12 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
 
   return (
     <>
-      {/* Desktop Right-Edge Collapsible HUD (positioned dynamically below wrapped header) */}
+      {/* Desktop Right-Edge Collapsible HUD (docked on >=900px, floating on tablet portrait) */}
       <aside
         aria-label="Current Location Atmospheric HUD"
+        data-collapsed={isCollapsed ? 'true' : 'false'}
         style={{ zIndex: 'var(--z-floating-panels)' }}
-        className="explore-weather-hud hidden md:flex fixed right-3 top-[68px] flex-col items-end gap-2 pointer-events-none"
+        className="explore-weather-hud hidden md:flex flex-col items-end gap-2 pointer-events-none"
       >
         <AnimatePresence mode="wait" initial={false}>
         {isCollapsed ? (
@@ -494,10 +495,10 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             animate={{ opacity: 1, x: 0 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 10 }}
             transition={{ duration: reducedMotion ? 0 : MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
-            className="explore-weather-hud-card pointer-events-auto spatial-hud-surface rounded-[11px] p-2.5 flex flex-col gap-1.5"
+            className="explore-weather-hud-card pointer-events-auto spatial-hud-surface rounded-[11px] flex flex-col overflow-hidden"
           >
-            {/* Header Row */}
-            <div className="flex items-start justify-between gap-2">
+            {/* Fixed Compact Location Header */}
+            <div className="explore-weather-hud-header shrink-0 flex items-start justify-between gap-2 pb-1.5 border-b border-[var(--m-border)]">
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1 text-[10.5px] text-[var(--m-accent)] font-medium">
                   <MapPin className="w-3 h-3 shrink-0" />
@@ -547,6 +548,8 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
               </button>
             </div>
 
+            {/* Independently Scrollable Weather Telemetry Body */}
+            <div className="explore-weather-hud-body flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin flex flex-col gap-1.5 pt-1.5 pr-0.5">
             {liveGps ? (
               <LiveGpsStatusBar
                 liveLocation={liveGps.liveLocation}
@@ -947,6 +950,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   </button>
                 ))}
               </div>
+            </div>
             </div>
           </motion.div>
         )}

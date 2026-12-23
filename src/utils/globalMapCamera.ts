@@ -7,6 +7,7 @@
 import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import {
   computeInitialGlobeZoom,
+  computeStageGlobeZoom,
   WORLD_LOCATIONS,
   type GlobalMapProjection,
   type WorldRegionKey,
@@ -127,8 +128,11 @@ export function resetGlobalView(
 ): void {
   const target = WORLD_LOCATIONS.global;
   const container = map.getContainer();
+  const isStageBounded = container?.dataset?.stageBounded === 'true';
   const responsiveGlobeZoom = container
-    ? computeInitialGlobeZoom(container.clientWidth, container.clientHeight)
+    ? isStageBounded
+      ? computeStageGlobeZoom(container.clientWidth, container.clientHeight)
+      : computeInitialGlobeZoom(container.clientWidth, container.clientHeight)
     : target.zoom;
 
   map.flyTo({
@@ -147,9 +151,16 @@ export function flyToRegion(
   projection: GlobalMapProjection = 'globe'
 ): void {
   const target = WORLD_LOCATIONS[region];
+  const container = map.getContainer();
+  const isStageBounded = container?.dataset?.stageBounded === 'true';
+  const zoom =
+    region === 'global' && projection === 'globe' && container && isStageBounded
+      ? computeStageGlobeZoom(container.clientWidth, container.clientHeight)
+      : target.zoom;
+
   map.flyTo({
     center: [...target.center],
-    zoom: target.zoom,
+    zoom,
     pitch: projection === 'mercator' ? 0 : target.pitch,
     bearing: projection === 'mercator' ? 0 : target.bearing,
     duration: 1200,

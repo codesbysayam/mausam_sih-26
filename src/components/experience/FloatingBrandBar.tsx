@@ -344,6 +344,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
   return (
     <header
       ref={headerRef}
+      data-experience={mode}
       style={{ zIndex: 'var(--z-header)' }}
       className={
         isExplore
@@ -566,10 +567,11 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
             </AnimatePresence>
           </div>
           )}
+        </div>
 
-          {isExplore && (
-            /* Explore Top-Left Quick Action Pills (always stacked neatly under brand, never colliding with center toggle) */
-            <div className="explore-actions-cluster pointer-events-auto flex flex-wrap items-center gap-1.5">
+        {isExplore && (
+          /* Explore Action Pills — independent grid-area so desktop can render 1 row (>=1440px) or slim 2nd strip (900-1439px) */
+          <div className="explore-zone-actions explore-actions-cluster pointer-events-auto flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={recenterWorld}
@@ -791,16 +793,15 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 <HelpCircle className="w-3.5 h-3.5 shrink-0" />
               </button>
             </div>
-          )}
-        </div>
+        )}
 
         {/* Top-Center Zone (Explore): Search Bar + Globe / Flat Map Segmented Toggle */}
         {isExplore && (
           <div
             ref={centerZoneRef}
-            className="explore-zone-center pointer-events-auto flex flex-col items-center gap-1.5 min-w-0"
+            className="explore-zone-center pointer-events-auto flex items-center gap-1.5 min-w-0"
           >
-            <div ref={searchWrapperRef} className="relative w-full min-w-0">
+            <div ref={searchWrapperRef} className="explore-search-wrapper relative flex-1 min-w-0">
               <div className="spatial-hud-surface rounded-full px-3.5 flex items-center min-h-[38px] gap-2 transition-colors w-full">
                 <Search className="w-3.5 h-3.5 text-[var(--m-text-muted)] shrink-0" />
                 <input
@@ -939,11 +940,11 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
               </AnimatePresence>
             </div>
 
-            {/* Projection Toggle anchored directly under Search pill — zero horizontal collision */}
+            {/* Projection Toggle sits inline beside Search pill on desktop — compact header height */}
             <div
               role="group"
               aria-label="Map projection mode"
-              className="spatial-hud-surface rounded-full p-1 inline-flex items-center gap-0.5 shrink-0"
+              className="explore-projection-group spatial-hud-surface rounded-full p-0.5 inline-flex items-center gap-0.5 shrink-0"
             >
               <button
                 type="button"

@@ -94,6 +94,30 @@ export function computeInitialGlobeZoom(
 }
 
 /**
+ * Computes an exact MapLibre globe zoom so the entire sphere, atmosphere rim,
+ * and active marker halo fit comfortably inside an already-unobstructed map
+ * stage rectangle (header, side panels, and bottom timeline already excluded).
+ *
+ * MapLibre v5 globe sphere diameter in CSS px ≈ (512 * 2^z) / π.
+ */
+export function computeStageGlobeZoom(
+  stageWidth: number,
+  stageHeight: number,
+  fillRatio = 0.76
+): number {
+  const safeW = Number.isFinite(stageWidth) && stageWidth > 0 ? stageWidth : 720;
+  const safeH = Number.isFinite(stageHeight) && stageHeight > 0 ? stageHeight : 600;
+  const safeFill = Number.isFinite(fillRatio) ? Math.min(0.9, Math.max(0.55, fillRatio)) : 0.76;
+
+  // Leave extra margin when the stage is short or narrow for zoom controls & callout chips
+  const limitingDim = Math.max(200, Math.min(safeW, safeH));
+  const targetDiameterPx = limitingDim * safeFill;
+  const rawZoom = Math.log2((targetDiameterPx * Math.PI) / 512);
+
+  return Math.round(Math.min(2.32, Math.max(0.95, rawZoom)) * 100) / 100;
+}
+
+/**
  * OpenFreeMap's OpenMapTiles planet vector source natively ships tiles up to z14.
  * MapLibre cleanly overzooms vector geometry, POIs, buildings, and housenumbers
  * up to camera zoom 18 without fabricating unavailable synthetic detail.

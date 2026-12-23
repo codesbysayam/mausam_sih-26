@@ -107,7 +107,8 @@ test('WeatherHUD prevents radar index leakage into hourly forecast and wraps mod
 test('LayerDock keeps lower legend/source footer pinned visibly and distinguishes wind units', () => {
   const dock = read('src/components/experience/LayerDock.tsx');
   assert.ok(dock.includes('flex-1 min-h-0 flex flex-col gap-2'));
-  assert.ok(dock.includes('shrink-0 spatial-hud-surface rounded-[11px] px-3 py-2.5'));
+  assert.ok(dock.includes('explore-layer-legend shrink-0 spatial-hud-surface rounded-[11px] overflow-hidden'));
+  assert.ok(dock.includes('aria-expanded={isLegendExpanded}'));
   assert.ok(dock.includes('Global 10m field (kt) · right panel reports local wind (km/h)'));
   assert.ok(dock.includes('Source: {activeLayerDef.source}'));
 

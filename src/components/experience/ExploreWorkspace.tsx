@@ -341,183 +341,231 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
       data-mobile-panel={mobilePanel}
       className="mausam-explore-stage ms-mobile-dock-active ms-force-app"
     >
-      {/* Primary Atmospheric Observatory Stage: Lazy-loaded so HUD paints instantly */}
-      <ErrorBoundary
-        scope="widget"
-        fallbackTitle={rendererMode === '3d' ? 'Interactive Global Map' : '2D Interactive Map'}
-        onReset={() => setRendererMode(rendererMode === '3d' ? '2d' : '3d')}
-      >
-        <Suspense
-          fallback={
+      {/* Reserved header band matching measured FloatingBrandBar height on desktop */}
+      <div className="explore-header-spacer" aria-hidden="true" />
+
+      {/* Coordinated 3-column desktop workspace body (absolute full-bleed on tablet/mobile) */}
+      <div className="explore-workspace-body">
+        <LayerDock
+          onSelectLocation={onSelectLocation}
+          externalMobileOpen={mobilePanel === 'layers'}
+          onExternalMobileClose={() => setMobilePanel('map')}
+        />
+
+        {/* Unobstructed Primary Atmospheric Observatory Map Stage */}
+        <div className="explore-map-stage">
+          <ErrorBoundary
+            scope="widget"
+            fallbackTitle={rendererMode === '3d' ? 'Interactive Global Map' : '2D Interactive Map'}
+            onReset={() => setRendererMode(rendererMode === '3d' ? '2d' : '3d')}
+          >
+            <Suspense
+              fallback={
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#05080F] text-[#94A3B8]"
+                >
+                  <div className="w-8 h-8 rounded-full border-2 border-[#3B82F6]/25 border-t-[#3B82F6] animate-spin" />
+                  <span className="text-xs font-mono tracking-wider uppercase">
+                    Initializing Observatory Map…
+                  </span>
+                </div>
+              }
+            >
+              {rendererMode === '3d' ? (
+                <GlobalWorldMap
+                  selectedLocation={selectedLocation}
+                  weatherBundle={weatherBundle}
+                  radarData={radarProvider.data}
+                  activeLayer={activeLayer}
+                  mosdacChannel={mosdacChannel}
+                  projection={mapProjection}
+                  onProjectionChange={setMapProjection}
+                  timelineIndex={timelineIndex}
+                  playbackSpeed={playbackSpeed}
+                  reducedMotion={reducedMotion}
+                  windFlowPaused={isWindFlowPaused}
+                  showWindVectors={showWindVectors}
+                  showCloudOverlay={showCloudOverlay}
+                  cameraFlyTarget={cameraFlyTarget}
+                  regionFlyTarget={regionFlyTarget}
+                  onSelectLocation={onSelectLocation}
+                  onSelectFeature={(feature) => setInspectedFeature(feature)}
+                  onWebGLUnavailable={reportWebGLUnavailable}
+                  stageBounded={true}
+                  dropPinMode={isDropPinMode}
+                  onPinDropped={(lat, lng) => {
+                    setIsDropPinMode(false);
+                    atomicLocation.setFromMapClick(lat, lng);
+                  }}
+                  activeLocationLabel={
+                    atomicLocation.liveOnlyMode &&
+                    atomicLocation.activeLocation &&
+                    validLat !== null &&
+                    validLng !== null &&
+                    Math.abs(atomicLocation.activeLocation.lat - validLat) < 0.0002 &&
+                    Math.abs(atomicLocation.activeLocation.lon - validLng) < 0.0002
+                      ? atomicLocation.activeLocation.label
+                      : validLat !== null &&
+                        validLng !== null &&
+                        globalLocation &&
+                        globalLocation.source !== 'COORDINATES_ONLY' &&
+                        isWithinGeocodeRadius(validLat, validLng, globalLocation.lat, globalLocation.lon, MAX_LIVE_GEOCODE_KM)
+                      ? globalLocation.primaryArea
+                      : microLocation?.microName || selectedLocation.locality || selectedLocation.city
+                  }
+                  activeAccuracyMeters={activeAccuracyMeters}
+                />
+              ) : (
+                <AccessibleMapFallback
+                  activeLayer={activeLayer}
+                  selectedLocation={selectedLocation}
+                  radarData={radarProvider.data}
+                  timelineIndex={timelineIndex}
+                  reason={webglUnavailableReason || 'User switched to 2D Interactive Map'}
+                  onSelectFeature={(feature) => setInspectedFeature(feature)}
+                  onSwitchBackTo3D={() => setRendererMode('3d')}
+                />
+              )}
+            </Suspense>
+          </ErrorBoundary>
+
+          {isRateLimited && (
             <div
               role="status"
               aria-live="polite"
-              className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#05080F] text-[#94A3B8]"
+              style={{ zIndex: 'var(--z-floating-panels)' }}
+              className="explore-rate-limit-pill pointer-events-none px-3 py-1 rounded-full bg-[#070B14]/92 border border-[#F59E0B]/45 text-[10.5px] font-mono text-[#FCD34D] shadow-lg backdrop-blur-md max-w-[calc(100%-24px)] text-center"
             >
-              <div className="w-8 h-8 rounded-full border-2 border-[#3B82F6]/25 border-t-[#3B82F6] animate-spin" />
-              <span className="text-xs font-mono tracking-wider uppercase">
-                Initializing Observatory Map…
-              </span>
+              Rate-limited — using cached/grid data
             </div>
-          }
-        >
-          {rendererMode === '3d' ? (
-            <GlobalWorldMap
-              selectedLocation={selectedLocation}
-              weatherBundle={weatherBundle}
-              radarData={radarProvider.data}
-              activeLayer={activeLayer}
-              mosdacChannel={mosdacChannel}
-              projection={mapProjection}
-              onProjectionChange={setMapProjection}
-              timelineIndex={timelineIndex}
-              playbackSpeed={playbackSpeed}
-              reducedMotion={reducedMotion}
-              windFlowPaused={isWindFlowPaused}
-              showWindVectors={showWindVectors}
-              showCloudOverlay={showCloudOverlay}
-              cameraFlyTarget={cameraFlyTarget}
-              regionFlyTarget={regionFlyTarget}
-              onSelectLocation={onSelectLocation}
-              onSelectFeature={(feature) => setInspectedFeature(feature)}
-              onWebGLUnavailable={reportWebGLUnavailable}
-              dropPinMode={isDropPinMode}
-              onPinDropped={(lat, lng) => {
-                setIsDropPinMode(false);
-                atomicLocation.setFromMapClick(lat, lng);
-              }}
-              activeLocationLabel={
-                atomicLocation.liveOnlyMode &&
-                atomicLocation.activeLocation &&
-                validLat !== null &&
-                validLng !== null &&
-                Math.abs(atomicLocation.activeLocation.lat - validLat) < 0.0002 &&
-                Math.abs(atomicLocation.activeLocation.lon - validLng) < 0.0002
-                  ? atomicLocation.activeLocation.label
-                  : validLat !== null &&
-                    validLng !== null &&
-                    globalLocation &&
-                    globalLocation.source !== 'COORDINATES_ONLY' &&
-                    isWithinGeocodeRadius(validLat, validLng, globalLocation.lat, globalLocation.lon, MAX_LIVE_GEOCODE_KM)
-                  ? globalLocation.primaryArea
-                  : microLocation?.microName || selectedLocation.locality || selectedLocation.city
-              }
-              activeAccuracyMeters={activeAccuracyMeters}
-            />
-          ) : (
-            <AccessibleMapFallback
-              activeLayer={activeLayer}
-              selectedLocation={selectedLocation}
-              radarData={radarProvider.data}
-              timelineIndex={timelineIndex}
-              reason={webglUnavailableReason || 'User switched to 2D Interactive Map'}
-              onSelectFeature={(feature) => setInspectedFeature(feature)}
-              onSwitchBackTo3D={() => setRendererMode('3d')}
-            />
           )}
-        </Suspense>
-      </ErrorBoundary>
+        </div>
 
-      {/* Scientific Atmospheric Observatory HUD Overlays */}
-      <LayerDock
-        onSelectLocation={onSelectLocation}
-        externalMobileOpen={mobilePanel === 'layers'}
-        onExternalMobileClose={() => setMobilePanel('map')}
-      />
-
-      <WeatherHUD
-        selectedLocation={selectedLocation}
-        weatherBundle={weatherBundle}
-        cyclonePayload={cyclonePayload}
-        accuracyMeters={activeAccuracyMeters}
-        microLocation={
-          !atomicLocation.liveOnlyMode &&
-          validLat !== null &&
-          validLng !== null &&
-          microLocation &&
-          isWithinGeocodeRadius(validLat, validLng, microLocation.lat, microLocation.lon, MAX_LIVE_GEOCODE_KM)
-            ? microLocation
-            : null
-        }
-        globalLocation={
-          !atomicLocation.liveOnlyMode &&
-          validLat !== null &&
-          validLng !== null &&
-          globalLocation &&
-          isWithinGeocodeRadius(validLat, validLng, globalLocation.lat, globalLocation.lon, MAX_LIVE_GEOCODE_KM)
-            ? globalLocation
-            : null
-        }
-        minuteWeather={minuteWeather}
-        weatherSource={
-          validLat !== null &&
-          validLng !== null &&
-          unifiedWeather &&
-          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
-            ? unifiedWeather.source
-            : 'OPEN_METEO'
-        }
-        googleWeather={
-          validLat !== null &&
-          validLng !== null &&
-          unifiedWeather?.source === 'GOOGLE_WEATHER' &&
-          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
-            ? unifiedWeather
-            : null
-        }
-        liveGps={{
-          liveLocation: null,
-          isWatching: atomicLocation.isLocating,
-          isLocating: atomicLocation.isLocating,
-          statusMessage: atomicLocation.statusMessage,
-          isDropPinMode,
-          isIpFallback: false,
-          onRelock: () => {
-            setIsDropPinMode(false);
-            atomicLocation.relockGps();
-          },
-          onStop: atomicLocation.cancelInFlight,
-          onToggleDropPin: () => {
-            if (!isDropPinMode) {
-              atomicLocation.cancelInFlight();
-            }
-            setIsDropPinMode((v) => !v);
-          },
-        }}
-        onSelectLocation={onSelectLocation}
-        onInspectInAnalyze={onOpenAnalyzeTab}
-        onOpenAskMausam={onOpenAskMausam}
-        externalMobileOpen={mobilePanel === 'weather'}
-        onExternalMobileClose={() => setMobilePanel('map')}
-      />
-
-      <ForecastTimeline
-        hourly={weatherBundle.hourly || []}
-        current={
-          validLat !== null &&
-          validLng !== null &&
-          unifiedWeather?.source === 'GOOGLE_WEATHER' &&
-          isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
-            ? {
-                ...weatherBundle.current,
-                temp: unifiedWeather.tempC,
-                windSpeed: unifiedWeather.windKmh,
-                precipitationProbability:
-                  unifiedWeather.rainProbPct ?? weatherBundle.current.precipitationProbability,
+        <WeatherHUD
+          selectedLocation={selectedLocation}
+          weatherBundle={weatherBundle}
+          cyclonePayload={cyclonePayload}
+          accuracyMeters={activeAccuracyMeters}
+          microLocation={
+            !atomicLocation.liveOnlyMode &&
+            validLat !== null &&
+            validLng !== null &&
+            microLocation &&
+            isWithinGeocodeRadius(validLat, validLng, microLocation.lat, microLocation.lon, MAX_LIVE_GEOCODE_KM)
+              ? microLocation
+              : null
+          }
+          globalLocation={
+            !atomicLocation.liveOnlyMode &&
+            validLat !== null &&
+            validLng !== null &&
+            globalLocation &&
+            isWithinGeocodeRadius(validLat, validLng, globalLocation.lat, globalLocation.lon, MAX_LIVE_GEOCODE_KM)
+              ? globalLocation
+              : null
+          }
+          minuteWeather={minuteWeather}
+          weatherSource={
+            validLat !== null &&
+            validLng !== null &&
+            unifiedWeather &&
+            isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
+              ? unifiedWeather.source
+              : 'OPEN_METEO'
+          }
+          googleWeather={
+            validLat !== null &&
+            validLng !== null &&
+            unifiedWeather?.source === 'GOOGLE_WEATHER' &&
+            isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
+              ? unifiedWeather
+              : null
+          }
+          liveGps={{
+            liveLocation: null,
+            isWatching: atomicLocation.isLocating,
+            isLocating: atomicLocation.isLocating,
+            statusMessage: atomicLocation.statusMessage,
+            isDropPinMode,
+            isIpFallback: false,
+            onRelock: () => {
+              setIsDropPinMode(false);
+              atomicLocation.relockGps();
+            },
+            onStop: atomicLocation.cancelInFlight,
+            onToggleDropPin: () => {
+              if (!isDropPinMode) {
+                atomicLocation.cancelInFlight();
               }
-            : minuteWeather
-            ? {
-                ...weatherBundle.current,
-                temp: minuteWeather.tempC,
-                windSpeed: minuteWeather.windKmh,
-                precipitationProbability:
-                  minuteWeather.rainProbPct ?? weatherBundle.current.precipitationProbability,
-              }
-            : weatherBundle.current
-        }
-        radarData={radarProvider.data}
-        locationKey={selectedLocation.id}
-      />
+              setIsDropPinMode((v) => !v);
+            },
+          }}
+          onSelectLocation={onSelectLocation}
+          onInspectInAnalyze={onOpenAnalyzeTab}
+          onOpenAskMausam={onOpenAskMausam}
+          externalMobileOpen={mobilePanel === 'weather'}
+          onExternalMobileClose={() => setMobilePanel('map')}
+        />
+      </div>
+
+      {/* Dedicated Bottom Playback Timeline Row (never overlaps globe on desktop) */}
+      <div className="explore-timeline-dock">
+        <ForecastTimeline
+          hourly={weatherBundle.hourly || []}
+          current={
+            validLat !== null &&
+            validLng !== null &&
+            unifiedWeather?.source === 'GOOGLE_WEATHER' &&
+            isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
+              ? {
+                  ...weatherBundle.current,
+                  temp: unifiedWeather.tempC,
+                  windSpeed: unifiedWeather.windKmh,
+                  precipitationProbability:
+                    unifiedWeather.rainProbPct ?? weatherBundle.current.precipitationProbability,
+                }
+              : minuteWeather
+              ? {
+                  ...weatherBundle.current,
+                  temp: minuteWeather.tempC,
+                  windSpeed: minuteWeather.windKmh,
+                  precipitationProbability:
+                    minuteWeather.rainProbPct ?? weatherBundle.current.precipitationProbability,
+                }
+              : weatherBundle.current
+          }
+          radarData={radarProvider.data}
+          locationKey={selectedLocation.id}
+        />
+
+        {/* Telemetry Status Micro-Indicator tucked beside timeline in reserved dock */}
+        <div className="obs-live-corner-pill spatial-hud-surface hidden min-[1200px]:inline-flex max-w-[220px]">
+          {infoExpanded && (
+            <span className="text-[#93C5FD] truncate">
+              {selectedLocation.lat.toFixed(2)}°{selectedLocation.lat >= 0 ? 'N' : 'S'},{' '}
+              {selectedLocation.lng.toFixed(2)}°{selectedLocation.lng >= 0 ? 'E' : 'W'} ·{' '}
+              {weatherBundle.current.dataSource || 'Open-Meteo'}
+            </span>
+          )}
+          <Info className="w-3 h-3 text-[#60A5FA] shrink-0" />
+          <span className="tabular-nums text-[#F8FAFC] shrink-0">{SPATIAL_LAYERS.length}</span>
+          <button
+            type="button"
+            onClick={() => setInfoExpanded((v) => !v)}
+            aria-expanded={infoExpanded}
+            aria-label="Toggle observatory telemetry details"
+            className="text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer flex items-center m-focus-ring rounded shrink-0"
+          >
+            {infoExpanded ? (
+              <ChevronDown className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronUp className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+      </div>
 
       <FirstVisitGuide />
 
@@ -546,43 +594,6 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         onOpenAskMausam={onOpenAskMausam}
         onOpenControlsGuide={openControlsGuide}
       />
-
-      {isRateLimited && (
-        <div
-          role="status"
-          aria-live="polite"
-          style={{ top: 'calc(var(--explore-center-bottom, 84px) + 8px)', zIndex: 'var(--z-floating-panels)' }}
-          className="fixed left-1/2 -translate-x-1/2 pointer-events-none px-3 py-1 rounded-full bg-[#070B14]/92 border border-[#F59E0B]/45 text-[10.5px] font-mono text-[#FCD34D] shadow-lg backdrop-blur-md max-w-[calc(100vw-24px)] text-center"
-        >
-          Rate-limited — using cached/grid data
-        </div>
-      )}
-
-      {/* Bottom-Right Corner Observatory Telemetry Status Micro-Indicator */}
-      <div className="obs-live-corner-pill spatial-hud-surface hidden min-[1200px]:inline-flex max-w-[210px]">
-        {infoExpanded && (
-          <span className="text-[#93C5FD] truncate">
-            {selectedLocation.lat.toFixed(2)}°{selectedLocation.lat >= 0 ? 'N' : 'S'},{' '}
-            {selectedLocation.lng.toFixed(2)}°{selectedLocation.lng >= 0 ? 'E' : 'W'} ·{' '}
-            {weatherBundle.current.dataSource || 'Open-Meteo'}
-          </span>
-        )}
-        <Info className="w-3 h-3 text-[#60A5FA] shrink-0" />
-        <span className="tabular-nums text-[#F8FAFC] shrink-0">{SPATIAL_LAYERS.length}</span>
-        <button
-          type="button"
-          onClick={() => setInfoExpanded((v) => !v)}
-          aria-expanded={infoExpanded}
-          aria-label="Toggle observatory telemetry details"
-          className="text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer flex items-center m-focus-ring rounded shrink-0"
-        >
-          {infoExpanded ? (
-            <ChevronDown className="w-3.5 h-3.5" />
-          ) : (
-            <ChevronUp className="w-3.5 h-3.5" />
-          )}
-        </button>
-      </div>
     </div>
   );
 };

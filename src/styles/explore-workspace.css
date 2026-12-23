@@ -1,0 +1,473 @@
+/* ============================================================================
+ * MAUSAM — Coordinated Explore Workspace Shell (Single Source of Truth)
+ * Imported last in src/main.tsx.
+ *
+ * Replaces competing fixed-overlay positioning on desktop (>=900px, height >540px)
+ * with a height-locked 3-row workspace shell:
+ *   Row 1: Reserved spacer matching measured compact FloatingBrandBar height
+ *   Row 2: 3-column body -> Left Layer Rail | Unobstructed Map Stage | Right HUD
+ *   Row 3: Dedicated Timeline Dock row (NEVER overlaps the globe or side panels)
+ *
+ * Tablet (<900px) and mobile (<640px / short landscape <=540px) retain their
+ * full-bleed map stage with drawers, bottom sheets, and MobileObservatoryDock.
+ *
+ * STRICTLY NO transform: scale() hacks on the app.
+ * ============================================================================ */
+
+/* --------------------------------------------------------------------------
+ * Base Defaults (Mobile & Tablet Portrait/Narrow: full-bleed map + overlays)
+ * -------------------------------------------------------------------------- */
+#mausam-explore-workspace.mausam-explore-stage {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.explore-header-spacer {
+  display: none;
+  flex: 0 0 auto;
+}
+
+.explore-workspace-body {
+  position: relative;
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+}
+
+.explore-map-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  flex: 1 1 0%;
+}
+
+.explore-rate-limit-pill {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Mobile / Tablet fixed bottom timeline dock fallback */
+.explore-timeline-dock {
+  position: fixed;
+  left: max(8px, env(safe-area-inset-left, 0px));
+  right: max(8px, env(safe-area-inset-right, 0px));
+  bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-timeline);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.explore-timeline-dock > * {
+  pointer-events: auto;
+}
+
+.explore-forecast-timeline {
+  width: 100%;
+  max-width: 720px;
+  min-width: 0;
+}
+
+/* Hide Explore action pills on phones / short landscape (accessible via MobileObservatoryDock) */
+@media (max-width: 639px), (max-height: 540px) and (orientation: landscape) {
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions {
+    display: none;
+  }
+}
+
+/* Tablet Portrait (640px–899px): clean compact 2-row header + full-bleed map */
+@media (min-width: 640px) and (max-width: 899px) and (min-height: 541px) {
+  .explore-brand-bar[data-experience='explore'] .explore-obs-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'left right'
+      'center center'
+      'actions actions';
+    align-items: center;
+    gap: 5px 8px;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions {
+    grid-area: actions;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-center {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .obs-brand-sub-label {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Desktop & Compact Desktop (>= 900px AND height > 540px)
+ * TRUE coordinated 3-row workspace shell — zero overlap at 1243x781, 1024x768,
+ * 1366x768, 1440x900, 1920x1080, 2560x1440, 3840x2160!
+ * -------------------------------------------------------------------------- */
+@media (min-width: 900px) and (min-height: 541px) {
+  /* Header: tighten vertical chrome & remove 3-row stack */
+  .explore-brand-bar[data-experience='explore'] {
+    top: max(6px, env(safe-area-inset-top, 0px));
+    left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-obs-grid {
+    display: grid !important;
+    grid-template-columns: auto minmax(260px, 1fr) auto !important;
+    grid-template-areas:
+      'left center right'
+      'actions actions actions' !important;
+    align-items: center !important;
+    gap: 5px 10px !important;
+    max-width: 2400px;
+    margin-inline: auto;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-left {
+    grid-area: left;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-center {
+    grid-area: center;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-search-wrapper {
+    flex: 1 1 200px !important;
+    max-width: 440px !important;
+    min-width: 160px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-search-wrapper > div {
+    min-height: 36px;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-projection-group {
+    flex: 0 0 auto;
+    padding: 2px;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-projection-group button {
+    min-height: 28px;
+    padding-left: 0.65rem;
+    padding-right: 0.65rem;
+    font-size: 11px;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions {
+    grid-area: actions;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 5px !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions button {
+    min-height: 30px !important;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions .w-\[34px\],
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions .\!w-\[34px\] {
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    min-height: 30px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-right {
+    grid-area: right;
+    justify-content: flex-end !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-mode-switcher button {
+    min-height: 28px !important;
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+    font-size: 11.5px;
+  }
+
+  /* Compact subtitle on compact desktops so header stays slim */
+  .explore-brand-bar[data-experience='explore'] .obs-brand-sub-label {
+    display: none;
+  }
+
+  /* Row 1: measured header clearance spacer */
+  .explore-header-spacer {
+    display: block;
+    height: calc(var(--explore-header-height, 84px) + 6px);
+  }
+
+  /* Row 2: True 3-column coordinated body (Left Rail | Map Stage | Right HUD) */
+  .explore-workspace-body {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 10px;
+    padding: 0 max(10px, env(safe-area-inset-left, 0px)) 6px max(10px, env(safe-area-inset-right, 0px));
+    overflow: hidden;
+  }
+
+  /* Docked Left Layers Rail — full height of Row 2, independent inner scroll */
+  #root .ms-force-app .explore-layer-rail {
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    flex: 0 0 clamp(212px, 18.2vw, 248px);
+    width: clamp(212px, 18.2vw, 248px);
+    max-width: clamp(212px, 18.2vw, 248px);
+    height: 100%;
+    max-height: 100% !important;
+    min-height: 0;
+    overflow: hidden;
+    padding-bottom: 0;
+  }
+
+  #root .ms-force-app .explore-layer-rail > div {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* Collapsed Left Rail becomes a lightweight pill inside the top-left of the workspace */
+  #root .ms-force-app .explore-layer-rail[data-collapsed='true'] {
+    position: absolute !important;
+    top: 8px !important;
+    left: max(14px, env(safe-area-inset-left, 0px)) !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    flex: 0 0 auto;
+    z-index: var(--z-floating-panels);
+  }
+
+  /* Docked Right Weather Panel — fixed header + independently scrollable body */
+  #root .ms-force-app .explore-weather-hud {
+    position: relative !important;
+    top: auto !important;
+    right: auto !important;
+    left: auto !important;
+    bottom: auto !important;
+    flex: 0 0 clamp(244px, 21.5vw, 292px);
+    width: clamp(244px, 21.5vw, 292px);
+    max-width: clamp(244px, 21.5vw, 292px);
+    height: 100%;
+    max-height: 100% !important;
+    min-height: 0;
+    overflow: hidden !important;
+    align-items: stretch;
+  }
+
+  #root .ms-force-app .explore-weather-hud-card {
+    width: 100% !important;
+    height: 100%;
+    max-height: 100% !important;
+    min-height: 0;
+    padding: 10px 11px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+    container-type: inline-size;
+  }
+
+  /* Container query: collapse 2-col metrics grid to 1-col if narrow side panel */
+  @container (max-width: 226px) {
+    .explore-weather-hud-card .md-bento-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .explore-weather-hud-body {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+  }
+
+  /* Collapsed Right HUD floats lightly at top-right so map expands to full width */
+  #root .ms-force-app .explore-weather-hud[data-collapsed='true'] {
+    position: absolute !important;
+    top: 8px !important;
+    right: max(14px, env(safe-area-inset-right, 0px)) !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    flex: 0 0 auto;
+    z-index: var(--z-floating-panels);
+  }
+
+  /* Central Map Stage — mathematically guaranteed unobstructed rectangle */
+  .explore-map-stage {
+    border-radius: 14px;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    background: #04070d;
+  }
+
+  /* Row 3: Reserved Bottom Playback Timeline Dock — NEVER overlaps globe or side panels */
+  .explore-timeline-dock {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    flex: 0 0 auto;
+    width: 100%;
+    padding: 0 max(10px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-right, 0px));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    pointer-events: auto;
+  }
+
+  #root .ms-force-app .explore-forecast-timeline {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    flex: 1 1 auto;
+    width: 100% !important;
+    max-width: 820px !important;
+    min-width: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding-bottom: 0 !important;
+  }
+
+  #root .ms-force-app .explore-forecast-timeline > div {
+    border-radius: 12px !important;
+    padding: 6px 11px !important;
+    gap: 4px !important;
+  }
+
+  /* Corner telemetry pill sits neatly beside the timeline inside the reserved dock row */
+  .explore-timeline-dock .obs-live-corner-pill {
+    position: static !important;
+    right: auto !important;
+    bottom: auto !important;
+    flex: 0 0 auto;
+    height: 30px;
+  }
+
+  /* Position inspected location bar cleanly inside the map stage area */
+  .explore-inspected-toast {
+    bottom: 84px;
+    width: min(440px, calc(100vw - 560px));
+    min-width: min(280px, calc(100vw - 24px));
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Wide Desktop (>= 1440px AND height >= 760px): Single-row ultra-slim header
+ * -------------------------------------------------------------------------- */
+@media (min-width: 1440px) and (min-height: 760px) {
+  .explore-brand-bar[data-experience='explore'] .explore-obs-grid {
+    grid-template-columns: auto minmax(300px, 440px) auto auto !important;
+    grid-template-areas: 'left center actions right' !important;
+    gap: 10px 14px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions {
+    justify-content: flex-end !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions button {
+    min-height: 34px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .obs-brand-sub-label {
+    display: block;
+  }
+
+  #root .ms-force-app .explore-layer-rail {
+    flex: 0 0 clamp(244px, 17.5vw, 272px);
+    width: clamp(244px, 17.5vw, 272px);
+    max-width: clamp(244px, 17.5vw, 272px);
+  }
+
+  #root .ms-force-app .explore-weather-hud {
+    flex: 0 0 clamp(276px, 20vw, 316px);
+    width: clamp(276px, 20vw, 316px);
+    max-width: clamp(276px, 20vw, 316px);
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Short Desktop / Split-Screen (height 541–720px, width >= 900px)
+ * Extra-compact chrome so globe + layers + weather metrics remain spacious
+ * -------------------------------------------------------------------------- */
+@media (min-width: 900px) and (min-height: 541px) and (max-height: 720px) {
+  .explore-workspace-body {
+    gap: 8px;
+    padding-bottom: 4px;
+  }
+
+  #root .ms-force-app .explore-forecast-timeline > div {
+    padding: 5px 10px !important;
+    gap: 3px !important;
+  }
+
+  #root .ms-force-app .explore-weather-hud-card {
+    padding: 8px 10px !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Ultrawide (>= 2100px): Center workspace comfortably without absurd stretching
+ * -------------------------------------------------------------------------- */
+@media (min-width: 2100px) and (min-height: 760px) {
+  .explore-workspace-body,
+  .explore-timeline-dock {
+    max-width: 2400px;
+    margin-inline: auto;
+  }
+
+  .explore-brand-bar[data-experience='explore'] {
+    left: max(20px, calc((100vw - 2360px) / 2));
+    right: max(20px, calc((100vw - 2360px) / 2));
+  }
+}

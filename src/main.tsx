@@ -13,6 +13,7 @@ import './index.css';
 import './styles/mausam-force-ui.css';
 import './styles/mausam-overhaul.css';
 import './styles/mausam-complete-ui.css';
+import './styles/explore-workspace.css';
 
 export const REACT_MOUNTED_EVENT = 'mausam:react-mounted';
 export const STARTUP_WATCHDOG_TIMEOUT_MS = 12_000;
