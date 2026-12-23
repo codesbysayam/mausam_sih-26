@@ -22,8 +22,15 @@ import {
   type BasemapStyleId,
 } from '../../utils/mapBasemaps';
 import { formatCoordinatePair } from '../../../shared/weatherContract';
-import { BasemapStyleSwitcher } from '../maps';
+import { BasemapStyleSwitcher, MapStatusBadge } from '../maps';
 import { observeElementResize } from '../../utils/map/throttledResizeObserver';
+import {
+  UniversalGlobe,
+  type UniversalGlobeCircle,
+  type UniversalGlobeControls,
+  type UniversalGlobeMarker,
+} from '../../maps/core/UniversalGlobe';
+import type { GlobalMapProjection } from '../../config/globalMapConfig';
 
 export type AgrometMapOverlay = 'moisture' | 'rainfall' | 'thermal_stress' | 'advisory';
 
@@ -124,6 +131,9 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
   const [overlay, setOverlay] = useState<AgrometMapOverlay>('moisture');
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hoverCoords, setHoverCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [mapProjection, setMapProjection] = useState<GlobalMapProjection>('globe');
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const globeControlsRef = useRef<UniversalGlobeControls | null>(null);
 
   // Build combined live-station + state AMFU reference nodes (zero fabricated numbers)
   const agroNodes = useMemo<AgroNode[]>(() => {
@@ -189,9 +199,9 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
     );
   }, [agroNodes, selectedState]);
 
-  // Initialize Leaflet map once
+  // Initialize Leaflet fallback map ONLY when WebGL fails
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    if (!webglUnavailable || !containerRef.current || mapRef.current) return;
 
     const map = L.map(containerRef.current, {
       center: focusNode ? [focusNode.lat, focusNode.lng] : [22.2, 82.6],
@@ -224,7 +234,7 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
       basemapGroupRef.current = null;
       overlayGroupRef.current = null;
     };
-  }, []);
+  }, [webglUnavailable]);
 
   // Update basemap layer when style or fallback changes
   useEffect(() => {
@@ -249,7 +259,7 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
     if (spec.referenceUrl) {
       L.tileLayer(spec.referenceUrl, { maxZoom: spec.maxZoom, opacity: 0.75 }).addTo(group);
     }
-  }, [basemapStyle, useOsmFallback]);
+  }, [basemapStyle, useOsmFallback, webglUnavailable]);
 
   // Render agro-climatic markers & coverage radius
   useEffect(() => {
@@ -319,17 +329,17 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
       });
 
       marker.bindPopup(`
-        <div style="font-family:var(--font-mono);font-size:11.5px;color:#090A0F;min-width:215px;">
-          <div style="font-weight:700;color:#0F172A;margin-bottom:2px;">${node.name}</div>
-          <div style="font-size:10px;color:#475569;margin-bottom:5px;">
+        <div style="font-family:var(--font-mono);font-size:11.5px;color:#F8FAFC;min-width:215px;">
+          <div style="font-weight:700;color:#F8FAFC;margin-bottom:2px;">${node.name}</div>
+          <div style="font-size:10px;color:#A6B0C3;margin-bottom:5px;">
             ${node.isLiveSelected ? `Active Farm Zone · ${selectedCrop} (${selectedStage})` : `AMFU Regional Node (${node.capital})`}
           </div>
-          <div style="padding:3px 6px;border-radius:4px;background:#F1F5F9;border-left:3px solid ${classification.color};margin-bottom:6px;font-weight:700;">
+          <div style="padding:3px 6px;border-radius:4px;background:rgba(15,29,44,0.88);border-left:3px solid ${classification.color};margin-bottom:6px;font-weight:700;">
             ${classification.label}
           </div>
           <div>Temp: <strong>${node.tempC !== null ? `${node.tempC.toFixed(1)}°C` : '—'}</strong> · RH: <strong>${node.humidityPct !== null ? `${Math.round(node.humidityPct)}%` : '—'}</strong></div>
           <div>Rain (24h): <strong>${node.rainfallMm !== null ? `${node.rainfallMm.toFixed(1)} mm` : '—'}</strong> · Wind: <strong>${node.windKmh !== null ? `${Math.round(node.windKmh)} km/h` : '—'}</strong></div>
-          <div style="font-size:9.5px;color:#64748B;margin-top:5px;">Source: ${node.sourceLabel}</div>
+          <div style="font-size:9.5px;color:#94A3B8;margin-top:5px;">Source: ${node.sourceLabel}</div>
         </div>
       `);
 
@@ -342,9 +352,78 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
         duration: 0.7,
       });
     }
-  }, [agroNodes, overlay, selectedDistrict, selectedCrop, selectedStage, focusNode]);
+  }, [agroNodes, overlay, selectedDistrict, selectedCrop, selectedStage, focusNode, webglUnavailable]);
 
   const activeBasemap = resolveBasemapSpec(basemapStyle, useOsmFallback);
+
+  const globeCenter = useMemo<[number, number]>(
+    () => (focusNode ? [focusNode.lat, focusNode.lng] : [22.2, 82.6]),
+    [focusNode]
+  );
+  const globeZoom = focusNode?.isLiveSelected ? 5.2 : 4.2;
+
+  const { globeCircles, globeMarkers } = useMemo(() => {
+    const circles: UniversalGlobeCircle[] = [];
+    const markers: UniversalGlobeMarker[] = [];
+
+    for (const node of agroNodes) {
+      const classification =
+        overlay === 'moisture'
+          ? classifyMoisture(node.humidityPct, node.rainfallMm)
+          : overlay === 'rainfall'
+          ? classifyRainfall(node.rainfallMm)
+          : overlay === 'thermal_stress'
+          ? classifyThermalStress(node.tempC)
+          : classifyAdvisory(node.tempC, node.humidityPct, node.rainfallMm, node.windKmh);
+
+      const primaryReadout =
+        overlay === 'moisture'
+          ? node.humidityPct !== null ? `${Math.round(node.humidityPct)}% RH` : '—'
+          : overlay === 'rainfall'
+          ? node.rainfallMm !== null ? `${node.rainfallMm.toFixed(1)} mm` : '—'
+          : overlay === 'thermal_stress'
+          ? node.tempC !== null ? `${Math.round(node.tempC)}°C` : '—'
+          : classification.label.split('·')[0].trim();
+
+      if (node.isLiveSelected) {
+        circles.push({
+          id: 'agro-selected-zone-ring',
+          lat: node.lat,
+          lng: node.lng,
+          radiusKm: 55,
+          color: classification.color,
+          fillColor: classification.color,
+          fillOpacity: 0.14,
+          strokeWidth: 1.8,
+          dashed: true,
+          label: `${selectedDistrict} Farm Zone`,
+        });
+      }
+
+      markers.push({
+        id: node.id,
+        lat: node.lat,
+        lng: node.lng,
+        color: classification.color,
+        radius: node.isLiveSelected ? 7 : 4.8,
+        selected: node.isLiveSelected,
+        label: node.isLiveSelected ? `${selectedDistrict} · ${primaryReadout}` : '',
+        subtitle: node.isLiveSelected
+          ? `Active Farm Zone · ${selectedCrop} (${selectedStage})`
+          : `AMFU Regional Node (${node.capital})`,
+        details: [
+          { label: 'Status', value: classification.label },
+          { label: 'Temp', value: node.tempC !== null ? `${node.tempC.toFixed(1)}°C` : '—' },
+          { label: 'Humidity', value: node.humidityPct !== null ? `${Math.round(node.humidityPct)}%` : '—' },
+          { label: 'Rain (24h)', value: node.rainfallMm !== null ? `${node.rainfallMm.toFixed(1)} mm` : '—' },
+          { label: 'Wind', value: node.windKmh !== null ? `${Math.round(node.windKmh)} km/h` : '—' },
+        ],
+        note: `Source: ${node.sourceLabel}`,
+      });
+    }
+
+    return { globeCircles: circles, globeMarkers: markers };
+  }, [agroNodes, overlay, selectedDistrict, selectedCrop, selectedStage]);
 
   const legendItems = useMemo(() => {
     if (overlay === 'moisture') {
@@ -384,14 +463,14 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
   return (
     <section
       id="agromet-regional-geospatial-map"
-      className={`m-panel overflow-hidden flex flex-col ${
+      className={`mausam-map-surface m-panel overflow-hidden flex flex-col ${
         isFullscreen ? 'fixed inset-0 z-50 rounded-none h-screen' : ''
       }`}
     >
       {/* Header & Layer Selector */}
       <div className="bg-[var(--m-surface-inset)] border-b border-[var(--m-border)] px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-[var(--m-surface-1)] border border-[var(--m-border)] flex items-center justify-center text-[var(--m-ok)] shrink-0">
+          <div className="w-8 h-8 rounded-lg bg-[var(--m-surface-1)] border border-[var(--m-border)] flex items-center justify-center text-[var(--m-accent)] shrink-0">
             <Sprout className="w-4 h-4" />
           </div>
           <div className="min-w-0">
@@ -399,12 +478,15 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
               <h2 className="text-sm sm:text-base font-bold text-[var(--m-text-primary)] tracking-tight">
                 Agricultural Intelligence &amp; Agro-Climatic Map
               </h2>
-              <span className="px-2 py-0.5 rounded border border-[var(--m-ok)]/35 bg-[var(--m-ok-soft)] text-[var(--m-ok)] text-[10px] font-mono font-semibold whitespace-nowrap">
-                LIVE GRID + AMFU NETWORK
-              </span>
+              <MapStatusBadge status="modelled" label="Model Grid + AMFU" compact />
             </div>
             <p className="text-[11px] font-mono text-[var(--m-text-muted)] truncate">
-              {selectedDistrict}, {selectedState} · {selectedCrop} ({selectedStage}) · {activeBasemap.name}
+              {selectedDistrict}, {selectedState} · {selectedCrop} ({selectedStage}) ·{' '}
+              {webglUnavailable
+                ? activeBasemap.name
+                : mapProjection === 'globe'
+                ? 'MAUSAM 3D Globe'
+                : 'Flat Mercator'}
             </p>
           </div>
         </div>
@@ -441,14 +523,16 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
             })}
           </div>
 
-          <BasemapStyleSwitcher
-            value={basemapStyle}
-            onChange={(style) => {
-              setUseOsmFallback(false);
-              setBasemapStyle(style);
-            }}
-            compact
-          />
+          {webglUnavailable && (
+            <BasemapStyleSwitcher
+              value={basemapStyle}
+              onChange={(style) => {
+                setUseOsmFallback(false);
+                setBasemapStyle(style);
+              }}
+              compact
+            />
+          )}
 
           <button
             type="button"
@@ -461,13 +545,36 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
         </div>
       </div>
 
-      {/* Leaflet Canvas */}
+      {/* Universal 3D Globe Canvas (Leaflet fallback ONLY on WebGL failure) */}
       <div
-        className={`relative w-full bg-[#0D1012] ${
+        className={`relative w-full bg-[#050811] ${
           isFullscreen ? 'flex-1 min-h-0' : 'h-[clamp(280px,46dvh,480px)]'
         }`}
       >
-        <div ref={containerRef} className="w-full h-full" />
+        <UniversalGlobe
+          center={globeCenter}
+          zoom={globeZoom}
+          cameraNonce={`${selectedState}:${selectedDistrict}`}
+          projection={mapProjection}
+          onProjectionChange={setMapProjection}
+          showModeSwitch={true}
+          showZoomControls={false}
+          circles={globeCircles}
+          markers={globeMarkers}
+          selectedLocation={
+            focusNode
+              ? { lat: focusNode.lat, lng: focusNode.lng, label: selectedDistrict }
+              : null
+          }
+          onCursorMove={(lat, lng) => setHoverCoords({ lat, lng })}
+          onCursorLeave={() => setHoverCoords(null)}
+          onControlsReady={(ctrl) => {
+            globeControlsRef.current = ctrl;
+          }}
+          onWebGLUnavailable={() => setWebglUnavailable(true)}
+          ariaLabel="MAUSAM 3D Agricultural and Agro-Climatic Globe"
+          fallback={<div ref={containerRef} className="w-full h-full" />}
+        />
 
         {hoverCoords && (
           <div className="hidden sm:flex absolute top-3 left-3 z-[400] px-2.5 py-1 rounded-md bg-[var(--m-surface-inset)]/90 backdrop-blur-md border border-[var(--m-border)] text-[10px] font-mono tabular-nums text-[var(--m-text-secondary)] pointer-events-none">
@@ -475,10 +582,14 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
           </div>
         )}
 
-        <div className="absolute top-3 right-3 z-[400] flex flex-col gap-1.5">
+        <div className="absolute top-14 right-3 z-[400] flex flex-col gap-1.5">
           <button
             type="button"
-            onClick={() => mapRef.current?.zoomIn()}
+            onClick={() =>
+              !webglUnavailable && globeControlsRef.current
+                ? globeControlsRef.current.zoomIn()
+                : mapRef.current?.zoomIn()
+            }
             aria-label="Zoom in"
             className="w-10 h-10 rounded-lg bg-[var(--m-surface-inset)]/95 border border-[var(--m-border)] text-[var(--m-text-primary)] hover:border-[var(--m-accent)] flex items-center justify-center cursor-pointer m-focus-ring"
           >
@@ -486,7 +597,11 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => mapRef.current?.zoomOut()}
+            onClick={() =>
+              !webglUnavailable && globeControlsRef.current
+                ? globeControlsRef.current.zoomOut()
+                : mapRef.current?.zoomOut()
+            }
             aria-label="Zoom out"
             className="w-10 h-10 rounded-lg bg-[var(--m-surface-inset)]/95 border border-[var(--m-border)] text-[var(--m-text-primary)] hover:border-[var(--m-accent)] flex items-center justify-center cursor-pointer m-focus-ring"
           >
@@ -495,7 +610,10 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (focusNode) {
+              if (!focusNode) return;
+              if (!webglUnavailable && globeControlsRef.current) {
+                globeControlsRef.current.flyTo(focusNode.lat, focusNode.lng, 5.2);
+              } else {
                 mapRef.current?.flyTo([focusNode.lat, focusNode.lng], 6.5, { animate: true });
               }
             }}

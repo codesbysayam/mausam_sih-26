@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { scrollElementIntoView, scrollWindowToTop } from '../utils/scrollBehavior';
 import { ArrowLeft, BookOpen, GitBranch } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { DataPanel, PageHeader, SectionHeading } from '../components/ui/ObservatoryPrimitives';
@@ -12,7 +13,7 @@ export const OpenDataApi: React.FC<OpenDataApiProps> = ({ onNavigateHome }) => {
   const [copiedSection, setCopiedSection] = useState<string | null>(null);
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollWindowToTop();
   }, []);
 
   const handleCopy = (text: string, id: string) => {
@@ -24,7 +25,7 @@ export const OpenDataApi: React.FC<OpenDataApiProps> = ({ onNavigateHome }) => {
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      scrollElementIntoView(el, { block: 'start' });
     }
   };
 

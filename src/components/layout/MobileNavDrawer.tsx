@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { acquireScrollLock, releaseScrollLock } from '../../hooks/useModalA11y';
 import {
   Home,
   ThermometerSun,
@@ -83,19 +84,16 @@ export const MobileNavDrawer: React.FC<MobileNavDrawerProps> = ({
   const drawerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') onClose();
-      };
-      window.addEventListener('keydown', handleKeyDown);
-      return () => {
-        document.body.style.overflow = 'auto';
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    } else {
-      document.body.style.overflow = 'auto';
-    }
+    if (!isOpen) return;
+    acquireScrollLock();
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      releaseScrollLock();
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;

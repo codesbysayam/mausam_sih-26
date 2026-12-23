@@ -32,6 +32,7 @@ import {
   MapLoadingOverlay,
   MapOpacitySlider,
   MapPlaybackControls,
+  MapStatusBadge,
 } from '../maps';
 import { useFramePlayback } from '../../hooks/useFramePlayback';
 import {
@@ -46,6 +47,13 @@ import {
 import { DataPanel, SectionHeading, SourceStatus } from '../ui/ObservatoryPrimitives';
 import { formatCoordinatePair } from '../../../shared/weatherContract';
 import { LeafletRadarCrossfadeLayer } from '../map/LeafletRadarCrossfadeLayer';
+import {
+  UniversalGlobe,
+  type UniversalGlobeCircle,
+  type UniversalGlobeMarker,
+  type UniversalGlobeRadarFilterMode,
+} from '../../maps/core/UniversalGlobe';
+import type { GlobalMapProjection } from '../../config/globalMapConfig';
 
 interface RainViewerRawFrame {
   time: number;
@@ -250,6 +258,8 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
   const [isTileLoading, setIsTileLoading] = useState<boolean>(false);
   const [tileError, setTileError] = useState<string | null>(null);
   const [syncedFrameTimestamp, setSyncedFrameTimestamp] = useState<number | null>(null);
+  const [mapProjection, setMapProjection] = useState<GlobalMapProjection>('globe');
+  const [webglUnavailable, setWebglUnavailable] = useState<boolean>(false);
   const basemapErrorsRef = useRef<number>(0);
 
   useEffect(() => {
@@ -288,7 +298,8 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
     () => (viewMode === 'all-india' ? [22.0, 80.0] : [currentStation.lat, currentStation.lng]),
     [viewMode, currentStation]
   );
-  const mapZoom = viewMode === 'all-india' ? 5 : 7;
+  const mapZoom = viewMode === 'all-india' ? 4.1 : 5.8;
+  const leafletZoom = viewMode === 'all-india' ? 5 : 7;
 
   // Real RainViewer Radar Frames (Strictly Timestamped OBSERVED + NOWCAST)
   const [radarStatus, setRadarStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -482,6 +493,28 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
     return 'radar-filter-custom';
   }, [activePrecipLevels]);
 
+  const computedRadarFilterMode = useMemo<UniversalGlobeRadarFilterMode>(() => {
+    if (activePrecipLevels.length === ALL_PRECIP_LEVEL_IDS.length) return 'all';
+    if (activePrecipLevels.length === 0) return 'none';
+    const hasTrace = activePrecipLevels.includes('trace');
+    const hasLight = activePrecipLevels.includes('light');
+    const hasMod = activePrecipLevels.includes('moderate');
+    const hasHeavy = activePrecipLevels.includes('heavy');
+    const hasIntense = activePrecipLevels.includes('intense');
+    const hasExtreme = activePrecipLevels.includes('extreme');
+
+    if (!hasTrace && !hasLight && !hasMod && (hasHeavy || hasIntense || hasExtreme)) {
+      return 'heavy-plus';
+    }
+    if (!hasTrace && !hasLight && (hasMod || hasHeavy || hasIntense || hasExtreme)) {
+      return 'mod-plus';
+    }
+    if (!hasHeavy && !hasIntense && !hasExtreme && (hasTrace || hasLight)) {
+      return 'trace-only';
+    }
+    return 'custom';
+  }, [activePrecipLevels]);
+
   const computedTileOpacity = useMemo(() => {
     if (activePrecipLevels.length === 0) return 0;
     if (activePrecipLevels.length === ALL_PRECIP_LEVEL_IDS.length) return radarOpacity;
@@ -532,7 +565,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
     setShowSweepInspector((prev) => !prev);
   };
 
-  const handleMapProbe = (coords: { lat: number; lng: number }) => {
+  const handleMapProbe = useCallback((coords: { lat: number; lng: number }) => {
     const { distanceKm, bearing, compass } = calculateDistanceBearing(
       currentStation.lat,
       currentStation.lng,
@@ -548,18 +581,105 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
       compass,
       withinCoverage: distanceKm <= currentStation.rangeKm,
     });
-  };
+  }, [currentStation]);
+
+  const globeCircles = useMemo<UniversalGlobeCircle[]>(() => {
+    if (viewMode !== 'station') return [];
+    return [
+      {
+        id: `dwr-ring-${currentStation.id}`,
+        lat: currentStation.lat,
+        lng: currentStation.lng,
+        radiusKm: currentStation.rangeKm,
+        color: '#60A5FA',
+        fillColor: '#2563EB',
+        fillOpacity: 0.08,
+        strokeWidth: 1.8,
+        dashed: true,
+        label: `${currentStation.rangeKm} km DWR Envelope`,
+      },
+    ];
+  }, [viewMode, currentStation]);
+
+  const globeMarkers = useMemo<UniversalGlobeMarker[]>(() => {
+    const list: UniversalGlobeMarker[] = [];
+    if (viewMode === 'station') {
+      list.push({
+        id: currentStation.id,
+        lat: currentStation.lat,
+        lng: currentStation.lng,
+        color: '#3B82F6',
+        radius: 6,
+        label: `DWR ${currentStation.city}`,
+        subtitle: `${currentStation.model} · ${currentStation.band}`,
+        details: [
+          { label: 'State', value: currentStation.state },
+          { label: 'Radius', value: `${currentStation.rangeKm} km` },
+          { label: 'Coords', value: formatCoordinatePair(currentStation.lat, currentStation.lng, 3) },
+        ],
+      });
+    } else {
+      for (const st of IMD_DOPPLER_RADAR_NETWORK) {
+        list.push({
+          id: st.id,
+          lat: st.lat,
+          lng: st.lng,
+          color: st.id === currentStation.id ? '#60A5FA' : '#3B82F6',
+          radius: st.id === currentStation.id ? 6 : 4,
+          label: st.id === currentStation.id ? `DWR ${st.city}` : '',
+          subtitle: `${st.state} · ${st.band}`,
+          details: [
+            { label: 'Model', value: st.model },
+            { label: 'Radius', value: `${st.rangeKm} km` },
+          ],
+        });
+      }
+    }
+    if (probedPoint) {
+      list.push({
+        id: 'home-radar-geodetic-probe',
+        lat: probedPoint.lat,
+        lng: probedPoint.lng,
+        color: '#FBBF24',
+        radius: 6,
+        selected: true,
+        label: `${probedPoint.distanceKm} km @ ${probedPoint.bearing}° ${probedPoint.compass}`,
+        subtitle: 'Geodetic Range Probe',
+        details: [
+          { label: 'Coords', value: formatCoordinatePair(probedPoint.lat, probedPoint.lng, 3) },
+          { label: 'Distance', value: `${probedPoint.distanceKm} km from DWR ${currentStation.city}` },
+          { label: 'Bearing', value: `${probedPoint.bearing}° ${probedPoint.compass}` },
+          {
+            label: 'Coverage',
+            value: probedPoint.withinCoverage
+              ? `Inside ${currentStation.rangeKm} km`
+              : `Outside ${currentStation.rangeKm} km`,
+          },
+        ],
+      });
+    }
+    return list;
+  }, [viewMode, currentStation, probedPoint]);
+
+  const globeSelectedLocation = useMemo(
+    () => ({
+      lat,
+      lng,
+      label: location.city || location.displayName?.split(',')[0] || 'Selected Location',
+    }),
+    [lat, lng, location.city, location.displayName]
+  );
 
   return (
-    <DataPanel id="homepage-radar-preview" className="flex flex-col gap-4">
+    <DataPanel id="homepage-radar-preview" className="mausam-map-surface flex flex-col gap-4">
       <SectionHeading
         icon={<Radio className="w-4 h-4" />}
         title="Latest Radar Reflectivity"
         subtitle="RainViewer composite precipitation sweeps calibrated over IMD Doppler station nodes"
         badge={
-          <SourceStatus
-            status={radarTimestamp ? 'RECENT' : 'UNAVAILABLE'}
-            labelOverride={radarTimestamp ? 'COMPOSITE READY' : 'FEED UNAVAILABLE'}
+          <MapStatusBadge
+            status={radarTimestamp ? 'live' : 'unavailable'}
+            label={radarTimestamp ? 'Composite Ready' : 'Feed Unavailable'}
           />
         }
         action={
@@ -705,9 +825,13 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
                 </span>
               </div>
               <div className="flex justify-between gap-2">
-                <span className="text-[var(--m-text-muted)]">Basemap:</span>
+                <span className="text-[var(--m-text-muted)]">Renderer:</span>
                 <span className="text-[var(--m-text-secondary)] font-medium text-right">
-                  {activeBasemap.name}
+                  {webglUnavailable
+                    ? `2D Fallback · ${activeBasemap.name}`
+                    : mapProjection === 'globe'
+                    ? 'MAUSAM 3D Globe (MapLibre)'
+                    : 'Flat Mercator (MapLibre)'}
                 </span>
               </div>
             </div>
@@ -775,15 +899,17 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5">
-              <BasemapStyleSwitcher
-                value={basemapStyle}
-                onChange={(next) => {
-                  basemapErrorsRef.current = 0;
-                  setUseBasemapFallback(false);
-                  setBasemapStyle(next);
-                }}
-                compact={true}
-              />
+              {webglUnavailable && (
+                <BasemapStyleSwitcher
+                  value={basemapStyle}
+                  onChange={(next) => {
+                    basemapErrorsRef.current = 0;
+                    setUseBasemapFallback(false);
+                    setBasemapStyle(next);
+                  }}
+                  compact={true}
+                />
+              )}
               <button
                 type="button"
                 onClick={handleToggleFullscreen}
@@ -805,117 +931,150 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
               isMapLocked ? '[&_.leaflet-grab]:!cursor-default [&_.leaflet-container]:!cursor-default' : ''
             }`}
           >
-            <MapContainer
+            <UniversalGlobe
               center={mapCenter}
               zoom={mapZoom}
-              minZoom={2}
-              maxZoom={11}
-              worldCopyJump={true}
-              zoomControl={false}
-              attributionControl={false}
-              scrollWheelZoom={false}
-              style={{ width: '100%', height: '100%', background: activeBasemap.isLightSurface ? '#E5E7EB' : '#0B1219' }}
-              className="z-0"
-            >
-              <MapResizeHandler />
-              <MapViewController center={mapCenter} zoom={mapZoom} />
-              <MapLockHandler isLocked={isMapLocked} />
-              <MapProbeHandler isLocked={isMapLocked} onProbe={handleMapProbe} />
+              cameraNonce={`${currentStation.id}:${viewMode}`}
+              projection={mapProjection}
+              onProjectionChange={setMapProjection}
+              showModeSwitch={true}
+              showZoomControls={true}
+              locked={isMapLocked}
+              radarTileUrl={activeTileUrl}
+              radarTimestamp={displayedTimestamp}
+              radarOpacity={computedTileOpacity}
+              radarPlaybackSpeed={playback.speed as 0.5 | 1 | 1.5 | 2 | 4}
+              radarVisible={Boolean(activeTileUrl)}
+              radarFilterMode={computedRadarFilterMode}
+              onRadarLoadingChange={setIsTileLoading}
+              onRadarError={setTileError}
+              onRadarFrameSynced={(ts) => setSyncedFrameTimestamp(ts)}
+              circles={globeCircles}
+              markers={globeMarkers}
+              selectedLocation={globeSelectedLocation}
+              onMapClick={(clickLat, clickLng) => {
+                if (!isMapLocked) handleMapProbe({ lat: clickLat, lng: clickLng });
+              }}
+              onMarkerClick={(marker) => {
+                if (viewMode === 'all-india' && marker.id !== 'home-radar-geodetic-probe') {
+                  setSelectedStationId(marker.id);
+                  setViewMode('station');
+                }
+              }}
+              onWebGLUnavailable={() => setWebglUnavailable(true)}
+              ariaLabel="MAUSAM 3D Doppler Radar & RainViewer Composite Globe"
+              fallback={
+                <MapContainer
+                  center={mapCenter}
+                  zoom={leafletZoom}
+                  minZoom={2}
+                  maxZoom={11}
+                  worldCopyJump={true}
+                  zoomControl={false}
+                  attributionControl={false}
+                  scrollWheelZoom={false}
+                  style={{ width: '100%', height: '100%', background: activeBasemap.isLightSurface ? '#E5E7EB' : '#050811' }}
+                  className="z-0"
+                >
+                  <MapResizeHandler />
+                  <MapViewController center={mapCenter} zoom={leafletZoom} />
+                  <MapLockHandler isLocked={isMapLocked} />
+                  <MapProbeHandler isLocked={isMapLocked} onProbe={handleMapProbe} />
 
-              <TileLayer
-                key={`home-basemap-${activeBasemap.id}-${activeBasemap.styleId}`}
-                url={activeBasemap.baseUrl}
-                attribution={activeBasemap.attribution}
-                maxZoom={activeBasemap.maxZoom}
-                className={activeBasemap.className || ''}
-                eventHandlers={{
-                  tileerror: () => {
-                    basemapErrorsRef.current += 1;
-                    if (basemapErrorsRef.current >= 3 && !useBasemapFallback) {
-                      setUseBasemapFallback(true);
-                    }
-                  },
-                }}
-              />
-              {activeBasemap.referenceUrl && !useBasemapFallback && (
-                <TileLayer
-                  key={`home-basemap-ref-${activeBasemap.id}`}
-                  url={activeBasemap.referenceUrl}
-                  maxZoom={activeBasemap.maxZoom}
-                  opacity={0.82}
-                  zIndex={200}
-                />
-              )}
+                  <TileLayer
+                    key={`home-basemap-${activeBasemap.id}-${activeBasemap.styleId}`}
+                    url={activeBasemap.baseUrl}
+                    attribution={activeBasemap.attribution}
+                    maxZoom={activeBasemap.maxZoom}
+                    className={activeBasemap.className || ''}
+                    eventHandlers={{
+                      tileerror: () => {
+                        basemapErrorsRef.current += 1;
+                        if (basemapErrorsRef.current >= 3 && !useBasemapFallback) {
+                          setUseBasemapFallback(true);
+                        }
+                      },
+                    }}
+                  />
+                  {activeBasemap.referenceUrl && !useBasemapFallback && (
+                    <TileLayer
+                      key={`home-basemap-ref-${activeBasemap.id}`}
+                      url={activeBasemap.referenceUrl}
+                      maxZoom={activeBasemap.maxZoom}
+                      opacity={0.82}
+                      zIndex={200}
+                    />
+                  )}
 
-              <LeafletRadarCrossfadeLayer
-                visible={Boolean(activeTileUrl)}
-                tileUrl={activeTileUrl}
-                frameTimestamp={displayedTimestamp}
-                opacity={computedTileOpacity}
-                filterClass={computedTileFilterClass}
-                playbackSpeed={playback.speed}
-                maxNativeZoom={7}
-                maxZoom={11}
-                onLoadingChange={setIsTileLoading}
-                onTileError={setTileError}
-                onFrameSynced={(ts) => setSyncedFrameTimestamp(typeof ts === 'number' ? ts : null)}
-              />
+                  <LeafletRadarCrossfadeLayer
+                    visible={Boolean(activeTileUrl)}
+                    tileUrl={activeTileUrl}
+                    frameTimestamp={displayedTimestamp}
+                    opacity={computedTileOpacity}
+                    filterClass={computedTileFilterClass}
+                    playbackSpeed={playback.speed}
+                    maxNativeZoom={7}
+                    maxZoom={11}
+                    onLoadingChange={setIsTileLoading}
+                    onTileError={setTileError}
+                    onFrameSynced={(ts) => setSyncedFrameTimestamp(typeof ts === 'number' ? ts : null)}
+                  />
 
-              {/* DWR Station Range Ring & Marker */}
-              {viewMode === 'station' && (
-                <Circle
-                  center={[currentStation.lat, currentStation.lng]}
-                  radius={currentStation.rangeKm * 1000}
-                  pathOptions={{
-                    color: '#3B82F6',
-                    fillColor: '#3B82F6',
-                    fillOpacity: 0.05,
-                    weight: 1.5,
-                    dashArray: '4, 5',
-                  }}
-                />
-              )}
+                  {viewMode === 'station' && (
+                    <Circle
+                      center={[currentStation.lat, currentStation.lng]}
+                      radius={currentStation.rangeKm * 1000}
+                      pathOptions={{
+                        color: '#3B82F6',
+                        fillColor: '#3B82F6',
+                        fillOpacity: 0.05,
+                        weight: 1.5,
+                        dashArray: '4, 5',
+                      }}
+                    />
+                  )}
 
-              {viewMode === 'station' && stationDivIcon && (
-                <Marker position={[currentStation.lat, currentStation.lng]} icon={stationDivIcon}>
-                  <Popup className="custom-radar-popup">
-                    <div className="text-xs p-1">
-                      <strong className="block text-[var(--m-accent)]">DWR {currentStation.city}</strong>
-                      <div className="text-[#333] text-[10px] mt-0.5">
-                        {currentStation.model} · {currentStation.band}
-                      </div>
-                      <div className="text-[#666] text-[9px]">
-                        Surveillance Radius: {currentStation.rangeKm} km
-                      </div>
-                    </div>
-                  </Popup>
-                </Marker>
-              )}
+                  {viewMode === 'station' && stationDivIcon && (
+                    <Marker position={[currentStation.lat, currentStation.lng]} icon={stationDivIcon}>
+                      <Popup className="custom-radar-popup">
+                        <div className="text-xs p-1">
+                          <strong className="block text-[var(--m-accent)]">DWR {currentStation.city}</strong>
+                          <div className="text-[#CBD5E1] text-[10px] mt-0.5">
+                            {currentStation.model} · {currentStation.band}
+                          </div>
+                          <div className="text-[#94A3B8] text-[9px]">
+                            Surveillance Radius: {currentStation.rangeKm} km
+                          </div>
+                        </div>
+                      </Popup>
+                    </Marker>
+                  )}
 
-              {/* Strictly Geodetic Probed Coordinate Marker */}
-              {probedPoint && probeDivIcon && (
-                <Marker position={[probedPoint.lat, probedPoint.lng]} icon={probeDivIcon}>
-                  <Popup>
-                    <div className="text-xs p-1 max-w-[220px]">
-                      <strong className="block text-[#1D4ED8]">Geodetic Range Probe</strong>
-                      <div className="text-[10px] text-[#333] mt-0.5 font-mono">
-                        {formatCoordinatePair(probedPoint.lat, probedPoint.lng, 3)}
-                      </div>
-                      <div className="text-[10px] text-[#222] mt-1 font-mono font-semibold">
-                        {probedPoint.distanceKm} km @ {probedPoint.bearing}° {probedPoint.compass} from DWR {currentStation.city}
-                      </div>
-                      <div className="text-[9px] text-[#555] mt-0.5">
-                        {probedPoint.withinCoverage
-                          ? `Within ${currentStation.rangeKm} km DWR coverage`
-                          : `Outside ${currentStation.rangeKm} km station radius`}
-                      </div>
-                    </div>
-                  </Popup>
-                </Marker>
-              )}
+                  {probedPoint && probeDivIcon && (
+                    <Marker position={[probedPoint.lat, probedPoint.lng]} icon={probeDivIcon}>
+                      <Popup>
+                        <div className="text-xs p-1 max-w-[220px]">
+                          <strong className="block text-[#60A5FA]">Geodetic Range Probe</strong>
+                          <div className="text-[10px] text-[#CBD5E1] mt-0.5 font-mono">
+                            {formatCoordinatePair(probedPoint.lat, probedPoint.lng, 3)}
+                          </div>
+                          <div className="text-[10px] text-[#F8FAFC] mt-1 font-mono font-semibold">
+                            {probedPoint.distanceKm} km @ {probedPoint.bearing}° {probedPoint.compass} from DWR {currentStation.city}
+                          </div>
+                          <div className="text-[9px] text-[#94A3B8] mt-0.5">
+                            {probedPoint.withinCoverage
+                              ? `Within ${currentStation.rangeKm} km DWR coverage`
+                              : `Outside ${currentStation.rangeKm} km station radius`}
+                          </div>
+                        </div>
+                      </Popup>
+                    </Marker>
+                  )}
 
-              <ZoomControl position="topright" />
-            </MapContainer>
+                  <ZoomControl position="topright" />
+                </MapContainer>
+              }
+            />
 
             {/* Top-Left Timestamp & Sweep Inspector Trigger */}
             <button
@@ -924,7 +1083,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
               data-synced-timestamp={syncedFrameTimestamp ?? ''}
               onClick={handleLatestEchoAction}
               title="Inspect composite sweep metadata or jump to latest frame"
-              className="absolute top-3 left-3 bg-[#101820]/95 border border-[#354653] hover:border-[var(--m-accent)] px-3 py-1.5 rounded-lg text-xs flex items-center gap-2 z-[520] backdrop-blur-sm cursor-pointer transition-colors group shadow-lg max-w-[calc(100%-96px)]"
+              className="absolute top-3 left-3 bg-[#050811]/92 border border-[#94A3B8]/28 hover:border-[var(--m-accent)] px-3 py-1.5 rounded-lg text-xs flex items-center gap-2 z-[520] backdrop-blur-sm cursor-pointer transition-colors group shadow-lg max-w-[calc(100%-210px)]"
             >
               <span
                 className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${

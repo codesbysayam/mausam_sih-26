@@ -1,8 +1,7 @@
 import React from 'react';
 import {
-  MapPin,
+  Navigation,
   Compass,
-  RefreshCw,
   CheckCircle2,
   AlertTriangle,
   Loader2,
@@ -56,24 +55,27 @@ export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
 
   const isGpsActive = locationSource === 'DEVICE_GPS';
 
-  let iconNode = <MapPin className="w-4 h-4 text-[var(--m-accent)]" />;
+  let iconNode = <Navigation className="w-4 h-4 text-[var(--m-accent)] stroke-[1.9]" aria-hidden="true" />;
   let labelText = isCompact ? 'Locate Me' : 'Use My Current Location';
 
   if (isLocating || activePhase === 'locating') {
-    iconNode = <Loader2 className="w-4 h-4 text-[var(--m-accent)] animate-spin" />;
-    labelText = isCompact ? 'Locating…' : 'Locating you…';
+    iconNode = <Loader2 className="w-4 h-4 text-[var(--m-accent)] animate-spin motion-reduce:animate-none" aria-hidden="true" />;
+    labelText = isCompact ? 'Locating…' : 'Requesting location…';
+  } else if (activePhase === 'refining') {
+    iconNode = <Loader2 className="w-4 h-4 text-[var(--m-accent)] animate-spin motion-reduce:animate-none" aria-hidden="true" />;
+    labelText = isCompact ? 'Refining…' : 'Refining accuracy…';
   } else if (activePhase === 'geocoding') {
-    iconNode = <Compass className="w-4 h-4 text-[var(--m-ok)] animate-spin" />;
-    labelText = isCompact ? 'Resolving…' : 'Resolving station…';
+    iconNode = <Compass className="w-4 h-4 text-[var(--m-accent)] animate-spin motion-reduce:animate-none" aria-hidden="true" />;
+    labelText = isCompact ? 'Resolving…' : 'Resolving place name…';
   } else if (activePhase === 'success') {
-    iconNode = <CheckCircle2 className="w-4 h-4 text-[var(--m-ok)]" />;
-    labelText = isCompact ? 'Detected' : 'Location Detected';
+    iconNode = <CheckCircle2 className="w-4 h-4 text-[var(--m-accent)]" aria-hidden="true" />;
+    labelText = isCompact ? 'Located' : 'Location Acquired';
   } else if (activePhase === 'error' || locateError) {
-    iconNode = <AlertTriangle className="w-4 h-4 text-[var(--m-danger)]" />;
+    iconNode = <AlertTriangle className="w-4 h-4 text-[var(--m-danger)]" aria-hidden="true" />;
     labelText = isCompact ? 'Failed' : 'Location Unavailable';
   } else if (isGpsActive) {
-    iconNode = <RefreshCw className="w-4 h-4 text-[var(--m-accent)]" />;
-    labelText = isCompact ? 'Refresh GPS' : 'Refresh Current Location';
+    iconNode = <Navigation className="w-4 h-4 text-[var(--m-accent)] stroke-[1.9]" aria-hidden="true" />;
+    labelText = isCompact ? 'Refresh Location' : 'Refresh Device Location';
   }
 
   let baseStyle = '';
@@ -105,8 +107,8 @@ export const UseMyLocationButton: React.FC<UseMyLocationButtonProps> = ({
         aria-busy={isLocating}
         title={
           isGpsActive
-            ? 'Click to refresh your current GPS weather observation'
-            : 'Detect your current location using browser GPS'
+            ? 'Click to refresh your device location weather observation'
+            : 'Use your current device location'
         }
         className={`inline-flex items-center gap-2 px-3.5 min-h-[44px] sm:min-h-[38px] rounded-xl text-xs font-semibold tracking-tight transition-colors cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed select-none ${baseStyle} ${className}`}
       >

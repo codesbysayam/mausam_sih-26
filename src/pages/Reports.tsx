@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { scrollElementIntoView } from '../utils/scrollBehavior';
 import { WeatherDataBundle } from '../services/weatherService';
 import { LocationRecord } from '../types';
 import { OFFICIAL_PUBLICATIONS, MeteorologicalPublication } from '../data/reportsAndArticles';
@@ -290,7 +291,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
     setSelectedCategory('ALL');
     const el = document.getElementById('reports-search-filter-system');
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      scrollElementIntoView(el, { block: 'start' });
     }
   };
 

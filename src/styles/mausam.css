@@ -504,10 +504,16 @@ h3, .h3 {
 .mausam-scroll-strip {
   display: flex;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
-  scroll-behavior: smooth;
   scroll-snap-type: x mandatory;
   scrollbar-width: thin;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mausam-scroll-strip {
+    scroll-behavior: smooth;
+  }
 }
 
 .mausam-scroll-strip > * {

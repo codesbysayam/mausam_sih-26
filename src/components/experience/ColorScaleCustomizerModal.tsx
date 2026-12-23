@@ -4,9 +4,11 @@
 // Temperature, and Rain with live preview, persistence, and defaults reset.
 // ====================================================================
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Palette, RotateCcw, Save, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useModalA11y } from '../../hooks/useModalA11y';
 import {
   buildGradientCss,
   cloneStops,
@@ -51,16 +53,14 @@ export const ColorScaleCustomizerModal: React.FC<ColorScaleCustomizerModalProps>
     setFeedback(null);
   }, [isOpen, initialOverlayId, customScales]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useModalA11y({
+    isOpen,
+    onClose,
+    containerRef: dialogRef,
+    lockScroll: true,
+  });
 
   const activeDef = DEFAULT_OVERLAY_SCALES[selectedId];
   const isCustomActive = Boolean(customScales[selectedId]);
@@ -108,25 +108,31 @@ export const ColorScaleCustomizerModal: React.FC<ColorScaleCustomizerModalProps>
     setFeedback(`Reset ${activeDef.label.toLowerCase()} scale to defaults.`);
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <div
-          className="fixed inset-0 z-[90] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="mausam-color-scale-title"
+          className="mausam-dialog-backdrop"
+          role="presentation"
         >
           <motion.div
             initial={reducedMotion ? { opacity: 1 } : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0 }}
             transition={{ duration: reducedMotion ? 0 : MAUSAM_MOTION.duration.fast }}
-            className="absolute inset-0 bg-[#04070D]/76 backdrop-blur-sm"
+            className="absolute inset-0"
             onClick={onClose}
+            aria-hidden="true"
           />
 
           <motion.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mausam-color-scale-title"
+            tabIndex={-1}
             initial={reducedMotion ? { opacity: 1 } : { opacity: 0, y: 12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reducedMotion ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
@@ -134,7 +140,7 @@ export const ColorScaleCustomizerModal: React.FC<ColorScaleCustomizerModalProps>
               duration: reducedMotion ? 0 : MAUSAM_MOTION.duration.normal,
               ease: MAUSAM_MOTION.ease.out,
             }}
-            className="relative z-10 w-full max-w-[460px] rounded-2xl border border-[#94A3B8]/20 bg-[#0C1220]/96 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col max-h-[88dvh]"
+            className="mausam-dialog-panel relative z-10 w-[min(460px,100%)] rounded-2xl border border-[#94A3B8]/20 bg-[#0C1220]/96 backdrop-blur-xl shadow-2xl overflow-hidden flex flex-col"
           >
             {/* Header */}
             <div className="px-4 py-3.5 border-b border-[#94A3B8]/16 flex items-center justify-between gap-3 bg-[#131B2E]/65">
@@ -317,7 +323,8 @@ export const ColorScaleCustomizerModal: React.FC<ColorScaleCustomizerModalProps>
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };
 

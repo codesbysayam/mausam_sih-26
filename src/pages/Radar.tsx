@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { scrollElementIntoView } from '../utils/scrollBehavior';
 import { RefreshCw, Navigation, MapPin } from 'lucide-react';
 import { LocationRecord } from '../types';
 import { LocatingPhase } from '../services/geolocationService';
@@ -28,6 +29,26 @@ import { formatTimestampIST } from '../services/providers/providerStatus';
 import { formatCoordinatePair } from '../../shared/weatherContract';
 import { formatLocationShort } from '../utils/locationFormatter';
 import { SectionReveal } from '../motion';
+import { ALL_INDIA_STATES_MET_PROFILES } from '../data/allIndiaStatesProfiles';
+import {
+  RadarMapLegendPanel,
+  type PrecipLevelId,
+  ALL_PRECIP_LEVEL_IDS,
+} from '../components/radar/RadarMapLegendPanel';
+import { RadarTimeLapseController } from '../components/radar/RadarTimeLapseController';
+import {
+  MapErrorOverlay,
+  MapLoadingOverlay,
+  MapOpacitySlider,
+} from '../components/maps';
+import {
+  UniversalGlobe,
+  type UniversalGlobeCircle,
+  type UniversalGlobeControls,
+  type UniversalGlobeMarker,
+  type UniversalGlobeRadarFilterMode,
+} from '../maps/core/UniversalGlobe';
+import type { GlobalMapProjection } from '../config/globalMapConfig';
 import {
   PageHeader,
   ProvenanceStatus,
@@ -52,6 +73,11 @@ export const RadarPage: React.FC<RadarPageProps> = ({
 }) => {
   const mapWorkspaceRef = useRef<HTMLDivElement>(null);
   const [mapControls, setMapControls] = useState<MausamMapControls | null>(null);
+  const [mapProjection, setMapProjection] = useState<GlobalMapProjection>('globe');
+  const [activePrecipLevels, setActivePrecipLevels] = useState<PrecipLevelId[]>(ALL_PRECIP_LEVEL_IDS);
+  const [isTileLoading, setIsTileLoading] = useState(false);
+  const [tileError, setTileError] = useState<string | null>(null);
+  const [syncedFrameTimestamp, setSyncedFrameTimestamp] = useState<number | null>(null);
 
   // Independent RADAR provider state
   const { state: radarProvider, refresh: refreshRadarProvider } = useProvider<RadarApiResponse>('RADAR');
@@ -245,7 +271,7 @@ export const RadarPage: React.FC<RadarPageProps> = ({
     setSelectedStation(station);
     setInspectedCoords(null);
     setViewMode('radar');
-    mapWorkspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollElementIntoView(mapWorkspaceRef.current, { block: 'start' });
   }, []);
 
   const handleMapClick = useCallback((lat: number, lng: number) => {
@@ -271,6 +297,147 @@ export const RadarPage: React.FC<RadarPageProps> = ({
   const coordinateSummary = selectedLocation
     ? `${formatLocationShort(selectedLocation)} · ${formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 2)}`
     : undefined;
+
+  const radarFilterMode = useMemo<UniversalGlobeRadarFilterMode>(() => {
+    if (activePrecipLevels.length === ALL_PRECIP_LEVEL_IDS.length) return 'all';
+    if (activePrecipLevels.length === 0) return 'none';
+    const hasTrace = activePrecipLevels.includes('trace');
+    const hasLight = activePrecipLevels.includes('light');
+    const hasMod = activePrecipLevels.includes('moderate');
+    const hasHeavy = activePrecipLevels.includes('heavy');
+    const hasIntense = activePrecipLevels.includes('intense');
+    const hasExtreme = activePrecipLevels.includes('extreme');
+    if (!hasTrace && !hasLight && !hasMod && (hasHeavy || hasIntense || hasExtreme)) return 'heavy-plus';
+    if (!hasTrace && !hasLight && (hasMod || hasHeavy || hasIntense || hasExtreme)) return 'mod-plus';
+    if (!hasHeavy && !hasIntense && !hasExtreme && (hasTrace || hasLight)) return 'trace-only';
+    return 'custom';
+  }, [activePrecipLevels]);
+
+  const effectiveRadarOpacity = useMemo(() => {
+    if (activePrecipLevels.length === 0) return 0;
+    if (activePrecipLevels.length === ALL_PRECIP_LEVEL_IDS.length) return radarOpacity;
+    return Math.max(0.28, (activePrecipLevels.length / ALL_PRECIP_LEVEL_IDS.length) * radarOpacity);
+  }, [activePrecipLevels, radarOpacity]);
+
+  const globeCenter = useMemo<[number, number]>(() => {
+    if (inspectedCoords) return [inspectedCoords.lat, inspectedCoords.lng];
+    if (viewMode === 'radar' && selectedStation) {
+      return [selectedStation.latitude, selectedStation.longitude];
+    }
+    return [22.2, 80.5];
+  }, [inspectedCoords, viewMode, selectedStation]);
+
+  const globeZoom = viewMode === 'radar' ? (inspectedCoords ? 6.2 : 5.4) : 4.2;
+
+  const globeCircles = useMemo<UniversalGlobeCircle[]>(() => {
+    if (viewMode !== 'radar' || !selectedStation) return [];
+    return [
+      {
+        id: `radar-station-ring-${selectedStation.id}`,
+        lat: selectedStation.latitude,
+        lng: selectedStation.longitude,
+        radiusKm: selectedStation.maxRangeKm || 250,
+        color: '#60A5FA',
+        fillColor: '#2563EB',
+        fillOpacity: 0.08,
+        strokeWidth: 1.8,
+        dashed: true,
+        label: `${selectedStation.name} (${selectedStation.maxRangeKm || 250} km)`,
+      },
+    ];
+  }, [viewMode, selectedStation]);
+
+  const globeMarkers = useMemo<UniversalGlobeMarker[]>(() => {
+    if (viewMode === 'radar') {
+      const list: UniversalGlobeMarker[] = OFFICIAL_RADAR_STATIONS.map((st) => {
+        const isSel = st.id === selectedStation.id;
+        return {
+          id: st.id,
+          lat: st.latitude,
+          lng: st.longitude,
+          color: isSel ? '#60A5FA' : '#3B82F6',
+          radius: isSel ? 6.5 : 4.5,
+          label: isSel ? st.name.replace(' DWR', '') : '',
+          subtitle: `${st.state || 'India'} · ${st.band}`,
+          details: [
+            { label: 'Station ID', value: st.id },
+            { label: 'Range', value: `${st.maxRangeKm || 250} km` },
+            { label: 'Coords', value: formatCoordinatePair(st.latitude, st.longitude, 3) },
+          ],
+        };
+      });
+      if (inspectedCoords) {
+        list.push({
+          id: 'radar-inspected-point',
+          lat: inspectedCoords.lat,
+          lng: inspectedCoords.lng,
+          color: '#FBBF24',
+          radius: 6,
+          selected: true,
+          label: 'Inspected Point',
+          subtitle: formatCoordinatePair(inspectedCoords.lat, inspectedCoords.lng, 3),
+        });
+      }
+      return list;
+    }
+
+    const refMap = new Map(INDIA_WEATHER_DATA.map((st) => [st.name.toLowerCase(), st]));
+    return ALL_INDIA_STATES_MET_PROFILES.map((profile) => {
+      const data = refMap.get(profile.name.toLowerCase());
+      const isSel = profile.name.toLowerCase() === selectedStateName.toLowerCase();
+      let color = '#3B82F6';
+      let readout = '—';
+      if (activeMetric === 'temperature' && typeof data?.temperature === 'number') {
+        readout = `${Math.round(data.temperature)}°C`;
+        color = data.temperature >= 36 ? '#EF4444' : data.temperature >= 28 ? '#F97316' : '#60A5FA';
+      } else if (activeMetric === 'rainfall' && typeof data?.rainfall === 'number') {
+        readout = `${data.rainfall.toFixed(1)} mm`;
+        color = data.rainfall >= 20 ? '#EF4444' : data.rainfall >= 5 ? '#F59E0B' : '#3B82F6';
+      } else if (activeMetric === 'humidity' && typeof data?.humidity === 'number') {
+        readout = `${Math.round(data.humidity)}%`;
+        color = data.humidity >= 80 ? '#38BDF8' : data.humidity >= 50 ? '#60A5FA' : '#F59E0B';
+      } else if (activeMetric === 'wind' && typeof data?.windSpeed === 'number') {
+        readout = `${Math.round(data.windSpeed)} km/h`;
+        color = data.windSpeed >= 25 ? '#F97316' : '#60A5FA';
+      } else if (activeMetric === 'aqi' && typeof data?.aqi === 'number') {
+        readout = `AQI ${data.aqi}`;
+        color = data.aqi >= 200 ? '#EF4444' : data.aqi >= 100 ? '#F59E0B' : '#60A5FA';
+      } else if (activeMetric === 'warnings') {
+        readout = data?.condition || 'Reference';
+        color = '#F59E0B';
+      }
+      return {
+        id: `state:${profile.name}`,
+        lat: profile.lat,
+        lng: profile.lng,
+        color: isSel ? '#FBBF24' : color,
+        radius: isSel ? 7 : 5,
+        label: isSel ? `${profile.name}${readout !== '—' ? ` · ${readout}` : ''}` : '',
+        subtitle: `${profile.capital} · Reference Baseline`,
+        details: [
+          { label: 'Metric', value: readout },
+          { label: 'RMC/MC', value: profile.rmcMc },
+          { label: 'Radar', value: profile.primaryRadar },
+        ],
+      };
+    });
+  }, [viewMode, selectedStation, inspectedCoords, selectedStateName, activeMetric]);
+
+  const handleGlobeControlsReady = useCallback((controls: UniversalGlobeControls | null) => {
+    if (!controls) {
+      setMapControls(null);
+      return;
+    }
+    setMapControls({
+      zoomIn: controls.zoomIn,
+      zoomOut: controls.zoomOut,
+      resetView: controls.resetView,
+      fitIndia: () => controls.flyTo(22.2, 80.5, 4.2),
+      flyTo: (lat, lng, z) => controls.flyTo(lat, lng, z),
+      toggleLock: handleToggleLock,
+      isLocked: isMapLocked,
+    });
+  }, [handleToggleLock, isMapLocked]);
 
   return (
     <div className="flex flex-col gap-5 w-full text-[var(--m-text-primary)]">
@@ -383,63 +550,177 @@ export const RadarPage: React.FC<RadarPageProps> = ({
                 hideMetricSelector={true}
               />
 
-              <div className="relative border-x border-[var(--m-border)] bg-[var(--m-surface-inset)] flex-1 min-h-[440px] md:min-h-[540px] lg:min-h-[640px]">
-                <MausamMap
-                  viewMode={viewMode}
-                  activeMetric={activeMetric}
-                  basemapStyle={basemapStyle}
-                  onBasemapStyleChange={setBasemapStyle}
-                  radarOpacity={radarOpacity}
-                  onRadarOpacityChange={setRadarOpacity}
-                  selectedState={selectedStateName}
-                  onSelectState={(state) => {
-                    setSelectedStateName(state.name);
-                    setInspectedCoords(null);
-                  }}
-                  selectedStation={selectedStation}
-                  onSelectStation={(st) => {
-                    setSelectedStation(st);
-                    setInspectedCoords(null);
-                  }}
-                  radarTileUrl={currentTileUrl}
-                  userCoords={
+              <div className="relative border-x border-[var(--m-border)] bg-[#050811] flex-1 h-[480px] md:h-[560px] lg:h-[640px] min-h-[440px]">
+                <UniversalGlobe
+                  center={globeCenter}
+                  zoom={globeZoom}
+                  cameraNonce={`${viewMode}:${selectedStation.id}:${inspectedCoords ? `${inspectedCoords.lat.toFixed(2)},${inspectedCoords.lng.toFixed(2)}` : 'none'}`}
+                  projection={mapProjection}
+                  onProjectionChange={setMapProjection}
+                  showModeSwitch={true}
+                  showZoomControls={true}
+                  locked={isMapLocked}
+                  radarTileUrl={viewMode === 'radar' ? currentTileUrl : null}
+                  radarTimestamp={viewMode === 'radar' ? radarPlayback.currentFrame?.time ?? null : null}
+                  radarOpacity={effectiveRadarOpacity}
+                  radarPlaybackSpeed={radarPlayback.speed as 0.5 | 1 | 1.5 | 2 | 4}
+                  radarVisible={viewMode === 'radar' && Boolean(currentTileUrl)}
+                  radarFilterMode={radarFilterMode}
+                  onRadarLoadingChange={setIsTileLoading}
+                  onRadarError={setTileError}
+                  onRadarFrameSynced={setSyncedFrameTimestamp}
+                  circles={globeCircles}
+                  markers={globeMarkers}
+                  selectedLocation={
                     hasSelectedCoords && selectedLocation
-                      ? { lat: selectedLocation.lat, lng: selectedLocation.lng }
+                      ? {
+                          lat: selectedLocation.lat,
+                          lng: selectedLocation.lng,
+                          label: formatLocationShort(selectedLocation),
+                        }
                       : null
                   }
-                  selectedLocationLabel={
-                    selectedLocation ? formatLocationShort(selectedLocation) : undefined
+                  onMapClick={(clickLat, clickLng) => {
+                    if (!isMapLocked) handleMapClick(clickLat, clickLng);
+                  }}
+                  onMarkerClick={(marker) => {
+                    if (viewMode === 'radar') {
+                      const st = OFFICIAL_RADAR_STATIONS.find((s) => s.id === marker.id);
+                      if (st) {
+                        setSelectedStation(st);
+                        setInspectedCoords(null);
+                      }
+                    } else if (marker.id.startsWith('state:')) {
+                      const stateName = marker.id.slice('state:'.length);
+                      setSelectedStateName(stateName);
+                      setInspectedCoords(null);
+                    }
+                  }}
+                  onControlsReady={handleGlobeControlsReady}
+                  ariaLabel="MAUSAM 3D Doppler Radar and Synoptic Globe"
+                  fallback={
+                    <MausamMap
+                      viewMode={viewMode}
+                      activeMetric={activeMetric}
+                      basemapStyle={basemapStyle}
+                      onBasemapStyleChange={setBasemapStyle}
+                      radarOpacity={radarOpacity}
+                      onRadarOpacityChange={setRadarOpacity}
+                      selectedState={selectedStateName}
+                      onSelectState={(state) => {
+                        setSelectedStateName(state.name);
+                        setInspectedCoords(null);
+                      }}
+                      selectedStation={selectedStation}
+                      onSelectStation={(st) => {
+                        setSelectedStation(st);
+                        setInspectedCoords(null);
+                      }}
+                      radarTileUrl={currentTileUrl}
+                      userCoords={
+                        hasSelectedCoords && selectedLocation
+                          ? { lat: selectedLocation.lat, lng: selectedLocation.lng }
+                          : null
+                      }
+                      selectedLocationLabel={
+                        selectedLocation ? formatLocationShort(selectedLocation) : undefined
+                      }
+                      inspectedCoords={inspectedCoords}
+                      onMapClick={handleMapClick}
+                      onControlsReady={setMapControls}
+                      isLocked={isMapLocked}
+                      onToggleLock={handleToggleLock}
+                      sectorName={currentSectorName}
+                      heightClass="h-full min-h-[440px] md:min-h-[540px] lg:min-h-[640px]"
+                      showRadarLegend={viewMode === 'radar'}
+                      showTimeLapseControl={viewMode === 'radar'}
+                      timeLapseFrames={radarPlayback.frames}
+                      activeFrameIndex={radarPlayback.currentIndex}
+                      onChangeFrame={(idx) => {
+                        radarPlayback.pause();
+                        radarPlayback.seek(idx);
+                      }}
+                      onResetPlayback={radarPlayback.reset}
+                      isPlaying={radarPlayback.isPlaying}
+                      onTogglePlay={radarPlayback.togglePlay}
+                      playbackSpeed={radarPlayback.speed}
+                      onChangeSpeed={radarPlayback.changeSpeed}
+                      loop={radarPlayback.loop}
+                      onToggleLoop={radarPlayback.toggleLoop}
+                      timeSpan={timeSpan}
+                      onChangeTimeSpan={(span) => {
+                        radarPlayback.pause();
+                        setTimeSpan(span);
+                      }}
+                      motionVector={radarData?.motionVector}
+                      dataStatus={currentDataStatus}
+                    />
                   }
-                  inspectedCoords={inspectedCoords}
-                  onMapClick={handleMapClick}
-                  onControlsReady={setMapControls}
-                  isLocked={isMapLocked}
-                  onToggleLock={handleToggleLock}
-                  sectorName={currentSectorName}
-                  heightClass="h-full min-h-[440px] md:min-h-[540px] lg:min-h-[640px]"
-                  showRadarLegend={viewMode === 'radar'}
-                  showTimeLapseControl={viewMode === 'radar'}
-                  timeLapseFrames={radarPlayback.frames}
-                  activeFrameIndex={radarPlayback.currentIndex}
-                  onChangeFrame={(idx) => {
-                    radarPlayback.pause();
-                    radarPlayback.seek(idx);
-                  }}
-                  onResetPlayback={radarPlayback.reset}
-                  isPlaying={radarPlayback.isPlaying}
-                  onTogglePlay={radarPlayback.togglePlay}
-                  playbackSpeed={radarPlayback.speed}
-                  onChangeSpeed={radarPlayback.changeSpeed}
-                  loop={radarPlayback.loop}
-                  onToggleLoop={radarPlayback.toggleLoop}
-                  timeSpan={timeSpan}
-                  onChangeTimeSpan={(span) => {
-                    radarPlayback.pause();
-                    setTimeSpan(span);
-                  }}
-                  motionVector={radarData?.motionVector}
-                  dataStatus={currentDataStatus}
-                />
+                >
+                  {viewMode === 'radar' && (
+                    <>
+                      <div
+                        data-synced-timestamp={syncedFrameTimestamp ?? ''}
+                        className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-lg bg-[#050811]/90 border border-[#94A3B8]/25 backdrop-blur-md text-xs font-mono flex items-center gap-2 max-w-[calc(100%-210px)]"
+                      >
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-[#3B82F6]/20 text-[#93C5FD]">
+                          {radarPlayback.currentFrame?.relativeLabel?.startsWith('+') ? 'NOWCAST' : 'OBSERVED'}
+                        </span>
+                        <span className="text-[#F8FAFC] font-semibold truncate tabular-nums">
+                          {currentObsTimestamp}
+                        </span>
+                      </div>
+
+                      <div className="absolute bottom-[116px] sm:bottom-[104px] left-3 z-20">
+                        <MapOpacitySlider
+                          opacity={radarOpacity}
+                          onChange={setRadarOpacity}
+                          label="Radar Opacity"
+                        />
+                      </div>
+
+                      <RadarMapLegendPanel
+                        initialMetric="all"
+                        positionClass="bottom-[116px] sm:bottom-[104px] right-3"
+                        activePrecipLevels={activePrecipLevels}
+                        onPrecipLevelsChange={setActivePrecipLevels}
+                        sectorName={currentSectorName}
+                        stationName={selectedStation.name}
+                        timestamp={radarPlayback.currentFrame?.time}
+                      />
+
+                      <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20">
+                        <RadarTimeLapseController
+                          frames={radarPlayback.frames}
+                          activeFrameIndex={radarPlayback.currentIndex}
+                          onChangeFrame={(idx) => {
+                            radarPlayback.pause();
+                            radarPlayback.seek(idx);
+                          }}
+                          isPlaying={radarPlayback.isPlaying}
+                          onTogglePlay={radarPlayback.togglePlay}
+                          onReset={radarPlayback.reset}
+                          playbackSpeed={radarPlayback.speed}
+                          onChangeSpeed={radarPlayback.changeSpeed}
+                          loop={radarPlayback.loop}
+                          onToggleLoop={radarPlayback.toggleLoop}
+                          timeSpan={timeSpan}
+                          onChangeTimeSpan={(span) => {
+                            radarPlayback.pause();
+                            setTimeSpan(span);
+                          }}
+                          motionVector={radarData?.motionVector}
+                          dataStatus={currentDataStatus}
+                          isFrameLoading={isTileLoading}
+                          isCollapsible={true}
+                        />
+                      </div>
+
+                      <MapLoadingOverlay visible={isTileLoading} label="Syncing radar frame…" />
+                      <MapErrorOverlay message={tileError} onRetry={() => setTileError(null)} />
+                    </>
+                  )}
+                </UniversalGlobe>
               </div>
 
               <MapLegendBar

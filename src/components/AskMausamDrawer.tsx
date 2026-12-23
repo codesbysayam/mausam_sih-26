@@ -4,8 +4,10 @@
 // Hosts the canonical Tool-Grounded Meteorological Assistant Panel
 // ====================================================================
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
+import { useModalA11y } from '../hooks/useModalA11y';
 import { CurrentWeather, WeatherStation, LocationRecord } from '../types';
 import { WeatherDataBundle } from '../services/weatherService';
 import { AskMausamPanel, type SwitchLocationTarget } from './AskMausam/AskMausamPanel';
@@ -72,17 +74,6 @@ export const AskMausamDrawer: React.FC<AskMausamDrawerProps> = ({
     ]
   );
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
-
   const handleSwitchLocation = (target: SwitchLocationTarget) => {
     if (!onSelectLocation) return;
     const locName = typeof target === 'string' ? target : target.name;
@@ -118,15 +109,25 @@ export const AskMausamDrawer: React.FC<AskMausamDrawerProps> = ({
     });
   };
 
-  return (
+  const drawerRef = useRef<HTMLDivElement>(null);
+
+  useModalA11y({
+    isOpen,
+    onClose,
+    containerRef: drawerRef,
+    lockScroll: true,
+  });
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <div
           id="ask-mausam-drawer"
-          className="fixed inset-0 z-[80] overflow-hidden flex justify-end"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="ask-mausam-title"
+          style={{ zIndex: 'var(--z-dialog)' }}
+          className="fixed inset-0 overflow-hidden flex justify-end"
+          role="presentation"
         >
           <motion.div
             initial={{ opacity: 0 }}
@@ -139,11 +140,16 @@ export const AskMausamDrawer: React.FC<AskMausamDrawerProps> = ({
           />
 
           <motion.div
+            ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ask-mausam-title"
+            tabIndex={-1}
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ duration: MOTION_DURATION.STANDARD, ease: MOTION_EASE.CINEMATIC }}
-            className="relative w-full max-w-2xl bg-[var(--m-surface-inset)] h-full shadow-2xl flex flex-col z-10 border-l border-[var(--m-border)]"
+            className="relative w-full max-w-2xl bg-[var(--m-surface-inset)] h-[100dvh] shadow-2xl flex flex-col z-10 border-l border-[var(--m-border)]"
           >
             <AskMausamPanel
               currentLocation={memoizedLocation}
@@ -155,6 +161,7 @@ export const AskMausamDrawer: React.FC<AskMausamDrawerProps> = ({
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 };

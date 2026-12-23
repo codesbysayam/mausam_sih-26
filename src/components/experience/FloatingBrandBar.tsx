@@ -8,7 +8,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import {
   Search,
-  Navigation,
   AlertTriangle,
   ShieldCheck,
   SlidersHorizontal,
@@ -29,6 +28,7 @@ import {
   Map as MapIcon,
   Loader2,
 } from 'lucide-react';
+import { CurrentLocationButton } from '../location/CurrentLocationButton';
 import type { LocationRecord, WeatherAlert } from '../../types';
 import {
   searchGlobalLocationsAsync,
@@ -120,7 +120,11 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
     const maxLeft = Math.max(12, window.innerWidth - popoverWidth - 12);
     const left = Math.min(Math.max(12, rect.left), maxLeft);
     const top = Math.min(rect.bottom + 8, Math.max(12, window.innerHeight - 120));
-    setSettingsAnchor({ top, left });
+    setSettingsAnchor((prev) =>
+      prev && Math.abs(prev.top - top) < 0.5 && Math.abs(prev.left - left) < 0.5
+        ? prev
+        : { top, left }
+    );
   }, []);
 
   const isLiveGpsMode =
@@ -179,15 +183,24 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
     setHighlightedIndex(0);
   }, [searchQuery, searchResults.length]);
 
-  // Keep portaled Explore settings popover anchored cleanly on resize/scroll
+  // Keep portaled Explore settings popover anchored cleanly via rAF-throttled passive listeners
   useEffect(() => {
     if (!isSettingsOpen || mode !== 'explore') return;
     syncSettingsAnchor();
-    window.addEventListener('resize', syncSettingsAnchor);
-    window.addEventListener('scroll', syncSettingsAnchor, true);
+    let rafId = 0;
+    const scheduleSync = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        syncSettingsAnchor();
+      });
+    };
+    window.addEventListener('resize', scheduleSync, { passive: true });
+    window.addEventListener('scroll', scheduleSync, { passive: true, capture: true });
     return () => {
-      window.removeEventListener('resize', syncSettingsAnchor);
-      window.removeEventListener('scroll', syncSettingsAnchor, true);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', scheduleSync);
+      window.removeEventListener('scroll', scheduleSync, { capture: true });
     };
   }, [isSettingsOpen, mode, syncSettingsAnchor]);
 
@@ -331,10 +344,11 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
   return (
     <header
       ref={headerRef}
+      style={{ zIndex: 'var(--z-header)' }}
       className={
         isExplore
-          ? 'explore-brand-bar fixed z-40 pointer-events-none safe-area-top'
-          : 'sticky top-0 z-40 w-full bg-[var(--m-surface-1)]/95 backdrop-blur-md border-b border-[var(--m-border)] safe-area-top'
+          ? 'explore-brand-bar fixed pointer-events-none safe-area-top'
+          : 'sticky top-0 w-full bg-[var(--m-surface-1)]/95 backdrop-blur-md border-b border-[var(--m-border)] safe-area-top'
       }
       role="banner"
     >
@@ -450,23 +464,17 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
               {isSearchingGlobal && (
                 <Loader2 className="w-3.5 h-3.5 text-[var(--m-accent)] animate-spin shrink-0" />
               )}
-              <button
-                type="button"
-                onClick={async () => {
+              <CurrentLocationButton
+                variant="inline"
+                onLocated={(res) => {
                   setSearchQuery('');
                   setRemoteSearchResults([]);
                   setIsSearchOpen(false);
-                  const res = await onDetectLocation(true);
-                  if (res && typeof res.lat === 'number' && typeof res.lng === 'number') {
+                  if (typeof res.lat === 'number' && typeof res.lng === 'number') {
                     flyCameraTo(res.lat, res.lng, 2.9, 10.5);
                   }
                 }}
-                title="Detect GPS location"
-                aria-label="Detect my location via GPS"
-                className="min-w-[36px] min-h-[36px] sm:min-w-[28px] sm:min-h-[28px] flex items-center justify-center rounded-full text-[#60A5FA] hover:bg-[#2563EB]/20 transition-colors cursor-pointer shrink-0 m-focus-ring"
-              >
-                <Navigation className={`w-3.5 h-3.5 ${isLocating ? 'animate-spin' : ''}`} />
-              </button>
+              />
             </div>
 
             <AnimatePresence>
@@ -647,8 +655,9 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                             position: 'fixed',
                             top: `${settingsAnchor.top}px`,
                             left: `${settingsAnchor.left}px`,
+                            zIndex: 'var(--z-popover)',
                           }}
-                          className="w-[min(300px,calc(100vw-24px))] max-h-[calc(100dvh-96px)] overflow-y-auto spatial-hud-surface-elevated rounded-[12px] p-3.5 z-[85] flex flex-col gap-3 text-xs border border-[#60A5FA]/35 bg-[#0C1220]/96 backdrop-blur-xl shadow-2xl pointer-events-auto"
+                          className="w-[min(300px,calc(100vw-24px))] max-h-[calc(100dvh-96px)] overflow-y-auto spatial-hud-surface-elevated rounded-[12px] p-3.5 flex flex-col gap-3 text-xs border border-[#60A5FA]/35 bg-[#0C1220]/96 backdrop-blur-xl shadow-2xl pointer-events-auto"
                         >
                           <div className="flex items-center justify-between border-b border-[var(--m-border)] pb-2">
                             <span className="font-semibold text-[var(--m-text-primary)]">
@@ -828,23 +837,17 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 {isSearchingGlobal && (
                   <Loader2 className="w-3.5 h-3.5 text-[#60A5FA] animate-spin shrink-0" />
                 )}
-                <button
-                  type="button"
-                  onClick={async () => {
+                <CurrentLocationButton
+                  variant="inline"
+                  onLocated={(res) => {
                     setSearchQuery('');
                     setRemoteSearchResults([]);
                     setIsSearchOpen(false);
-                    const res = await onDetectLocation(true);
-                    if (res && typeof res.lat === 'number' && typeof res.lng === 'number') {
+                    if (typeof res.lat === 'number' && typeof res.lng === 'number') {
                       flyCameraTo(res.lat, res.lng, 2.9, 10.5);
                     }
                   }}
-                  title="Detect GPS location"
-                  aria-label="Detect my location via GPS"
-                  className="min-w-[28px] min-h-[28px] flex items-center justify-center rounded-full text-[#60A5FA] hover:bg-[#2563EB]/20 transition-colors cursor-pointer shrink-0 m-focus-ring"
-                >
-                  <Navigation className={`w-3.5 h-3.5 ${isLocating ? 'animate-spin' : ''}`} />
-                </button>
+                />
               </div>
 
               <AnimatePresence>

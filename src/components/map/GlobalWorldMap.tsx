@@ -45,7 +45,11 @@ import {
   createMapLibreRadarCrossfadeController,
   type MapLibreRadarCrossfadeController,
 } from '../../utils/radarCrossfadeController';
-import { fixMapGlyphFonts, MAUSAM_MAP_FONT } from '../../utils/map/fixGlyphFonts';
+import {
+  fixMapGlyphFonts,
+  logGlyphDiagnostic,
+  MAUSAM_MAP_FONT,
+} from '../../utils/map/fixGlyphFonts';
 import { registerMissingStyleImageResolver } from '../../utils/map/missingStyleImageResolver';
 import { sanitizeWoodPatternLayers } from '../../utils/mapImageGuard';
 import {
@@ -916,8 +920,13 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         return;
       }
 
-      // Ignore glyph range misses or individual tile 404s once the basemap style is running
+      // Log permanent glyph range misses once in dev without reloading the healthy basemap
       if (normalized.includes('/fonts/') || normalized.includes('.pbf')) {
+        const urlMatch = msg.match(/https?:\/\/[^\s)]+\.pbf/);
+        logGlyphDiagnostic({
+          styleId: 'global-world-map',
+          url: urlMatch ? urlMatch[0] : msg,
+        });
         return;
       }
 
@@ -1876,7 +1885,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
   return (
     <div
-      className={`global-map-shell ${embedded ? 'global-map-shell--embedded' : ''}`}
+      className={`mausam-map-surface global-map-shell ${embedded ? 'global-map-shell--embedded' : ''}`}
       data-map-interactive="true"
     >
       <div

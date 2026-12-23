@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { scrollElementIntoView, scrollWindowToTop } from '../utils/scrollBehavior';
 import { useLanguage } from '../i18n/LanguageContext';
 import { ArrowLeft, AlertTriangle, FileText, CheckCircle2 } from 'lucide-react';
 import { DataPanel, PageHeader, SectionHeading } from '../components/ui/ObservatoryPrimitives';
@@ -11,7 +12,7 @@ export const TermsOfObservation: React.FC<TermsOfObservationProps> = ({ onNaviga
   const { t } = useLanguage();
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollWindowToTop();
     if (typeof window !== 'undefined' && (window as any).MausamSEO?.updateMeta) {
       (window as any).MausamSEO.updateMeta('/terms');
     }
@@ -20,7 +21,7 @@ export const TermsOfObservation: React.FC<TermsOfObservationProps> = ({ onNaviga
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
+      scrollElementIntoView(el);
     }
   };
 

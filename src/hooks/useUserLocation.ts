@@ -12,6 +12,7 @@ export type LocatingPhase =
   | 'idle'
   | 'prompting'
   | 'locating'
+  | 'refining'
   | 'geocoding'
   | 'success'
   | 'error';
@@ -70,6 +71,7 @@ export function useUserLocation(
   const selectLocation = useCallback(
     (loc: LocationRecord, source: 'DEVICE_GPS' | 'MANUAL_SEARCH' = 'MANUAL_SEARCH') => {
       selectionGenerationRef.current += 1;
+      geolocationService.cancelActiveRequest();
       const updated = locationService.setSelectedLocation(loc, source);
       setSelectedLocationState(updated);
       setLocationSource(source);
@@ -105,7 +107,16 @@ export function useUserLocation(
 
       try {
         setLocatePhase('locating');
-        const resolved: ResolvedUserLocation = await geolocationService.detectUserLocation(forceRefresh);
+        const resolved: ResolvedUserLocation = await geolocationService.detectUserLocation({
+          forceRefresh,
+          refine: true,
+          onCoordinatesAcquired: (coords, phase) => {
+            if (requestId !== selectionGenerationRef.current) return;
+            setLocatePhase(phase);
+            setAccuracyMeters(coords.accuracy);
+            setLastDetectedAt(new Date(coords.timestamp || Date.now()));
+          },
+        });
 
         // Ignore stale GPS result if user manually selected a location or triggered a newer refresh
         if (requestId !== selectionGenerationRef.current) {
@@ -170,6 +181,7 @@ export function useUserLocation(
 
   const clearSavedLocation = useCallback(() => {
     selectionGenerationRef.current += 1;
+    geolocationService.cancelActiveRequest();
     geolocationService.clearSavedLocation();
     locationService.clearSavedLocation();
     const fallback = locationService.getPrimaryLocation();

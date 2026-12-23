@@ -110,6 +110,7 @@ export const LocationProvider: React.FC<LocationProviderProps> = ({
   if (
     userLocation.isLocating ||
     userLocation.locatePhase === 'locating' ||
+    userLocation.locatePhase === 'refining' ||
     userLocation.locatePhase === 'prompting' ||
     userLocation.locatePhase === 'geocoding'
   ) {

@@ -6,6 +6,7 @@
 // ====================================================================
 
 import React, { useEffect, useRef } from 'react';
+import { acquireScrollLock, releaseScrollLock } from '../../hooks/useModalA11y';
 import {
   X,
   Home,
@@ -101,13 +102,12 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
       }
     };
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    acquireScrollLock();
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
       window.clearTimeout(timer);
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       window.removeEventListener('keydown', onKeyDown);
       previousFocusRef.current?.focus?.();
     };

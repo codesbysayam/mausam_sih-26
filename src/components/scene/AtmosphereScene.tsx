@@ -72,28 +72,41 @@ const _panForward = new THREE.Vector3();
 const _panRight = new THREE.Vector3();
 const _upAxis = new THREE.Vector3(0, 1, 0);
 
-function createSoftCloudFieldTexture(): THREE.CanvasTexture {
+function detectLowPowerMobile(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const lowCores = typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4;
+  const lowMemory = typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4;
+  const coarseMobile =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches &&
+    window.innerWidth <= 900;
+  return coarseMobile && (lowCores || lowMemory || typeof nav.deviceMemory === 'undefined');
+}
+
+function createSoftCloudFieldTexture(size: 512 | 1024 = 1024): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 1024;
+  canvas.width = size;
+  canvas.height = size;
+  const scale = size / 1024;
   const ctx = canvas.getContext('2d')!;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
   // Subtle deterministic tropospheric moisture corridors over Arabian Sea, Ghats, Bay of Bengal, Himalayas
   const wisps = [
-    { x: 0.34, y: 0.62, r: 160, a: 0.24 }, // Arabian Sea fetch
-    { x: 0.42, y: 0.56, r: 130, a: 0.28 }, // Konkan / Western Ghats
-    { x: 0.62, y: 0.54, r: 175, a: 0.30 }, // Bay of Bengal moisture plume
-    { x: 0.58, y: 0.38, r: 145, a: 0.24 }, // Gangetic delta & Northeast
-    { x: 0.47, y: 0.24, r: 155, a: 0.20 }, // Himalayan ridge veil
-    { x: 0.52, y: 0.72, r: 165, a: 0.22 }, // Equatorial Indian Ocean ITCZ
-    { x: 0.48, y: 0.46, r: 135, a: 0.18 }, // Central plateau
+    { x: 0.34, y: 0.62, r: 160 * scale, a: 0.24 }, // Arabian Sea fetch
+    { x: 0.42, y: 0.56, r: 130 * scale, a: 0.28 }, // Konkan / Western Ghats
+    { x: 0.62, y: 0.54, r: 175 * scale, a: 0.30 }, // Bay of Bengal moisture plume
+    { x: 0.58, y: 0.38, r: 145 * scale, a: 0.24 }, // Gangetic delta & Northeast
+    { x: 0.47, y: 0.24, r: 155 * scale, a: 0.20 }, // Himalayan ridge veil
+    { x: 0.52, y: 0.72, r: 165 * scale, a: 0.22 }, // Equatorial Indian Ocean ITCZ
+    { x: 0.48, y: 0.46, r: 135 * scale, a: 0.18 }, // Central plateau
   ];
 
   for (const w of wisps) {
     const cx = w.x * canvas.width;
     const cy = w.y * canvas.height;
-    const grad = ctx.createRadialGradient(cx, cy, 8, cx, cy, w.r);
+    const grad = ctx.createRadialGradient(cx, cy, Math.max(4, 8 * scale), cx, cy, w.r);
     grad.addColorStop(0, `rgba(240, 238, 231, ${w.a})`);
     grad.addColorStop(0.55, `rgba(195, 201, 197, ${w.a * 0.42})`);
     grad.addColorStop(1, 'rgba(195, 201, 197, 0)');
@@ -225,11 +238,13 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
     const width = container.clientWidth || window.innerWidth || 1280;
     const height = container.clientHeight || window.innerHeight || 720;
 
+    const isLowPowerMobile = detectLowPowerMobile();
+
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        powerPreference: 'high-performance',
+        antialias: !isSoftwareGl && !isLowPowerMobile,
+        powerPreference: isLowPowerMobile || latestRef.current.qualityTier === 'low' ? 'low-power' : 'high-performance',
         alpha: false,
       });
     } catch (err: any) {
@@ -240,7 +255,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
     const resolveEffectivePixelRatio = () => {
       const q = latestRef.current.qualityTier;
       const dpr = window.devicePixelRatio || 1;
-      if (q === 'low' || isSoftwareGl) return Math.min(dpr, 1.0);
+      if (q === 'low' || isSoftwareGl || isLowPowerMobile) return Math.min(dpr, 1.0);
       if (q === 'balanced' || q === 'auto') return Math.min(dpr, 1.5);
       return Math.min(dpr, 2.0);
     };
@@ -330,11 +345,13 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
 
     // 5. Geographically Grounded 3D India Relief Terrain Mesh
     const initQuality = latestRef.current.qualityTier;
-    const terrainSegments =
-      initQuality === 'low' || isSoftwareGl ? 64 : initQuality === 'high' ? 160 : 112;
-    const textureRes: 1024 | 2048 = initQuality === 'low' || isSoftwareGl ? 1024 : 2048;
+    const constrainQuality = initQuality === 'low' || isSoftwareGl || isLowPowerMobile;
+    const terrainSegments = constrainQuality ? 64 : initQuality === 'high' ? 160 : 112;
+    const textureRes: 1024 | 2048 = constrainQuality ? 1024 : 2048;
 
-    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy();
+    const maxAnisotropy = constrainQuality
+      ? Math.min(renderer.capabilities.getMaxAnisotropy(), 2)
+      : renderer.capabilities.getMaxAnisotropy();
     const terrainTexture = buildIndiaObservatoryTexture(textureRes, maxAnisotropy);
     const terrainGeo = buildIndiaTerrainGeometry(terrainSegments);
     const terrainMat = new THREE.MeshStandardMaterial({
@@ -364,7 +381,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
     scene.add(frameLine);
 
     // 6. Data-Driven Tropospheric Cloud Veil (Opacity bound strictly to live cloudCover %)
-    const cloudTexture = createSoftCloudFieldTexture();
+    const cloudTexture = createSoftCloudFieldTexture(constrainQuality ? 512 : 1024);
     const cloudGeo = new THREE.PlaneGeometry(WORLD_WIDTH * 0.96, WORLD_DEPTH * 0.96);
     cloudGeo.rotateX(-Math.PI / 2);
     const cloudMat = new THREE.MeshBasicMaterial({
@@ -1162,7 +1179,7 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
 
     const scheduleNextFrame = () => {
       if (disposed || isPageHidden) return;
-      const needsYield = isSoftwareGl || latestRef.current.qualityTier === 'low';
+      const needsYield = isSoftwareGl || isLowPowerMobile || latestRef.current.qualityTier === 'low';
       if (needsYield) {
         afterDraw(() => {
           if (!disposed && !isPageHidden) {
@@ -1211,7 +1228,11 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
       controls.target.z = THREE.MathUtils.clamp(controls.target.z, -15, 15);
 
       const particleRatio =
-        q === 'low' || isSoftwareGl ? 0.25 : q === 'balanced' || q === 'auto' ? 0.65 : 1.0;
+        q === 'low' || isSoftwareGl || isLowPowerMobile
+          ? 0.25
+          : q === 'balanced' || q === 'auto'
+            ? 0.65
+            : 1.0;
 
       windParticles.step(delta, particleRatio, !rm && !wfPaused);
 
@@ -1219,9 +1240,11 @@ export const AtmosphereScene: React.FC<AtmosphereSceneProps> = ({
         if (cloudPlane.visible) {
           cloudTexture.offset.x = (cloudTexture.offset.x + delta * 0.0032) % 1;
         }
-        const pulse = 1 + Math.sin(elapsed * 2.2) * 0.16;
-        towerPulse.scale.set(pulse, pulse, 1);
-        towerPulseMat.opacity = 0.48 - Math.sin(elapsed * 2.2) * 0.22;
+        if (!isLowPowerMobile) {
+          const pulse = 1 + Math.sin(elapsed * 2.2) * 0.16;
+          towerPulse.scale.set(pulse, pulse, 1);
+          towerPulseMat.opacity = 0.48 - Math.sin(elapsed * 2.2) * 0.22;
+        }
       }
 
       renderer.render(scene, camera);

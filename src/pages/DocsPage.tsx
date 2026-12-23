@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { scrollWindowToTop } from '../utils/scrollBehavior';
 import { useLanguage } from '../i18n/LanguageContext';
 import {
   FileText,
@@ -92,7 +93,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ onNavigateHome, initialDoc =
   const [copiedDoc, setCopiedDoc] = useState(false);
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollWindowToTop();
   }, [activeDoc]);
 
   const handleSelectDoc = (id: DocSection) => {

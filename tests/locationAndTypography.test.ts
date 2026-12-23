@@ -24,6 +24,7 @@ function installBrowserMocks(getCurrentPosition: any, fetchImpl?: typeof fetch) 
   Object.defineProperty(globalThis, 'window', {
     value: {
       navigator: nav,
+      isSecureContext: true,
       dispatchEvent: () => true,
     },
     configurable: true,
@@ -120,43 +121,29 @@ describe('locationAndTypography', () => {
     assert.equal(calls, 1);
   });
 
-  it('retries with high-accuracy options when the fast first stage times out', async () => {
+  it('requests fresh high-accuracy coordinates (maximumAge: 0, timeout: 30000) and surfaces TIMEOUT cleanly', async () => {
     const seenOptions: PositionOptions[] = [];
     installBrowserMocks(
-      (success: PositionCallback, error: PositionErrorCallback, options?: PositionOptions) => {
+      (_success: PositionCallback, error: PositionErrorCallback, options?: PositionOptions) => {
         if (options) seenOptions.push(options);
-        if (seenOptions.length === 1) {
-          error({
-            code: 3,
-            message: 'Timeout',
-            PERMISSION_DENIED: 1,
-            POSITION_UNAVAILABLE: 2,
-            TIMEOUT: 3,
-          });
-          return;
-        }
-        success({
-          coords: {
-            latitude: 20.2961,
-            longitude: 85.8245,
-            accuracy: 42,
-            altitude: null,
-            altitudeAccuracy: null,
-            heading: null,
-            speed: null,
-            toJSON: () => ({}),
-          },
-          timestamp: Date.now(),
-          toJSON: () => ({}),
+        error({
+          code: 3,
+          message: 'Timeout',
+          PERMISSION_DENIED: 1,
+          POSITION_UNAVAILABLE: 2,
+          TIMEOUT: 3,
         });
       }
     );
 
-    const coords = await geolocationService.getCurrentCoordinates();
-    assert.equal(seenOptions.length, 2);
-    assert.equal(seenOptions[0].enableHighAccuracy, false);
-    assert.equal(seenOptions[1].enableHighAccuracy, true);
-    assert.equal(coords.latitude, 20.2961);
+    await assert.rejects(
+      () => geolocationService.getCurrentCoordinates(),
+      (err: any) => err?.code === 'TIMEOUT'
+    );
+    assert.equal(seenOptions.length, 1);
+    assert.equal(seenOptions[0].enableHighAccuracy, true);
+    assert.equal(seenOptions[0].maximumAge, 0);
+    assert.equal(seenOptions[0].timeout, 30000);
   });
 
   it('preserves exact coordinates when reverse geocoding fails', async () => {

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
+import { scrollElementIntoView } from '../utils/scrollBehavior';
 import { Megaphone, RefreshCw, Volume2, X } from 'lucide-react';
 import { WeatherDataBundle } from '../services/weatherService';
 import { LocationRecord } from '../types';
@@ -165,7 +166,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
 
     const mapElement = document.getElementById('national-weather-alert-map-card');
     if (mapElement) {
-      mapElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      scrollElementIntoView(mapElement, { block: 'center' });
     }
   }, []);
 
@@ -175,7 +176,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
 
   const handleScrollToRegionalAlerts = useCallback(() => {
     if (regionalAlertsRef.current) {
-      regionalAlertsRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      scrollElementIntoView(regionalAlertsRef.current, { block: 'start' });
     }
   }, []);
 

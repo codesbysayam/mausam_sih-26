@@ -210,7 +210,8 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
   return (
     <section
       aria-label="Atmospheric Time Progression"
-      className="explore-forecast-timeline fixed bottom-3 left-2.5 right-2.5 md:left-1/2 md:right-auto md:-translate-x-1/2 z-[25] pointer-events-auto safe-area-bottom"
+      style={{ zIndex: 'var(--z-timeline)' }}
+      className="explore-forecast-timeline fixed bottom-3 left-2.5 right-2.5 md:left-1/2 md:right-auto md:-translate-x-1/2 pointer-events-auto safe-area-bottom"
     >
       <div className="spatial-hud-surface rounded-[14px] px-3 py-2 flex flex-col gap-1.5">
         {/* Row 1: Transport + Speed (left) & Provenance + Active Telemetry (right) */}

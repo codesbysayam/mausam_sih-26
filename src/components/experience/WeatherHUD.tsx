@@ -448,7 +448,8 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       {/* Desktop Right-Edge Collapsible HUD (positioned dynamically below wrapped header) */}
       <aside
         aria-label="Current Location Atmospheric HUD"
-        className="explore-weather-hud hidden md:flex fixed right-3 top-[68px] z-20 flex-col items-end gap-2 pointer-events-none"
+        style={{ zIndex: 'var(--z-floating-panels)' }}
+        className="explore-weather-hud hidden md:flex fixed right-3 top-[68px] flex-col items-end gap-2 pointer-events-none"
       >
         <AnimatePresence mode="wait" initial={false}>
         {isCollapsed ? (

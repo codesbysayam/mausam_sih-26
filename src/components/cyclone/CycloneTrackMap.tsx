@@ -22,8 +22,16 @@ import {
 } from '../../utils/mapBasemaps';
 import { useFramePlayback } from '../../hooks/useFramePlayback';
 import { buildCyclonePlaybackFrames } from '../../services/map/mapFrameService';
-import { BasemapStyleSwitcher, MapPlaybackControls } from '../maps';
+import { BasemapStyleSwitcher, MapPlaybackControls, MapStatusBadge } from '../maps';
 import { observeElementResize } from '../../utils/map/throttledResizeObserver';
+import {
+  UniversalGlobe,
+  type UniversalGlobeCircle,
+  type UniversalGlobeControls,
+  type UniversalGlobeLine,
+  type UniversalGlobeMarker,
+} from '../../maps/core/UniversalGlobe';
+import type { GlobalMapProjection } from '../../config/globalMapConfig';
 
 interface CycloneTrackMapProps {
   activeSystem: WeatherSystemEvent | null;
@@ -69,6 +77,9 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
   const [basemapStyle, setBasemapStyle] = useState<BasemapStyleId>('dark');
   const [usingOsmFallback, setUsingOsmFallback] = useState(false);
   const [hoverCoords, setHoverCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [mapProjection, setMapProjection] = useState<GlobalMapProjection>('globe');
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const globeControlsRef = useRef<UniversalGlobeControls | null>(null);
 
   // Build real chronological track playback frames (historical -> current -> forecast)
   const trackFrames = useMemo(
@@ -91,9 +102,9 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
     sortByTime: false, // already strictly sorted by buildCyclonePlaybackFrames
   });
 
-  // Mount Leaflet map once
+  // Mount Leaflet fallback map ONLY when WebGL fails
   useEffect(() => {
-    if (!mapContainerRef.current || mapInstanceRef.current) return;
+    if (!webglUnavailable || !mapContainerRef.current || mapInstanceRef.current) return;
 
     const defaultCenter: [number, number] = activeSystem
       ? [activeSystem.latitude, activeSystem.longitude]
@@ -144,7 +155,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
       playbackGroupRef.current = null;
       basemapGroupRef.current = null;
     };
-  }, []);
+  }, [webglUnavailable]);
 
   // Re-sync basemap tiles whenever user switches style or OSM failover activates
   useEffect(() => {
@@ -176,7 +187,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
         opacity: 0.78,
       }).addTo(basemapGroup);
     }
-  }, [basemapStyle, usingOsmFallback]);
+  }, [basemapStyle, usingOsmFallback, webglUnavailable]);
 
   // Render DWR network + static system track geometry
   useEffect(() => {
@@ -329,10 +340,10 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
       });
 
       centerMarker.bindPopup(`
-        <div style="font-family:var(--font-mono);font-size:12px;color:#090A0F;min-width:200px;">
+        <div style="font-family:var(--font-mono);font-size:12px;color:#F8FAFC;min-width:200px;">
           <strong style="color:${systemColor};">${activeSystem.classification}</strong><br/>
-          <span style="font-size:11px;color:#475569;">${activeSystem.name}</span><br/>
-          <hr style="margin:4px 0;border:0;border-top:1px solid #CBD5E1;"/>
+          <span style="font-size:11px;color:#A6B0C3;">${activeSystem.name}</span><br/>
+          <hr style="margin:4px 0;border:0;border-top:1px solid rgba(148,163,184,0.22);"/>
           <span>Coords: <strong>${formatCoordinatePair(activeSystem.latitude, activeSystem.longitude, 1)}</strong></span><br/>
           <span>Wind: <strong>${activeSystem.maxSustainedWind || '—'}</strong></span><br/>
           <span>Movement: <strong>${activeSystem.movementDirection || '—'} (${activeSystem.movementSpeed || '—'})</strong></span><br/>
@@ -349,7 +360,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
     } else {
       map.flyTo([18.5, 84.5], 5, { animate: true });
     }
-  }, [activeSystem, showRadarRings, showForecast, showHistory]);
+  }, [activeSystem, showRadarRings, showForecast, showHistory, webglUnavailable]);
 
   // Render animated/scrubbed track position marker & traversed path progression
   useEffect(() => {
@@ -401,21 +412,31 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
     });
 
     playheadMarker.bindPopup(`
-      <div style="font-family:var(--font-mono);font-size:12px;color:#090A0F;min-width:210px;">
-        <strong style="color:#B45309;">${activeFrame.dataType} TRACK FIX</strong><br/>
+      <div style="font-family:var(--font-mono);font-size:12px;color:#F8FAFC;min-width:210px;">
+        <strong style="color:#FBBF24;">${activeFrame.dataType} TRACK FIX</strong><br/>
         <span>${activeFrame.displayTime}</span><br/>
-        <hr style="margin:4px 0;border:0;border-top:1px solid #CBD5E1;"/>
+        <hr style="margin:4px 0;border:0;border-top:1px solid rgba(148,163,184,0.22);"/>
         <span>Class: <strong>${activeFrame.category}</strong></span><br/>
         <span>Coords: <strong>${formatCoordinatePair(activeFrame.lat, activeFrame.lng, 2)}</strong></span><br/>
         <span>Wind: <strong>${activeFrame.maxSustainedWindLabel}</strong> · Pressure: <strong>${activeFrame.pressureLabel}</strong></span>
       </div>
     `);
     playheadMarker.addTo(playbackGroup);
-  }, [trackFrames, playback.currentIndex, playback.currentFrame]);
+  }, [trackFrames, playback.currentIndex, playback.currentFrame, webglUnavailable]);
 
-  const handleZoomIn = () => mapInstanceRef.current?.zoomIn();
-  const handleZoomOut = () => mapInstanceRef.current?.zoomOut();
+  const handleZoomIn = () => {
+    if (!webglUnavailable && globeControlsRef.current) globeControlsRef.current.zoomIn();
+    else mapInstanceRef.current?.zoomIn();
+  };
+  const handleZoomOut = () => {
+    if (!webglUnavailable && globeControlsRef.current) globeControlsRef.current.zoomOut();
+    else mapInstanceRef.current?.zoomOut();
+  };
   const handleResetView = () => {
+    if (!webglUnavailable && globeControlsRef.current) {
+      globeControlsRef.current.resetView();
+      return;
+    }
     if (activeSystem) {
       mapInstanceRef.current?.flyTo([activeSystem.latitude, activeSystem.longitude], 5.5, { animate: true });
     } else {
@@ -425,9 +446,160 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
 
   const activeBasemap = resolveBasemapSpec(basemapStyle, usingOsmFallback);
 
+  const systemColor = useMemo(() => {
+    if (!activeSystem) return '#3B82F6';
+    if (activeSystem.status === 'DISSIPATED') return '#898B83';
+    if (activeSystem.rainfallThreat === 'RED') return '#EF4444';
+    if (activeSystem.rainfallThreat === 'ORANGE') return '#F97316';
+    if (activeSystem.classification === 'Deep Depression' || activeSystem.classification === 'Depression') {
+      return '#FBBF24';
+    }
+    return '#3B82F6';
+  }, [activeSystem]);
+
+  const globeCenter = useMemo<[number, number]>(
+    () => (activeSystem ? [activeSystem.latitude, activeSystem.longitude] : [18.5, 84.5]),
+    [activeSystem]
+  );
+  const globeZoom = activeSystem ? 4.8 : 4.1;
+
+  const globeCircles = useMemo<UniversalGlobeCircle[]>(() => {
+    if (!showRadarRings) return [];
+    return SURVEILLANCE_DWR_STATIONS.map((station) => {
+      const isInland = station.sectorType === 'Inland Eastern Perimeter DWR';
+      const color = isInland ? '#3B82F6' : '#93C5FD';
+      return {
+        id: `cyclone-dwr-ring-${station.id}`,
+        lat: station.lat,
+        lng: station.lng,
+        radiusKm: station.rangeKm,
+        color,
+        fillColor: color,
+        fillOpacity: 0.04,
+        strokeWidth: 1.2,
+        dashed: true,
+        label: station.name,
+      };
+    });
+  }, [showRadarRings]);
+
+  const globeLines = useMemo<UniversalGlobeLine[]>(() => {
+    const out: UniversalGlobeLine[] = [];
+    if (activeSystem) {
+      if (showHistory && activeSystem.historicalTrack && activeSystem.historicalTrack.length > 1) {
+        out.push({
+          id: 'cyclone-hist-track',
+          points: activeSystem.historicalTrack.map((pt): [number, number] => [pt.latitude, pt.longitude]),
+          color: activeSystem.status === 'DISSIPATED' ? '#94A3B8' : '#93C5FD',
+          width: 2.5,
+          dashed: true,
+          opacity: 0.88,
+        });
+      }
+      if (showForecast && activeSystem.forecastTrack && activeSystem.forecastTrack.length > 0) {
+        out.push({
+          id: 'cyclone-fc-track',
+          points: [
+            [activeSystem.latitude, activeSystem.longitude],
+            ...activeSystem.forecastTrack.map((pt): [number, number] => [pt.latitude, pt.longitude]),
+          ],
+          color: systemColor,
+          width: 3,
+          dashed: false,
+          opacity: 0.94,
+        });
+      }
+    }
+    if (trackFrames.length >= 2 && playback.currentIndex >= 1) {
+      out.push({
+        id: 'cyclone-traversed-playback',
+        points: trackFrames.slice(0, playback.currentIndex + 1).map((f): [number, number] => [f.lat, f.lng]),
+        color: '#F59E0B',
+        width: 3.6,
+        dashed: false,
+        opacity: 0.95,
+      });
+    }
+    return out;
+  }, [activeSystem, showHistory, showForecast, systemColor, trackFrames, playback.currentIndex]);
+
+  const globeMarkers = useMemo<UniversalGlobeMarker[]>(() => {
+    const list: UniversalGlobeMarker[] = [];
+    if (showRadarRings) {
+      for (const station of SURVEILLANCE_DWR_STATIONS) {
+        const isInland = station.sectorType === 'Inland Eastern Perimeter DWR';
+        list.push({
+          id: station.id,
+          lat: station.lat,
+          lng: station.lng,
+          color: isInland ? '#3B82F6' : '#93C5FD',
+          radius: 4.5,
+          label: station.name.replace(' DWR', ''),
+          subtitle: `${station.state} · ${station.sectorType}`,
+          details: [
+            { label: 'Band', value: station.band },
+            { label: 'Range', value: `${station.rangeKm} km` },
+            { label: 'Coords', value: formatCoordinatePair(station.lat, station.lng, 3) },
+          ],
+          note: 'Dashed ring shows theoretical 250 km Doppler envelope (not live echoes).',
+        });
+      }
+    }
+    if (activeSystem && showHistory && activeSystem.historicalTrack) {
+      activeSystem.historicalTrack.forEach((pt, idx) => {
+        list.push({
+          id: `hist-${idx}`,
+          lat: pt.latitude,
+          lng: pt.longitude,
+          color: '#94A3B8',
+          radius: 4,
+          subtitle: pt.time.slice(5, 16).replace('T', ' ') + ' IST',
+          label: '',
+          details: [{ label: 'Fix', value: pt.locationName || pt.expectedClassification || 'Observed' }],
+        });
+      });
+    }
+    if (activeSystem && showForecast && activeSystem.forecastTrack) {
+      activeSystem.forecastTrack.forEach((pt, idx) => {
+        list.push({
+          id: `fc-${idx}`,
+          lat: pt.latitude,
+          lng: pt.longitude,
+          color: systemColor,
+          radius: 4.5,
+          subtitle: `Forecast · ${pt.time.slice(5, 16).replace('T', ' ')} IST`,
+          label: '',
+          details: [
+            { label: 'Class', value: pt.expectedClassification || '—' },
+            { label: 'Wind', value: pt.windSpeed || '—' },
+          ],
+        });
+      });
+    }
+    if (playback.currentFrame && trackFrames.length >= 2) {
+      const f = playback.currentFrame;
+      list.push({
+        id: 'cyclone-playhead',
+        lat: f.lat,
+        lng: f.lng,
+        color: '#FBBF24',
+        radius: 7,
+        selected: true,
+        label: `${f.dataType} · ${f.displayTime}`,
+        subtitle: f.category,
+        details: [
+          { label: 'Coords', value: formatCoordinatePair(f.lat, f.lng, 2) },
+          { label: 'Wind', value: f.maxSustainedWindLabel },
+          { label: 'Pressure', value: f.pressureLabel },
+        ],
+      });
+    }
+    return list;
+  }, [showRadarRings, activeSystem, showHistory, showForecast, systemColor, playback.currentFrame, trackFrames.length]);
+
   return (
     <div
-      className={`w-full m-panel overflow-hidden flex flex-col relative min-w-0 ${
+      className={`mausam-map-surface w-full m-panel overflow-hidden flex flex-col relative min-w-0 ${
         isFullscreen
           ? 'fixed inset-0 z-50 rounded-none h-[100dvh]'
           : 'min-h-[420px] sm:min-h-[540px] lg:min-h-[620px]'
@@ -440,24 +612,38 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
             <Compass className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-bold text-[var(--m-text-primary)] tracking-tight truncate">
-              Synoptic Basin &amp; Doppler Surveillance Map
-            </h2>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm font-bold text-[var(--m-text-primary)] tracking-tight truncate">
+                Synoptic Basin &amp; Doppler Surveillance Map
+              </h2>
+              <MapStatusBadge
+                status={activeSystem ? 'live' : 'unavailable'}
+                label={activeSystem ? 'Active System' : 'No Active System'}
+                compact
+              />
+            </div>
             <p className="text-[11px] font-mono text-[var(--m-text-muted)] truncate">
-              10 Coastal Marine DWRs + 1 Inland Eastern Perimeter · {activeBasemap.name}
+              10 Coastal Marine DWRs + 1 Inland Eastern Perimeter ·{' '}
+              {webglUnavailable
+                ? activeBasemap.name
+                : mapProjection === 'globe'
+                ? 'MAUSAM 3D Globe'
+                : 'Flat Mercator'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap text-xs font-mono">
-          <BasemapStyleSwitcher
-            value={basemapStyle}
-            onChange={(style) => {
-              setUsingOsmFallback(false);
-              setBasemapStyle(style);
-            }}
-            compact
-          />
+          {webglUnavailable && (
+            <BasemapStyleSwitcher
+              value={basemapStyle}
+              onChange={(style) => {
+                setUsingOsmFallback(false);
+                setBasemapStyle(style);
+              }}
+              compact
+            />
+          )}
 
           <button
             type="button"
@@ -510,13 +696,41 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
         </div>
       </div>
 
-      {/* Leaflet Map Canvas */}
+      {/* Universal 3D Globe Canvas (Leaflet fallback ONLY on WebGL failure) */}
       <div
-        className={`relative flex-1 w-full bg-[#0D1012] ${
+        className={`relative flex-1 w-full bg-[#050811] ${
           isFullscreen ? 'min-h-0' : 'h-[clamp(290px,48dvh,540px)] min-h-[290px]'
         }`}
       >
-        <div ref={mapContainerRef} className="w-full h-full" />
+        <UniversalGlobe
+          center={globeCenter}
+          zoom={globeZoom}
+          cameraNonce={activeSystem?.id ?? 'calm-basin'}
+          projection={mapProjection}
+          onProjectionChange={setMapProjection}
+          showModeSwitch={true}
+          showZoomControls={false}
+          circles={globeCircles}
+          lines={globeLines}
+          markers={globeMarkers}
+          selectedLocation={
+            activeSystem
+              ? {
+                  lat: activeSystem.latitude,
+                  lng: activeSystem.longitude,
+                  label: `${activeSystem.classification} · ${activeSystem.name}`,
+                }
+              : null
+          }
+          onCursorMove={(lat, lng) => setHoverCoords({ lat, lng })}
+          onCursorLeave={() => setHoverCoords(null)}
+          onControlsReady={(ctrl) => {
+            globeControlsRef.current = ctrl;
+          }}
+          onWebGLUnavailable={() => setWebglUnavailable(true)}
+          ariaLabel="MAUSAM 3D Synoptic Basin and Cyclone Track Globe"
+          fallback={<div ref={mapContainerRef} className="w-full h-full" />}
+        />
 
         {/* Cursor Geodetic Coordinate Readout */}
         {hoverCoords && (
@@ -526,7 +740,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
         )}
 
         {/* Floating Zoom / Reset Controls */}
-        <div className="absolute top-3 right-3 z-[400] flex flex-col gap-1.5">
+        <div className="absolute top-14 right-3 z-[400] flex flex-col gap-1.5">
           <button
             type="button"
             onClick={handleZoomIn}

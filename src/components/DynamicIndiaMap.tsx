@@ -71,12 +71,19 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
 
   const handleMouseUp = () => setIsDragging(false);
 
-  // Wheel zoom
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    const zoomDelta = e.deltaY * -0.0015;
-    setZoom((prev) => Math.min(Math.max(prev + zoomDelta, 0.7), 3.5));
-  };
+  // Scoped non-passive wheel zoom attached only to the radar viewport container
+  // (avoids React passive-listener warnings without hijacking page scroll).
+  React.useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const zoomDelta = e.deltaY * -0.0015;
+      setZoom((prev) => Math.min(Math.max(prev + zoomDelta, 0.7), 3.5));
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onNativeWheel);
+  }, []);
 
   // Playback timer (paused when tab is hidden)
   useEffect(() => {
@@ -326,8 +333,7 @@ export const DynamicIndiaMap: React.FC<DynamicIndiaMapProps> = ({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        onWheel={handleWheel}
-        className="relative h-[520px] w-full bg-[var(--m-surface-inset)] overflow-hidden cursor-grab active:cursor-grabbing flex items-center justify-center"
+        className="relative h-[520px] w-full bg-[var(--m-surface-inset)] overflow-hidden overscroll-contain cursor-grab active:cursor-grabbing flex items-center justify-center"
       >
         {/* Ambient Grid overlay */}
         <div

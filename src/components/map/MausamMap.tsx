@@ -815,7 +815,7 @@ export const MausamMap: React.FC<MausamMapProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`relative w-full ${isFullscreen ? 'h-screen' : heightClass} bg-[var(--m-surface-inset)] rounded-none overflow-hidden select-none ${
+      className={`mausam-map-surface relative w-full ${isFullscreen ? 'h-screen' : heightClass} bg-[var(--m-surface-inset)] rounded-none overflow-hidden select-none ${
         isLocked ? '[&_.leaflet-grab]:!cursor-default [&_.leaflet-container]:!cursor-default' : ''
       } ${className}`}
       style={{ zIndex: 0 }}

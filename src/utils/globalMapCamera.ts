@@ -557,11 +557,30 @@ export function applyMausamCartographicTheme(map: MapLibreMap): void {
   // Apply deep space royal-blue atmospheric rim lighting when MapLibre sky API is available
   try {
     if (typeof (map as unknown as { setSky?: (cfg: Record<string, unknown>) => void }).setSky === 'function') {
+      const reducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const nav =
+        typeof navigator !== 'undefined'
+          ? (navigator as Navigator & { deviceMemory?: number })
+          : null;
+      const lowPowerMobile =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches &&
+        window.innerWidth <= 900 &&
+        ((typeof nav?.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4) ||
+          (typeof nav?.deviceMemory === 'number' && nav.deviceMemory <= 4));
+
       (map as unknown as { setSky: (cfg: Record<string, unknown>) => void }).setSky({
-        'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.82, 3.5, 0.36, 6, 0],
+        'atmosphere-blend':
+          reducedMotion || lowPowerMobile
+            ? 0.34
+            : ['interpolate', ['linear'], ['zoom'], 0, 0.82, 3.5, 0.36, 6, 0],
         'sky-color': '#04070D',
         'horizon-color': '#1D4ED8',
-        'sky-horizon-blend': 0.56,
+        'sky-horizon-blend': lowPowerMobile ? 0.42 : 0.56,
       });
     }
   } catch {

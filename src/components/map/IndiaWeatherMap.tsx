@@ -658,7 +658,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
   };
 
   return (
-    <DataPanel id="national-synoptic-meteorological-map-card" className="flex flex-col gap-4">
+    <DataPanel id="national-synoptic-meteorological-map-card" className="mausam-map-surface flex flex-col gap-4">
       {/* Header with Title and Layer Controls */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <SectionHeading

@@ -6,6 +6,7 @@
 // ====================================================================
 
 import { useEffect } from 'react';
+import { scrollElementIntoView } from '../utils/scrollBehavior';
 
 export type SpatialDirection = 'up' | 'down' | 'left' | 'right';
 
@@ -185,7 +186,7 @@ export function useTvSpatialNavigation(
       if (!active || !elements.includes(active)) {
         event.preventDefault();
         elements[0].focus({ preventScroll: false });
-        elements[0].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+        scrollElementIntoView(elements[0], { block: 'nearest', inline: 'nearest' });
         return;
       }
 
@@ -216,7 +217,7 @@ export function useTvSpatialNavigation(
       if (targetEl) {
         event.preventDefault();
         targetEl.focus({ preventScroll: false });
-        targetEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+        scrollElementIntoView(targetEl, { block: 'nearest', inline: 'nearest' });
       }
     };
 

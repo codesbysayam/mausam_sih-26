@@ -21,8 +21,15 @@ import {
   resolveBasemapSpec,
   type BasemapStyleId,
 } from '../../utils/mapBasemaps';
-import { BasemapStyleSwitcher } from '../maps';
+import { BasemapStyleSwitcher, MapStatusBadge } from '../maps';
 import { observeElementResize } from '../../utils/map/throttledResizeObserver';
+import {
+  UniversalGlobe,
+  type UniversalGlobeCircle,
+  type UniversalGlobeControls,
+  type UniversalGlobeMarker,
+} from '../../maps/core/UniversalGlobe';
+import type { GlobalMapProjection } from '../../config/globalMapConfig';
 
 interface CoastalMarineSectionProps {
   location: LocationRecord;
@@ -47,9 +54,12 @@ const CoastalMarineMiniMap: React.FC<{
 
   const [basemapStyle, setBasemapStyle] = useState<BasemapStyleId>('satellite');
   const [useOsmFallback, setUseOsmFallback] = useState(false);
+  const [mapProjection, setMapProjection] = useState<GlobalMapProjection>('globe');
+  const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const globeControlsRef = useRef<UniversalGlobeControls | null>(null);
 
   useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+    if (!webglUnavailable || !containerRef.current || mapRef.current) return;
 
     const map = L.map(containerRef.current, {
       center: [location.lat, location.lng],
@@ -75,7 +85,7 @@ const CoastalMarineMiniMap: React.FC<{
       basemapGroupRef.current = null;
       markerGroupRef.current = null;
     };
-  }, []);
+  }, [webglUnavailable]);
 
   useEffect(() => {
     const group = basemapGroupRef.current;
@@ -99,7 +109,7 @@ const CoastalMarineMiniMap: React.FC<{
     if (spec.referenceUrl) {
       L.tileLayer(spec.referenceUrl, { maxZoom: spec.maxZoom, opacity: 0.72 }).addTo(group);
     }
-  }, [basemapStyle, useOsmFallback]);
+  }, [basemapStyle, useOsmFallback, webglUnavailable]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -146,10 +156,10 @@ const CoastalMarineMiniMap: React.FC<{
 
     const marker = L.marker([location.lat, location.lng], { icon: stationIcon });
     marker.bindPopup(`
-      <div style="font-family:var(--font-mono);font-size:11.5px;color:#090A0F;min-width:205px;">
+      <div style="font-family:var(--font-mono);font-size:11.5px;color:#F8FAFC;min-width:205px;">
         <strong>${location.displayName || location.city} Marine Cell</strong><br/>
         <span>Coords: ${location.lat.toFixed(3)}°N, ${location.lng.toFixed(3)}°E</span><br/>
-        <hr style="margin:4px 0;border:0;border-top:1px solid #CBD5E1;"/>
+        <hr style="margin:4px 0;border:0;border-top:1px solid rgba(148,163,184,0.22);"/>
         <span>Wave: <strong>${marineData.waveHeightMeters !== null ? `${marineData.waveHeightMeters} m` : '—'}</strong> · Swell: <strong>${marineData.swellHeightMeters !== null ? `${marineData.swellHeightMeters} m` : '—'}</strong></span><br/>
         <span>SST: <strong>${marineData.seaSurfaceTempC !== null ? `${marineData.seaSurfaceTempC}°C` : '—'}</strong></span><br/>
         <span>Current: <strong>${marineData.currentVelocityKmh !== null ? `${marineData.currentVelocityKmh} km/h` : '—'} ${marineData.currentDirectionCompass || ''}</strong></span>
@@ -158,33 +168,86 @@ const CoastalMarineMiniMap: React.FC<{
     marker.addTo(group);
 
     map.flyTo([location.lat, location.lng], 8, { animate: true, duration: 0.7 });
-  }, [location, marineData]);
+  }, [location, marineData, webglUnavailable]);
+
+  const waveColor = getWaveColor(marineData.waveHeightMeters);
+
+  const globeCircles: UniversalGlobeCircle[] = [
+    {
+      id: 'coastal-marine-cell-ring',
+      lat: location.lat,
+      lng: location.lng,
+      radiusKm: 30,
+      color: waveColor,
+      fillColor: waveColor,
+      fillOpacity: 0.16,
+      strokeWidth: 1.8,
+      dashed: true,
+      label: '30 km Offshore Marine Grid',
+    },
+  ];
+
+  const globeMarkers: UniversalGlobeMarker[] = [
+    {
+      id: 'coastal-marine-buoy',
+      lat: location.lat,
+      lng: location.lng,
+      color: waveColor,
+      radius: 7,
+      label: `${
+        marineData.waveHeightMeters !== null ? `${marineData.waveHeightMeters}m Wave` : 'Marine Cell'
+      }${marineData.seaSurfaceTempC !== null ? ` · ${marineData.seaSurfaceTempC}°C SST` : ''}`,
+      subtitle: `${location.displayName || location.city} Marine Cell`,
+      details: [
+        { label: 'Wave Height', value: marineData.waveHeightMeters !== null ? `${marineData.waveHeightMeters} m` : '—' },
+        { label: 'Swell Height', value: marineData.swellHeightMeters !== null ? `${marineData.swellHeightMeters} m` : '—' },
+        { label: 'SST', value: marineData.seaSurfaceTempC !== null ? `${marineData.seaSurfaceTempC}°C` : '—' },
+        {
+          label: 'Current',
+          value:
+            marineData.currentVelocityKmh !== null
+              ? `${marineData.currentVelocityKmh} km/h ${marineData.currentDirectionCompass || ''}`.trim()
+              : '—',
+        },
+      ],
+      note: `Source: ${marineData.source}`,
+    },
+  ];
 
   return (
-    <div className="m-panel-inset overflow-hidden flex flex-col">
+    <div className="mausam-map-surface m-panel-inset overflow-hidden flex flex-col">
       <div className="px-3 py-2 border-b border-[var(--m-border)] flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-[11px] font-mono text-[var(--m-text-secondary)]">
           <Compass className="w-3.5 h-3.5 text-[var(--m-accent)]" />
           <span className="font-semibold text-[var(--m-text-primary)]">
             Coastal &amp; Littoral Sea-State Map
           </span>
+          <MapStatusBadge status="forecast" label="Marine Grid" compact />
           <span className="hidden sm:inline text-[var(--m-text-muted)]">
             · 30 km Offshore Marine Grid
           </span>
         </div>
 
         <div className="flex items-center gap-1.5">
-          <BasemapStyleSwitcher
-            value={basemapStyle}
-            onChange={(style) => {
-              setUseOsmFallback(false);
-              setBasemapStyle(style);
-            }}
-            compact
-          />
+          {webglUnavailable && (
+            <BasemapStyleSwitcher
+              value={basemapStyle}
+              onChange={(style) => {
+                setUseOsmFallback(false);
+                setBasemapStyle(style);
+              }}
+              compact
+            />
+          )}
           <button
             type="button"
-            onClick={() => mapRef.current?.flyTo([location.lat, location.lng], 8, { animate: true })}
+            onClick={() => {
+              if (!webglUnavailable && globeControlsRef.current) {
+                globeControlsRef.current.flyTo(location.lat, location.lng, 6.2);
+              } else {
+                mapRef.current?.flyTo([location.lat, location.lng], 8, { animate: true });
+              }
+            }}
             aria-label="Recenter coastal map"
             title="Recenter coastal map"
             className="w-8 h-8 rounded-lg bg-[var(--m-surface-1)] border border-[var(--m-border)] text-[var(--m-accent)] flex items-center justify-center cursor-pointer m-focus-ring"
@@ -194,8 +257,29 @@ const CoastalMarineMiniMap: React.FC<{
         </div>
       </div>
 
-      <div className="relative w-full h-[240px] sm:h-[260px] bg-[#0D1012]">
-        <div ref={containerRef} className="w-full h-full" />
+      <div className="relative w-full h-[250px] sm:h-[280px] bg-[#050811]">
+        <UniversalGlobe
+          center={[location.lat, location.lng]}
+          zoom={6.2}
+          cameraNonce={`${location.id}:${location.lat.toFixed(2)}:${location.lng.toFixed(2)}`}
+          projection={mapProjection}
+          onProjectionChange={setMapProjection}
+          showModeSwitch={true}
+          showZoomControls={true}
+          circles={globeCircles}
+          markers={globeMarkers}
+          selectedLocation={{
+            lat: location.lat,
+            lng: location.lng,
+            label: location.city || location.displayName?.split(',')[0] || 'Marine Cell',
+          }}
+          onControlsReady={(ctrl) => {
+            globeControlsRef.current = ctrl;
+          }}
+          onWebGLUnavailable={() => setWebglUnavailable(true)}
+          ariaLabel="MAUSAM 3D Coastal Sea-State Globe"
+          fallback={<div ref={containerRef} className="w-full h-full" />}
+        />
       </div>
 
       <div className="px-3 py-1.5 border-t border-[var(--m-border)] flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-[var(--m-text-muted)]">

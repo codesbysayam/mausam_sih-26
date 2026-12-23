@@ -256,7 +256,8 @@ export const LayerDock: React.FC<LayerDockProps> = ({
       {/* Desktop (>=1024px): Collapsible Left Observatory Rail (clears dynamic header height) */}
       <aside
         aria-label="Atmospheric Layers and Global Stations"
-        className="explore-layer-rail hidden min-[900px]:flex fixed left-3 top-[68px] z-20 flex-col gap-2 pointer-events-none"
+        style={{ zIndex: 'var(--z-floating-panels)' }}
+        className="explore-layer-rail hidden min-[900px]:flex fixed left-3 top-[68px] flex-col gap-2 pointer-events-none"
       >
         {isDesktopCollapsed ? (
           <button
@@ -816,7 +817,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                 )}
               </div>
             ) : (
-              <div className="flex flex-col gap-1.5 max-h-[42dvh] overflow-y-auto scrollbar-thin">
+              <div className="flex flex-col gap-1.5">
                 <div className="grid grid-cols-4 gap-1 pb-1">
                   {QUICK_WORLD_REGIONS.map((reg) => (
                     <button
@@ -1080,7 +1081,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                       </button>
                     ))}
                   </div>
-                  <div className="flex flex-col gap-1.5 max-h-[38dvh] overflow-y-auto scrollbar-thin">
+                  <div className="flex flex-col gap-1.5">
                     {GLOBAL_MAJOR_ANCHORS.map((hub) => (
                       <button
                         key={hub.id}

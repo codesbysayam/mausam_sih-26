@@ -1,0 +1,258 @@
+/* ============================================================================
+ * MAUSAM Unified 3D Map System Stylesheet
+ * Non-green dark-navy Observatory tokens unifying MapLibre, Leaflet & SVG maps.
+ * ============================================================================ */
+
+:root {
+  --map-void: #050811;
+  --map-canvas: #090D1A;
+  --map-ocean-deep: #040914;
+  --map-land: #142638;
+  --map-glass: rgba(8, 19, 32, 0.86);
+  --map-glass-elevated: rgba(13, 19, 34, 0.94);
+  --map-glass-hover: rgba(20, 34, 56, 0.94);
+
+  --map-border: rgba(148, 163, 184, 0.18);
+  --map-border-strong: rgba(148, 163, 184, 0.32);
+  --map-border-active: rgba(59, 130, 246, 0.55);
+
+  --map-text: #F8FAFC;
+  --map-text-secondary: #A6B0C3;
+  --map-text-muted: #6B768D;
+
+  --map-cobalt: #2563EB;
+  --map-cobalt-bright: #3B82F6;
+  --map-cobalt-glow: #60A5FA;
+  --map-selected: #F97316;
+  --map-selected-core: #FBBF24;
+  --map-selected-halo: rgba(249, 115, 22, 0.30);
+  --map-critical: #EF4444;
+  --map-neutral: #94A3B8;
+  --map-unavailable: #475569;
+
+  --map-motion-fast: 140ms;
+  --map-motion-standard: 240ms;
+  --map-motion-camera: 650ms;
+  --map-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --map-radius-panel: 16px;
+  --map-radius-control: 12px;
+  --map-radius-pill: 999px;
+}
+
+/* Shared container shell for MapLibre, Leaflet, and SVG map surfaces */
+.mausam-map-surface {
+  position: relative;
+  background-color: var(--map-void);
+  color: var(--map-text);
+  font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+  isolation: isolate;
+}
+
+.mausam-map-surface :focus-visible {
+  outline: 2px solid var(--map-cobalt-glow);
+  outline-offset: 2px;
+}
+
+/* Shared glass chrome bar/pill */
+.mausam-map-chrome {
+  background: var(--map-glass);
+  border: 1px solid var(--map-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--map-text);
+  box-shadow: 0 12px 32px rgba(2, 6, 18, 0.48);
+  transition:
+    border-color var(--map-motion-fast) var(--map-ease-standard),
+    background-color var(--map-motion-fast) var(--map-ease-standard),
+    opacity var(--map-motion-standard) var(--map-ease-standard),
+    transform var(--map-motion-standard) var(--map-ease-standard);
+}
+
+/* Compact Globe / Flat Map segmented control */
+.mausam-map-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--map-radius-pill);
+  background: var(--map-glass);
+  border: 1px solid var(--map-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 28px rgba(2, 6, 18, 0.46);
+}
+
+.mausam-map-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--map-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--map-text-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--map-motion-fast) var(--map-ease-standard),
+    color var(--map-motion-fast) var(--map-ease-standard),
+    border-color var(--map-motion-fast) var(--map-ease-standard),
+    transform var(--map-motion-fast) var(--map-ease-standard);
+}
+
+.mausam-map-mode-btn:hover {
+  color: var(--map-text);
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.mausam-map-mode-btn[data-active='true'] {
+  color: #FFFFFF;
+  background: var(--map-cobalt);
+  border-color: rgba(96, 165, 250, 0.45);
+  box-shadow: 0 0 18px rgba(37, 99, 235, 0.45);
+}
+
+/* Warm amber pulse marker for active/selected location */
+@keyframes mausam-map-amber-pulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.mausam-map-selected-pulse {
+  position: relative;
+}
+
+.mausam-map-selected-pulse::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 999px;
+  border: 2px solid var(--map-selected);
+  box-shadow: 0 0 14px var(--map-selected-halo);
+  pointer-events: none;
+  animation: mausam-map-amber-pulse 2.4s var(--map-ease-standard) infinite;
+}
+
+/* Unified Leaflet chrome inside MAUSAM map surfaces */
+.mausam-map-surface .leaflet-container {
+  background: var(--map-ocean-deep);
+  color: var(--map-text);
+  font-family: var(--font-sans, 'Inter', -apple-system, BlinkMacSystemFont, sans-serif);
+}
+
+.mausam-map-surface .leaflet-bar {
+  border: 1px solid var(--map-border) !important;
+  border-radius: var(--map-radius-control) !important;
+  overflow: hidden;
+  box-shadow: 0 10px 24px rgba(2, 6, 18, 0.48) !important;
+}
+
+.mausam-map-surface .leaflet-bar a,
+.mausam-map-surface .leaflet-bar a:hover {
+  background: var(--map-glass) !important;
+  color: var(--map-text) !important;
+  border-bottom: 1px solid var(--map-border) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition:
+    background-color var(--map-motion-fast) var(--map-ease-standard),
+    color var(--map-motion-fast) var(--map-ease-standard);
+}
+
+.mausam-map-surface .leaflet-bar a:hover {
+  background: var(--map-glass-hover) !important;
+  color: var(--map-cobalt-glow) !important;
+}
+
+.mausam-map-surface .leaflet-bar a:last-child {
+  border-bottom: none !important;
+}
+
+.mausam-map-surface .leaflet-popup-content-wrapper,
+.mausam-map-surface .leaflet-popup-tip {
+  background: var(--map-glass-elevated) !important;
+  color: var(--map-text) !important;
+  border: 1px solid var(--map-border-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 14px 36px rgba(2, 6, 18, 0.62) !important;
+}
+
+.mausam-map-surface .leaflet-popup-content-wrapper {
+  border-radius: var(--map-radius-control) !important;
+}
+
+.mausam-map-surface .leaflet-tooltip {
+  background: var(--map-glass-elevated) !important;
+  color: var(--map-text) !important;
+  border: 1px solid var(--map-border) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 8px 24px rgba(2, 6, 18, 0.5) !important;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.mausam-map-surface .leaflet-control-attribution {
+  background: rgba(5, 8, 17, 0.72) !important;
+  color: var(--map-text-muted) !important;
+  border-top-left-radius: 8px;
+  font-size: 10px !important;
+  padding: 2px 6px !important;
+  backdrop-filter: blur(6px);
+}
+
+.mausam-map-surface .leaflet-control-attribution a {
+  color: var(--map-text-secondary) !important;
+}
+
+/* Telemetry values inside map legends/chips */
+.mausam-map-mono {
+  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Mobile safe-area spacing for floating bottom map controls */
+@media (max-width: 640px) {
+  .mausam-map-safe-bottom {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+}
+
+/* Reduced-motion compliance (system & in-app toggle) */
+@media (prefers-reduced-motion: reduce) {
+  .mausam-map-selected-pulse::after {
+    animation: none !important;
+    opacity: 0.45;
+  }
+
+  .mausam-map-chrome,
+  .mausam-map-mode-btn,
+  .mausam-map-surface .leaflet-bar a {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+[data-reduced-motion='true'] .mausam-map-selected-pulse::after {
+  animation: none !important;
+  opacity: 0.45;
+}
+
+[data-reduced-motion='true'] .mausam-map-chrome,
+[data-reduced-motion='true'] .mausam-map-mode-btn,
+[data-reduced-motion='true'] .mausam-map-surface .leaflet-bar a {
+  transition-duration: 0.01ms !important;
+}

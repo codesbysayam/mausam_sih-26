@@ -1,16 +1,30 @@
 /* ============================================================================
  * MAUSAM — Full Viewport & Aspect-Ratio Responsive Observatory Stylesheet
  * Single source of truth for Explore (3D/2D Spatial), Analyze, and Classic
- * responsiveness across 320px–2560px+, portrait/landscape, short-height,
+ * responsiveness across 320px–3440px+, portrait/landscape, short-height,
  * split-screen, zoom (80%–200%), notched safe areas, and reduced motion.
  * ============================================================================ */
 
 :root {
+  /* Central documented z-index scale (all dialogs portal to document.body) */
+  --z-map-base: 0;
+  --z-map-data: 5;
+  --z-map-controls: 20;
+  --z-floating-panels: 25;
+  --z-timeline: 28;
+  --z-header: 35;
+  --z-popover: 85;
+  --z-backdrop: 100;
+  --z-dialog: 110;
+  --z-toast: 130;
+  --z-critical-notice: 140;
+
+  /* Measured Explore header zone offsets (synced by FloatingBrandBar ResizeObserver) */
   --explore-header-height: 92px;
   --explore-left-bottom: 92px;
   --explore-center-bottom: 84px;
   --explore-right-bottom: 52px;
-  --explore-hud-gap: 8px;
+  --explore-hud-gap: clamp(6px, 0.9vh, 10px);
   --explore-hud-top: calc(var(--explore-header-height) + var(--explore-hud-gap));
   --explore-timeline-clearance: 100px;
 }
@@ -21,6 +35,7 @@ body,
 #root,
 .mausam-app {
   max-width: 100%;
+  min-width: 0;
   overflow-x: clip;
 }
 
@@ -34,6 +49,82 @@ body,
 }
 
 /* --------------------------------------------------------------------------
+ * Shared Portaled Dialog / Modal System (escapes map stacking contexts)
+ * -------------------------------------------------------------------------- */
+.mausam-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-backdrop);
+  display: grid;
+  place-items: center;
+  padding:
+    max(0.75rem, env(safe-area-inset-top, 0px))
+    max(0.75rem, env(safe-area-inset-right, 0px))
+    max(0.75rem, env(safe-area-inset-bottom, 0px))
+    max(0.75rem, env(safe-area-inset-left, 0px));
+  background: rgba(2, 7, 14, 0.76);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+
+.mausam-dialog-panel {
+  position: relative;
+  z-index: var(--z-dialog);
+  width: min(44rem, 100%);
+  max-height: calc(100dvh - max(1.5rem, env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px)));
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 1.125rem;
+}
+
+.mausam-dialog-header {
+  flex: 0 0 auto;
+}
+
+.mausam-dialog-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mausam-dialog-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+@media (max-height: 520px) {
+  .mausam-dialog-backdrop {
+    padding:
+      max(0.5rem, env(safe-area-inset-top, 0px))
+      max(0.75rem, env(safe-area-inset-right, 0px))
+      max(0.5rem, env(safe-area-inset-bottom, 0px))
+      max(0.75rem, env(safe-area-inset-left, 0px));
+  }
+
+  .mausam-dialog-panel {
+    max-height: calc(100dvh - 1rem);
+    border-radius: 0.875rem;
+  }
+
+  .mausam-dialog-header {
+    padding-top: 0.625rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .mausam-dialog-footer {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+}
+
+/* --------------------------------------------------------------------------
  * Explore 3D / 2D Stage — dynamic viewport height (dvh with vh fallback)
  * -------------------------------------------------------------------------- */
 .mausam-explore-stage {
@@ -42,6 +133,7 @@ body,
   height: 100vh;
   height: 100dvh;
   min-height: 100svh;
+  min-width: 0;
   overflow: hidden;
   background-color: var(--m-canvas);
   isolation: isolate;
@@ -55,10 +147,10 @@ body,
 }
 
 /* --------------------------------------------------------------------------
- * Floating Brand Bar (Explore) — intentional multi-row wrapping, zero overlap
+ * Floating Brand Bar (Explore) — intentional 3-zone grid, zero overlap
  * -------------------------------------------------------------------------- */
 .explore-brand-bar {
-  top: max(10px, env(safe-area-inset-top, 0px));
+  top: max(8px, env(safe-area-inset-top, 0px));
   left: max(10px, env(safe-area-inset-left, 0px));
   right: max(10px, env(safe-area-inset-right, 0px));
   padding-top: 0;
@@ -67,7 +159,7 @@ body,
 /* Deterministic 3-Zone Explore Header Grid — impossible for left actions to collide with center toggle */
 .explore-obs-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(250px, clamp(260px, 30vw, 400px)) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(240px, clamp(260px, 28vw, 390px)) minmax(0, 1fr);
   grid-template-areas: 'left center right';
   align-items: start;
   gap: clamp(8px, 1vw, 14px);
@@ -125,31 +217,46 @@ body,
   justify-content: flex-start;
 }
 
+/* Ultrawide containment: keep top header & side rails comfortably readable without giant gaps */
+@media (min-width: 1920px) {
+  .explore-obs-grid {
+    max-width: 2400px;
+    margin-inline: auto;
+  }
+}
+
 /* --------------------------------------------------------------------------
  * Dynamic HUD Rail Positioning — ALWAYS anchored below its own measured zone
  * -------------------------------------------------------------------------- */
 .explore-layer-rail {
   top: calc(var(--explore-left-bottom) + var(--explore-hud-gap)) !important;
   left: max(12px, env(safe-area-inset-left, 0px));
-  z-index: 20;
+  z-index: var(--z-floating-panels);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   max-height: calc(100dvh - var(--explore-left-bottom) - var(--explore-hud-gap) - 52px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+  overflow: hidden;
   padding-bottom: 4px;
 }
 
 .explore-layer-rail-scroll {
-  max-height: min(46dvh, calc(100dvh - var(--explore-left-bottom) - 240px));
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: calc(100dvh - var(--explore-left-bottom) - 180px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
 }
 
 .explore-layer-stations-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: calc(100dvh - var(--explore-left-bottom) - 168px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
 }
 
@@ -160,23 +267,28 @@ body,
 }
 
 .explore-layer-mobile-drawer {
+  min-height: 0;
   max-height: min(52dvh, calc(100dvh - var(--explore-header-height) - var(--explore-timeline-clearance) - 72px));
   overflow-y: auto;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
 }
 
 .explore-weather-hud {
   top: calc(var(--explore-right-bottom) + var(--explore-hud-gap)) !important;
   right: max(12px, env(safe-area-inset-right, 0px));
-  z-index: 20;
+  z-index: var(--z-floating-panels);
+  min-height: 0;
   max-height: calc(100dvh - var(--explore-right-bottom) - var(--explore-hud-gap) - 52px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
 }
 
 .explore-weather-hud-card {
-  width: clamp(256px, 22vw, 300px);
+  width: clamp(238px, 20.5vw, 300px);
 }
 
 .explore-weather-hud-title {
@@ -215,7 +327,10 @@ body,
 
 .explore-forecast-timeline {
   bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-  z-index: 25;
+  z-index: var(--z-timeline);
+  max-height: min(9.5rem, 30dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding-bottom: 0;
 }
 
@@ -223,7 +338,7 @@ body,
   .explore-forecast-timeline {
     width: min(
       720px,
-      calc(100vw - clamp(228px, 18.5vw, 252px) - clamp(256px, 22vw, 300px) - 56px)
+      calc(100vw - clamp(228px, 18.5vw, 252px) - clamp(238px, 20.5vw, 300px) - 56px)
     );
     min-width: 340px;
   }
@@ -232,6 +347,28 @@ body,
 @media (min-width: 640px) and (max-width: 1023px) {
   .explore-forecast-timeline {
     width: min(680px, calc(100vw - 24px));
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Compact Laptop / Split-Screen (1024px–1360px): prevent tight action wrapping
+ * -------------------------------------------------------------------------- */
+@media (min-width: 1200px) and (max-width: 1360px) {
+  .explore-obs-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(240px, 320px) auto;
+    gap: 8px;
+  }
+
+  .explore-actions-cluster {
+    gap: 4px;
+  }
+
+  .explore-layer-rail > div {
+    width: clamp(226px, 18.5vw, 248px);
+  }
+
+  .explore-weather-hud-card {
+    width: clamp(236px, 19.5vw, 268px);
   }
 }
 
@@ -259,7 +396,7 @@ body,
   }
 
   .explore-weather-hud-card {
-    width: clamp(248px, 24vw, 286px);
+    width: clamp(236px, 24vw, 276px);
   }
 }
 
@@ -300,16 +437,24 @@ body,
 }
 
 /* --------------------------------------------------------------------------
- * Short-Height Laptops & Split Panes (height <= 680px)
+ * Short-Height Laptops & Split Panes (height <= 740px)
  * -------------------------------------------------------------------------- */
-@media (max-height: 680px) and (min-width: 640px) {
+@media (max-height: 740px) and (min-width: 640px) {
   :root {
     --explore-hud-gap: 6px;
-    --explore-timeline-clearance: 84px;
+    --explore-timeline-clearance: 86px;
   }
 
   .explore-brand-bar {
     top: max(6px, env(safe-area-inset-top, 0px));
+  }
+
+  .explore-layer-rail {
+    max-height: calc(100dvh - var(--explore-left-bottom) - 10px - 44px);
+  }
+
+  .explore-weather-hud {
+    max-height: calc(100dvh - var(--explore-right-bottom) - 10px - 44px);
   }
 
   .explore-weather-hud-card {
@@ -318,7 +463,7 @@ body,
   }
 
   .explore-layer-rail-scroll {
-    max-height: calc(100dvh - var(--explore-left-bottom) - var(--explore-timeline-clearance) - 118px);
+    max-height: calc(100dvh - var(--explore-left-bottom) - var(--explore-timeline-clearance) - 110px);
   }
 }
 
@@ -433,12 +578,31 @@ body,
  * -------------------------------------------------------------------------- */
 @media (max-height: 520px) and (orientation: landscape) {
   :root {
-    --explore-hud-gap: 6px;
-    --explore-timeline-clearance: 78px;
+    --explore-hud-gap: 4px;
+    --explore-timeline-clearance: 72px;
   }
 
   .explore-brand-bar {
-    top: calc(6px + env(safe-area-inset-top, 0px));
+    top: calc(4px + env(safe-area-inset-top, 0px));
+  }
+
+  .explore-obs-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'left right'
+      'center center';
+    gap: 4px;
+  }
+
+  .explore-zone-center {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .explore-zone-center > div:first-child {
+    max-width: 300px;
   }
 
   .explore-brand-cluster {
@@ -458,11 +622,12 @@ body,
     left: auto;
     right: calc(8px + env(safe-area-inset-right, 0px));
     width: min(310px, 46vw);
-    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   }
 
   .explore-forecast-timeline {
-    bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+    max-height: 36dvh;
   }
 }
 

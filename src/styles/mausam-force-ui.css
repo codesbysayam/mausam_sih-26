@@ -243,12 +243,12 @@
     top: calc(var(--explore-right-bottom, 54px) + 12px) !important;
     right: 12px !important;
     max-height: calc(100dvh - var(--explore-right-bottom, 54px) - 122px) !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
   }
 
   #root .ms-force-app .explore-weather-hud-card {
     width: clamp(248px, 27vw, 296px) !important;
-    max-height: calc(100dvh - var(--explore-right-bottom, 54px) - 124px) !important;
-    overflow-y: auto !important;
   }
 
   #root .ms-force-app .explore-forecast-timeline {

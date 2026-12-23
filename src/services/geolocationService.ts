@@ -19,6 +19,7 @@ export type LocatingPhase =
   | 'idle'
   | 'prompting'
   | 'locating'
+  | 'refining'
   | 'geocoding'
   | 'success'
   | 'error';
@@ -66,11 +67,19 @@ export interface GeolocationServiceError {
     | 'POSITION_UNAVAILABLE'
     | 'TIMEOUT'
     | 'UNSUPPORTED'
+    | 'INSECURE_CONTEXT'
+    | 'PERMISSIONS_POLICY'
     | 'GEOCODING_FAILED'
     | 'LOW_ACCURACY'
     | 'UNKNOWN';
   message: string;
   instruction?: string;
+}
+
+export interface DetectUserLocationOptions {
+  forceRefresh?: boolean;
+  refine?: boolean;
+  onCoordinatesAcquired?: (coords: GeolocationPositionResult, phase: 'locating' | 'refining') => void;
 }
 
 /**
@@ -147,12 +156,46 @@ class GeolocationService {
   private pendingRequest: Promise<ResolvedUserLocation> | null = null;
   private requestGeneration = 0;
   private pendingToken = 0;
+  private activeWatchId: number | null = null;
+  private activeCleanup: (() => void) | null = null;
+  private reverseGeocodeCache = new Map<string, { address: GeocodedAddress; cachedAt: number }>();
+  private reverseGeocodeInFlight = new Map<string, Promise<GeocodedAddress>>();
 
   /**
    * Check if Geolocation API is available in current browser environment
    */
   isGeolocationSupported(): boolean {
     return typeof window !== 'undefined' && 'navigator' in window && 'geolocation' in navigator;
+  }
+
+  /**
+   * Check whether the current origin permits browser geolocation (HTTPS or localhost).
+   */
+  isSecureOrigin(): boolean {
+    if (typeof window === 'undefined') return true;
+    if (window.isSecureContext !== false) return true;
+    const host = window.location?.hostname || '';
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+  }
+
+  /**
+   * Stops any active watchPosition refinement and invalidates in-flight callbacks.
+   */
+  cancelActiveRequest(): void {
+    this.requestGeneration += 1;
+    if (this.activeCleanup) {
+      const cleanup = this.activeCleanup;
+      this.activeCleanup = null;
+      cleanup();
+    } else if (this.activeWatchId !== null && this.isGeolocationSupported()) {
+      try {
+        navigator.geolocation.clearWatch(this.activeWatchId);
+      } catch {
+        // Ignore cleanup errors
+      }
+      this.activeWatchId = null;
+    }
+    this.pendingRequest = null;
   }
 
   /**
@@ -171,106 +214,206 @@ class GeolocationService {
   }
 
   /**
-   * Acquires coordinates via two-stage browser Geolocation:
-   * 1. Fast cached/network-assisted fix (maximumAge: 60s, timeout: 8s)
-   * 2. High-accuracy fallback (maximumAge: 0, timeout: 15s) unless permission denied
+   * Acquires fresh high-accuracy device coordinates (`enableHighAccuracy: true`, `maximumAge: 0`,
+   * bounded `timeout: 30000`) and optionally refines via a bounded `watchPosition` window,
+   * retaining the lowest valid horizontal `accuracy` without any 500m hard rejection.
    */
-  async getCurrentCoordinates(): Promise<GeolocationPositionResult> {
+  private mapGeolocationError(error: GeolocationPositionError): GeolocationServiceError {
+    const rawMsg = String(error.message || '').toLowerCase();
+    if (rawMsg.includes('permissions policy') || rawMsg.includes('feature policy')) {
+      return {
+        code: 'PERMISSIONS_POLICY',
+        message: 'Location access is blocked by the page permissions policy.',
+        instruction:
+          'Open MAUSAM directly in a standalone browser tab to allow device location access.',
+      };
+    }
+    if (error.code === error.PERMISSION_DENIED) {
+      return {
+        code: 'PERMISSION_DENIED',
+        message: 'Location permission was denied.',
+        instruction:
+          'Use the browser address-bar permission icon or Site Settings → Location → Allow, then retry.',
+      };
+    }
+    if (error.code === error.POSITION_UNAVAILABLE) {
+      return {
+        code: 'POSITION_UNAVAILABLE',
+        message: 'Your device could not determine a position.',
+        instruction:
+          'Enable device location services, check Wi-Fi/network access, or retry outdoors.',
+      };
+    }
+    if (error.code === error.TIMEOUT) {
+      return {
+        code: 'TIMEOUT',
+        message: 'Location request timed out.',
+        instruction:
+          'Retry. Move closer to a window or enable Wi-Fi/location services for faster positioning.',
+      };
+    }
+    return {
+      code: 'UNKNOWN',
+      message: error.message || 'Unable to determine your location.',
+      instruction: 'Check browser permissions or search for your location manually.',
+    };
+  }
+
+  private normalizePosition(position: GeolocationPosition): GeolocationPositionResult | null {
+    const { latitude, longitude, accuracy, altitude, speed, heading } = position.coords;
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
+      return null;
+    }
+    return {
+      latitude,
+      longitude,
+      accuracy: Number.isFinite(accuracy) && accuracy >= 0 ? Math.round(accuracy) : 0,
+      altitude,
+      speed,
+      heading,
+      timestamp: position.timestamp,
+    };
+  }
+
+  async getCurrentCoordinates(options?: {
+    refine?: boolean;
+    generation?: number;
+    onUpdate?: (coords: GeolocationPositionResult, phase: 'locating' | 'refining') => void;
+  }): Promise<GeolocationPositionResult> {
     if (!this.isGeolocationSupported()) {
       throw {
         code: 'UNSUPPORTED',
         message: 'Browser location is unavailable in this context.',
         instruction:
           'Open MAUSAM over HTTPS or localhost and allow location access in browser site settings.',
-      } as GeolocationServiceError;
+      } satisfies GeolocationServiceError;
     }
 
-    const request = (options: PositionOptions) =>
-      new Promise<GeolocationPositionResult>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(
-          (position) => {
-            const { latitude, longitude, accuracy, altitude, speed, heading } = position.coords;
+    if (!this.isSecureOrigin()) {
+      throw {
+        code: 'INSECURE_CONTEXT',
+        message: 'Location requires a secure (HTTPS) connection.',
+        instruction: 'Open MAUSAM over HTTPS or localhost to use device location.',
+      } satisfies GeolocationServiceError;
+    }
 
-            if (
-              !Number.isFinite(latitude) ||
-              !Number.isFinite(longitude) ||
-              latitude < -90 ||
-              latitude > 90 ||
-              longitude < -180 ||
-              longitude > 180
-            ) {
-              reject({
-                code: 'POSITION_UNAVAILABLE',
-                message: 'The browser returned invalid coordinates.',
-                instruction: 'Try again or select your location manually.',
-              } satisfies GeolocationServiceError);
+    const generation = options?.generation ?? this.requestGeneration;
+    const shouldRefine = options?.refine !== false;
+
+    const initialFix = await new Promise<GeolocationPositionResult>((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const normalized = this.normalizePosition(position);
+          if (!normalized) {
+            reject({
+              code: 'POSITION_UNAVAILABLE',
+              message: 'The browser returned invalid coordinates.',
+              instruction: 'Try again or select your location manually.',
+            } satisfies GeolocationServiceError);
+            return;
+          }
+          resolve(normalized);
+        },
+        (error) => reject(this.mapGeolocationError(error)),
+        {
+          enableHighAccuracy: true,
+          timeout: 30000,
+          maximumAge: 0,
+        }
+      );
+    });
+
+    if (generation !== this.requestGeneration) {
+      return initialFix;
+    }
+
+    options?.onUpdate?.(initialFix, shouldRefine && initialFix.accuracy > 50 ? 'refining' : 'locating');
+
+    // Skip watch refinement if disabled, already accurate (<= 50m), or API missing.
+    if (!shouldRefine || (initialFix.accuracy > 0 && initialFix.accuracy <= 50) || typeof navigator.geolocation.watchPosition !== 'function') {
+      return initialFix;
+    }
+
+    return new Promise<GeolocationPositionResult>((resolve) => {
+      let bestFix = initialFix;
+      let settled = false;
+      let maxTimer: ReturnType<typeof setTimeout> | null = null;
+      let plateauTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (maxTimer) {
+          clearTimeout(maxTimer);
+          maxTimer = null;
+        }
+        if (plateauTimer) {
+          clearTimeout(plateauTimer);
+          plateauTimer = null;
+        }
+        if (this.activeWatchId !== null) {
+          try {
+            navigator.geolocation.clearWatch(this.activeWatchId);
+          } catch {
+            // Ignore cleanup errors
+          }
+          this.activeWatchId = null;
+        }
+        if (this.activeCleanup === finish) {
+          this.activeCleanup = null;
+        }
+        resolve(bestFix);
+      };
+
+      const resetPlateauTimer = () => {
+        if (plateauTimer) clearTimeout(plateauTimer);
+        plateauTimer = setTimeout(finish, 6000);
+      };
+
+      this.activeCleanup = finish;
+      maxTimer = setTimeout(finish, 20000);
+      resetPlateauTimer();
+
+      try {
+        this.activeWatchId = navigator.geolocation.watchPosition(
+          (position) => {
+            if (generation !== this.requestGeneration) {
+              finish();
               return;
             }
-
-            resolve({
-              latitude,
-              longitude,
-              accuracy: Number.isFinite(accuracy) && accuracy >= 0 ? Math.round(accuracy) : 0,
-              altitude,
-              speed,
-              heading,
-              timestamp: position.timestamp,
-            });
-          },
-          (error) => {
-            let mapped: GeolocationServiceError;
-
-            if (error.code === error.PERMISSION_DENIED) {
-              mapped = {
-                code: 'PERMISSION_DENIED',
-                message: 'Location permission was denied.',
-                instruction:
-                  'Use the browser address-bar permission icon or Site Settings → Location → Allow, then retry.',
-              };
-            } else if (error.code === error.POSITION_UNAVAILABLE) {
-              mapped = {
-                code: 'POSITION_UNAVAILABLE',
-                message: 'Your device could not determine a position.',
-                instruction:
-                  'Enable device location services, check Wi-Fi/network access, or retry outdoors.',
-              };
-            } else if (error.code === error.TIMEOUT) {
-              mapped = {
-                code: 'TIMEOUT',
-                message: 'Location request timed out.',
-                instruction:
-                  'Retry. A network-assisted location may be available even when satellite GPS is weak.',
-              };
-            } else {
-              mapped = {
-                code: 'UNKNOWN',
-                message: error.message || 'Unable to determine your location.',
-                instruction: 'Check browser permissions or search for your location manually.',
-              };
+            const next = this.normalizePosition(position);
+            if (!next) return;
+            const isBetter =
+              next.accuracy > 0 && (bestFix.accuracy === 0 || next.accuracy < bestFix.accuracy);
+            if (isBetter) {
+              bestFix = next;
+              options?.onUpdate?.(bestFix, 'refining');
+              resetPlateauTimer();
+              if (bestFix.accuracy <= 50) {
+                finish();
+              }
             }
-
-            reject(mapped);
           },
-          options
+          () => {
+            // Preserve the best already-acquired fix if watch refinement errors.
+            finish();
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 0,
+          }
         );
-      });
-
-    try {
-      return await request({
-        enableHighAccuracy: false,
-        timeout: 8000,
-        maximumAge: 60000,
-      });
-    } catch (firstError) {
-      if ((firstError as GeolocationServiceError).code === 'PERMISSION_DENIED') {
-        throw firstError;
+      } catch {
+        finish();
       }
-    }
-
-    return request({
-      enableHighAccuracy: true,
-      timeout: 15000,
-      maximumAge: 0,
     });
   }
 
@@ -279,6 +422,29 @@ class GeolocationService {
    * On failure, preserves the exact GPS coordinates and marks addressLookupUnavailable.
    */
   async reverseGeocode(lat: number, lng: number): Promise<GeocodedAddress> {
+    const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+    const cached = this.reverseGeocodeCache.get(cacheKey);
+    if (cached && Date.now() - cached.cachedAt < 10 * 60 * 1000) {
+      return cached.address;
+    }
+
+    const inFlight = this.reverseGeocodeInFlight.get(cacheKey);
+    if (inFlight) {
+      return inFlight;
+    }
+
+    const task = this.fetchReverseGeocode(lat, lng, cacheKey).finally(() => {
+      this.reverseGeocodeInFlight.delete(cacheKey);
+    });
+    this.reverseGeocodeInFlight.set(cacheKey, task);
+    return task;
+  }
+
+  private async fetchReverseGeocode(
+    lat: number,
+    lng: number,
+    cacheKey: string
+  ): Promise<GeocodedAddress> {
     if (typeof fetch === 'function') {
       try {
         const controller = new AbortController();
@@ -318,7 +484,7 @@ class GeolocationService {
                   .join(', ')
             );
 
-            return {
+            const resolvedAddr: GeocodedAddress = {
               country,
               countryCode,
               state,
@@ -329,6 +495,11 @@ class GeolocationService {
               pincode,
               formattedAddress,
             };
+            this.reverseGeocodeCache.set(cacheKey, {
+              address: resolvedAddr,
+              cachedAt: Date.now(),
+            });
+            return resolvedAddr;
           }
         }
       } catch (err) {
@@ -388,7 +559,15 @@ class GeolocationService {
    * 3. Calculate nearest valid IMD AWS observation station
    * 4. Build unified LocationRecord for downstream weather pipelines
    */
-  async detectUserLocation(forceRefresh = false): Promise<ResolvedUserLocation> {
+  async detectUserLocation(
+    forceRefreshOrOptions: boolean | DetectUserLocationOptions = false
+  ): Promise<ResolvedUserLocation> {
+    const opts: DetectUserLocationOptions =
+      typeof forceRefreshOrOptions === 'boolean'
+        ? { forceRefresh: forceRefreshOrOptions }
+        : forceRefreshOrOptions;
+    const forceRefresh = Boolean(opts.forceRefresh);
+
     // Reuse in-flight request only for non-forced callers
     if (this.pendingRequest && !forceRefresh) {
       return this.pendingRequest;
@@ -402,13 +581,22 @@ class GeolocationService {
       }
     }
 
+    // Cancel any previous watch before beginning a fresh explicit request
+    if (forceRefresh && this.activeCleanup) {
+      this.activeCleanup();
+    }
+
     const generation = ++this.requestGeneration;
     const token = generation;
 
     const requestPromise = (async (): Promise<ResolvedUserLocation> => {
       try {
-        // Strictly use the actual browser GPS coordinates — never substitute an IP/ISP gateway city.
-        const coords = await this.getCurrentCoordinates();
+        // Strictly use actual browser device coordinates — never substitute an IP/ISP gateway city.
+        const coords = await this.getCurrentCoordinates({
+          refine: opts.refine,
+          generation,
+          onUpdate: opts.onCoordinatesAcquired,
+        });
         const resolvedSource: 'DEVICE_GPS' = 'DEVICE_GPS';
 
         const address = await this.reverseGeocode(coords.latitude, coords.longitude);
@@ -450,7 +638,7 @@ class GeolocationService {
           elevation: nearest.distanceKm <= 250 ? (nearest.station.elevation || '45m ASL') : undefined,
           weatherStation: address.addressLookupUnavailable
             ? `${formatCoordLabel(coords.latitude, coords.longitude)} (Address lookup unavailable)`
-            : `${effectiveCity} Live GPS`,
+            : `${effectiveCity} (Device location)`,
           imdStation: isIndia && nearest.distanceKm <= 250 ? nearest.code : null,
           radarCoverage: isIndia && nearest.distanceKm <= 250 ? nearest.station.radarCoverage : null,
           coastalStatus: isCoastal ? 'coastal' : 'inland',

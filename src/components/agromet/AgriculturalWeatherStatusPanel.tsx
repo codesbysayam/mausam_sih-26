@@ -1,4 +1,5 @@
 import React from 'react';
+import { getPreferredScrollBehavior, scrollElementIntoView } from '../../utils/scrollBehavior';
 import { Sprout, AlertTriangle, ArrowRight } from 'lucide-react';
 import { WeatherDataBundle } from '../../services/weatherService';
 import {
@@ -66,9 +67,9 @@ export const AgriculturalWeatherStatusPanel: React.FC<AgriculturalWeatherStatusP
   const handleScrollToAdvisories = () => {
     const el = document.getElementById('agromet-official-advisories') || document.getElementById('agromet-action-center');
     if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
+      scrollElementIntoView(el);
     } else {
-      window.scrollBy({ top: 500, behavior: 'smooth' });
+      window.scrollBy({ top: 500, behavior: getPreferredScrollBehavior() });
     }
   };
 

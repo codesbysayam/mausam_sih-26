@@ -71,6 +71,7 @@ import {
   AtmosphericPointerLayer,
 } from './components/motion';
 import { Volume2, AlertTriangle, X } from 'lucide-react';
+import { getPreferredScrollBehavior, scrollWindowToTop } from './utils/scrollBehavior';
 import './styles/mausam.css';
 
 export type AppView = MainNavTab | FooterView | 'not-found';
@@ -231,6 +232,7 @@ export default function App() {
     useState<MeteorologicalPublication | null>(null);
   const [globalAlertSurge, setGlobalAlertSurge] = useState<{ newCount: number; oldCount: number } | null>(null);
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
+  const scrollPositionsRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     const onQuota = () => setGmpQuotaExceeded(true);
@@ -301,9 +303,21 @@ export default function App() {
 
   const navigateToTab = useCallback(
     (tab: AppView, pushHistory = true) => {
+      if (typeof window !== 'undefined') {
+        scrollPositionsRef.current[`${mode}:${activeTab}`] = window.scrollY;
+      }
       setActiveTab(tab);
       setMode('analyze');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (typeof window !== 'undefined') {
+        const savedY = scrollPositionsRef.current[`analyze:${tab}`];
+        if (typeof savedY === 'number' && savedY > 0) {
+          window.requestAnimationFrame(() => {
+            window.scrollTo({ top: savedY, behavior: 'auto' });
+          });
+        } else {
+          scrollWindowToTop();
+        }
+      }
       const targetPath = getPathForView(tab);
       if (pushHistory && window.location.pathname !== targetPath) {
         window.history.pushState({ tab }, '', targetPath);
@@ -317,26 +331,41 @@ export default function App() {
         }
       }
     },
-    [setMode]
+    [activeTab, mode, setMode]
   );
 
   const handleSwitchMode = useCallback(
     (nextMode: ExperienceMode) => {
+      if (typeof window !== 'undefined') {
+        scrollPositionsRef.current[`${mode}:${activeTab}`] = window.scrollY;
+      }
       setMode(nextMode);
       if (nextMode === 'explore' || nextMode === 'classic') {
         setActiveTab('home');
+        if (typeof window !== 'undefined') {
+          window.scrollTo({
+            top: nextMode === 'explore' ? 0 : (scrollPositionsRef.current['classic:home'] ?? 0),
+            behavior: nextMode === 'explore' ? 'auto' : getPreferredScrollBehavior(),
+          });
+        }
         if (window.location.pathname !== '/') {
           window.history.pushState({ tab: 'home' }, '', '/');
         }
       } else if (nextMode === 'analyze') {
         const nextTab = activeTab;
+        const savedY = scrollPositionsRef.current[`analyze:${nextTab}`] ?? 0;
+        if (typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            window.scrollTo({ top: savedY, behavior: 'auto' });
+          });
+        }
         const path = getPathForView(nextTab);
         if (window.location.pathname !== path) {
           window.history.pushState({ tab: nextTab }, '', path);
         }
       }
     },
-    [activeTab, setMode]
+    [activeTab, mode, setMode]
   );
 
   const loadWeatherData = useCallback(async (location: LocationRecord, forceRefresh = false) => {
@@ -828,7 +857,8 @@ export default function App() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.97 }}
             transition={{ duration: MOTION_DURATION.STANDARD, ease: MOTION_EASE.ENTRANCE }}
-            className="fixed bottom-20 left-3 right-3 sm:left-auto sm:right-6 z-50 sm:w-full max-w-sm bg-[var(--m-surface-1)] border border-[var(--m-danger)]/50 text-[var(--m-text-primary)] p-4 rounded-xl shadow-2xl flex flex-col gap-2.5"
+            style={{ zIndex: 'var(--z-toast)' }}
+            className="fixed bottom-20 left-3 right-3 sm:left-auto sm:right-6 sm:w-full max-w-sm bg-[var(--m-surface-1)] border border-[var(--m-danger)]/50 text-[var(--m-text-primary)] p-4 rounded-xl shadow-2xl flex flex-col gap-2.5"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-[var(--m-danger)]">

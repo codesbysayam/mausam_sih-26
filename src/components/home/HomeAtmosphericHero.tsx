@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { scrollElementIntoView } from '../../utils/scrollBehavior';
 import { CurrentWeather, HourlyForecastItem, LocationRecord } from '../../types';
 import { LocatingPhase } from '../../services/geolocationService';
 import { getWeatherVisualConfig } from '../../utils/weatherIcons';
@@ -124,7 +125,7 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
       await onDetectLocation(true);
       const target = document.getElementById('current-weather-section') || document.getElementById('telemetry-snapshot');
       if (target) {
-        target.scrollIntoView({ behavior: 'smooth' });
+        scrollElementIntoView(target);
       }
     } catch (err: any) {
       setLocationError(err?.message || 'Location permission denied. Please select city manually.');

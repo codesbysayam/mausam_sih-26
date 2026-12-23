@@ -470,13 +470,13 @@
    -------------------------------------------------------------------- */
 @media (min-width: 1024px) and (max-width: 2099px) {
   .explore-weather-hud-card {
-    width: clamp(268px, 22vw, 316px);
+    width: clamp(238px, 20.5vw, 304px);
   }
 
   .explore-forecast-timeline {
     width: min(
       720px,
-      calc(100vw - clamp(228px, 18.5vw, 252px) - clamp(268px, 22vw, 316px) - 56px)
+      calc(100vw - clamp(226px, 18.5vw, 252px) - clamp(238px, 20.5vw, 304px) - 56px)
     );
   }
 }

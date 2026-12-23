@@ -180,7 +180,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         weatherStation:
           loc.source === 'map-click'
             ? `${loc.label} Pinned`
-            : `${loc.label} Live GPS`,
+            : `${loc.label} (Device location)`,
         name: displayTitle,
         displayName: displayTitle,
       };
@@ -543,7 +543,8 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed left-1/2 -translate-x-1/2 top-[68px] z-[30] pointer-events-none px-3 py-1 rounded-full bg-[#070B14]/92 border border-[#F59E0B]/45 text-[10.5px] font-mono text-[#FCD34D] shadow-lg backdrop-blur-md"
+          style={{ top: 'calc(var(--explore-center-bottom, 84px) + 8px)', zIndex: 'var(--z-floating-panels)' }}
+          className="fixed left-1/2 -translate-x-1/2 pointer-events-none px-3 py-1 rounded-full bg-[#070B14]/92 border border-[#F59E0B]/45 text-[10.5px] font-mono text-[#FCD34D] shadow-lg backdrop-blur-md max-w-[calc(100vw-24px)] text-center"
         >
           Rate-limited — using cached/grid data
         </div>
