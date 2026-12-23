@@ -38,21 +38,40 @@ test('computeStageGlobeZoom fits the full 3D globe inside unobstructed map stage
   }
 });
 
-test('ExploreWorkspace uses a coordinated header-spacer + 3-column body + reserved timeline dock shell', () => {
+test('ExploreWorkspace uses a coordinated header-spacer + 3-column body + reserved timeline dock shell with ResizeObserver stage sizing', () => {
   const src = read('src/components/experience/ExploreWorkspace.tsx');
   assert.match(src, /className="explore-header-spacer"/);
   assert.match(src, /className="explore-workspace-body"/);
   assert.match(src, /className="explore-map-stage"/);
   assert.match(src, /className="explore-timeline-dock"/);
   assert.match(src, /stageBounded=\{true\}/);
+  assert.match(src, /new ResizeObserver\(scheduleSync\)/);
+  assert.match(src, /ro\.observe\(stageEl\)/);
+  assert.match(src, /stageSize=\{stageSize\}/);
+  assert.match(src, /\buseRef\b/);
+
+  const mapSrc = read('src/components/map/GlobalWorldMap.tsx');
+  assert.match(mapSrc, /stageSize\?:\s*\{\s*width:\s*number;\s*height:\s*number\s*\}\s*\|\s*null/);
+  assert.match(mapSrc, /computeStageGlobeZoom/);
 });
 
-test('explore-workspace.css docks side rails and timeline on desktop without transform: scale() hacks', () => {
+test('responsive-observatory.css defines the 3-row shell and 3-column CSS Grid template with reserved timeline row', () => {
+  const css = read('src/styles/responsive-observatory.css');
+  assert.match(css, /--explore-left-rail-w:\s*clamp\(/);
+  assert.match(css, /--explore-right-hud-w:\s*clamp\(/);
+  assert.match(css, /grid-template-rows:\s*auto minmax\(0, 1fr\) auto;/);
+  assert.match(css, /grid-template-columns:\s*var\(--explore-left-rail-w\) minmax\(0, 1fr\) var\(--explore-right-hud-w\);/);
+  assert.match(css, /grid-template-areas:\s*'layers stage weather';/);
+  assert.match(css, /\.explore-timeline-dock\s*\{[\s\S]*grid-area:\s*timeline;/);
+});
+
+test('explore-workspace.css aligns with the CSS Grid shell on desktop without transform: scale() hacks', () => {
   const css = read('src/styles/explore-workspace.css');
   const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(cssNoComments, /transform:\s*scale\(/, 'must never fake responsiveness with transform: scale()');
   assert.match(css, /@media\s*\(min-width:\s*900px\)\s*and\s*\(min-height:\s*541px\)/);
-  assert.match(css, /\.explore-workspace-body\s*\{[\s\S]*display:\s*flex/);
+  assert.match(css, /\.explore-workspace-body\s*\{[\s\S]*display:\s*grid/);
+  assert.match(css, /grid-template-columns:\s*var\(--explore-left-rail-w\) minmax\(0, 1fr\) var\(--explore-right-hud-w\);/);
   assert.match(css, /\.explore-timeline-dock\s*\{[\s\S]*position:\s*relative/);
   assert.match(css, /\.explore-forecast-timeline\s*\{[\s\S]*position:\s*relative\s*!important/);
   assert.match(css, /\.explore-weather-hud-body\s*\{[\s\S]*overflow-y:\s*auto/);

@@ -24,21 +24,21 @@
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .explore-header-spacer {
   display: none;
-  flex: 0 0 auto;
 }
 
 .explore-workspace-body {
   position: relative;
-  flex: 1 1 0%;
   min-height: 0;
   min-width: 0;
   width: 100%;
+  height: 100%;
 }
 
 .explore-map-stage {
@@ -48,7 +48,6 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  flex: 1 1 0%;
 }
 
 .explore-rate-limit-pill {
@@ -231,32 +230,61 @@
     display: none;
   }
 
+  /* Coordinated 3-row shell matching responsive-observatory.css */
+  #mausam-explore-workspace.mausam-explore-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'header'
+      'workspace'
+      'timeline';
+  }
+
   /* Row 1: measured header clearance spacer */
   .explore-header-spacer {
+    grid-area: header;
     display: block;
     height: calc(var(--explore-header-height, 84px) + 6px);
   }
 
-  /* Row 2: True 3-column coordinated body (Left Rail | Map Stage | Right HUD) */
+  /* Row 2: True 3-column CSS Grid body (Left Rail | Map Stage | Right HUD) */
   .explore-workspace-body {
-    display: flex;
-    flex-direction: row;
+    grid-area: workspace;
+    display: grid;
+    grid-template-columns: var(--explore-left-rail-w) minmax(0, 1fr) var(--explore-right-hud-w);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'layers stage weather';
     align-items: stretch;
     gap: 10px;
     padding: 0 max(10px, env(safe-area-inset-left, 0px)) 6px max(10px, env(safe-area-inset-right, 0px));
     overflow: hidden;
   }
 
-  /* Docked Left Layers Rail — full height of Row 2, independent inner scroll */
+  .explore-workspace-body:has(> .explore-layer-rail[data-collapsed='true']) {
+    grid-template-columns: minmax(0, 1fr) var(--explore-right-hud-w);
+    grid-template-areas: 'stage weather';
+  }
+
+  .explore-workspace-body:has(> .explore-weather-hud[data-collapsed='true']) {
+    grid-template-columns: var(--explore-left-rail-w) minmax(0, 1fr);
+    grid-template-areas: 'layers stage';
+  }
+
+  .explore-workspace-body:has(> .explore-layer-rail[data-collapsed='true']):has(> .explore-weather-hud[data-collapsed='true']) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'stage';
+  }
+
+  /* Docked Left Layers Rail — fills Row 2 layers track, independent inner scroll */
   #root .ms-force-app .explore-layer-rail {
+    grid-area: layers;
     position: relative !important;
     top: auto !important;
     left: auto !important;
     right: auto !important;
     bottom: auto !important;
-    flex: 0 0 clamp(212px, 18.2vw, 248px);
-    width: clamp(212px, 18.2vw, 248px);
-    max-width: clamp(212px, 18.2vw, 248px);
+    width: 100%;
+    max-width: 100%;
     height: 100%;
     max-height: 100% !important;
     min-height: 0;
@@ -279,20 +307,19 @@
     width: auto !important;
     max-width: none !important;
     height: auto !important;
-    flex: 0 0 auto;
     z-index: var(--z-floating-panels);
   }
 
-  /* Docked Right Weather Panel — fixed header + independently scrollable body */
+  /* Docked Right Weather Panel — fills Row 2 weather track, independently scrollable body */
   #root .ms-force-app .explore-weather-hud {
+    grid-area: weather;
     position: relative !important;
     top: auto !important;
     right: auto !important;
     left: auto !important;
     bottom: auto !important;
-    flex: 0 0 clamp(244px, 21.5vw, 292px);
-    width: clamp(244px, 21.5vw, 292px);
-    max-width: clamp(244px, 21.5vw, 292px);
+    width: 100%;
+    max-width: 100%;
     height: 100%;
     max-height: 100% !important;
     min-height: 0;
@@ -336,12 +363,12 @@
     width: auto !important;
     max-width: none !important;
     height: auto !important;
-    flex: 0 0 auto;
     z-index: var(--z-floating-panels);
   }
 
   /* Central Map Stage — mathematically guaranteed unobstructed rectangle */
   .explore-map-stage {
+    grid-area: stage;
     border-radius: 14px;
     border: 1px solid rgba(148, 163, 184, 0.14);
     background: #04070d;
@@ -349,11 +376,11 @@
 
   /* Row 3: Reserved Bottom Playback Timeline Dock — NEVER overlaps globe or side panels */
   .explore-timeline-dock {
+    grid-area: timeline;
     position: relative;
     left: auto;
     right: auto;
     bottom: auto;
-    flex: 0 0 auto;
     width: 100%;
     padding: 0 max(10px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-right, 0px));
     display: flex;
@@ -423,16 +450,10 @@
     display: block;
   }
 
-  #root .ms-force-app .explore-layer-rail {
-    flex: 0 0 clamp(244px, 17.5vw, 272px);
-    width: clamp(244px, 17.5vw, 272px);
-    max-width: clamp(244px, 17.5vw, 272px);
-  }
-
+  #root .ms-force-app .explore-layer-rail,
   #root .ms-force-app .explore-weather-hud {
-    flex: 0 0 clamp(276px, 20vw, 316px);
-    width: clamp(276px, 20vw, 316px);
-    max-width: clamp(276px, 20vw, 316px);
+    width: 100%;
+    max-width: 100%;
   }
 }
 

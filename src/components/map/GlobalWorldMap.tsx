@@ -138,6 +138,7 @@ export interface GlobalWorldMapProps {
   onWebGLUnavailable?: (reason: string) => void;
   embedded?: boolean;
   stageBounded?: boolean;
+  stageSize?: { width: number; height: number } | null;
   dropPinMode?: boolean;
   onPinDropped?: (lat: number, lng: number) => void;
   activeLocationLabel?: string;
@@ -262,6 +263,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   onWebGLUnavailable,
   embedded = false,
   stageBounded = false,
+  stageSize = null,
   dropPinMode = false,
   onPinDropped,
   activeLocationLabel,
@@ -270,6 +272,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const windCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
+  const stageSizeRef = useRef<{ width: number; height: number } | null>(stageSize);
+  stageSizeRef.current = stageSize;
   const styleStageRef = useRef<0 | 1 | 2>(0); // 0 = OpenFreeMap dark, 1 = OpenFreeMap fiord, 2 = Carto global raster
   const styleLoadedOnceRef = useRef<boolean>(false);
   const prevProjectionRef = useRef<GlobalMapProjection>(projection);
@@ -816,11 +820,21 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     const container = containerRef.current;
     if (!container || mapRef.current) return;
 
+    const measuredStage = stageSizeRef.current;
+    const initWidth =
+      stageBounded && measuredStage && measuredStage.width > 0
+        ? measuredStage.width
+        : container.clientWidth;
+    const initHeight =
+      stageBounded && measuredStage && measuredStage.height > 0
+        ? measuredStage.height
+        : container.clientHeight;
+
     const initialZoom =
       projectionRef.current === 'globe'
         ? stageBounded
-          ? computeStageGlobeZoom(container.clientWidth, container.clientHeight)
-          : computeInitialGlobeZoom(container.clientWidth, container.clientHeight)
+          ? computeStageGlobeZoom(initWidth, initHeight)
+          : computeInitialGlobeZoom(initWidth, initHeight)
         : 1.5;
 
     let map: MapLibreMap;
@@ -1217,8 +1231,11 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     map.on('mouseleave', 'mausam-anchor-dots', handleMouseLeaveAnchor);
 
     const stopObservingResize = observeElementResize(container, () => {
-      const w = container.clientWidth;
-      const h = container.clientHeight;
+      const measured = stageSizeRef.current;
+      const w =
+        stageBounded && measured && measured.width > 0 ? measured.width : container.clientWidth;
+      const h =
+        stageBounded && measured && measured.height > 0 ? measured.height : container.clientHeight;
       if (w <= 0 || h <= 0) return;
       map.resize();
       resizeWindCanvasRef.current?.();
@@ -1227,7 +1244,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         const nextZoom = stageBounded
           ? computeStageGlobeZoom(w, h)
           : computeInitialGlobeZoom(w, h);
-        if (Math.abs(map.getZoom() - nextZoom) > 0.1) {
+        if (Math.abs(map.getZoom() - nextZoom) > 0.08) {
           safeEaseTo(map, { zoom: nextZoom, duration: 220, essential: true });
         }
       }
@@ -1599,6 +1616,24 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     flyToRegion(map, regionFlyTarget.region, projection);
   }, [regionFlyTarget, projection]);
 
+  // React directly to ExploreWorkspace's ResizeObserver measurements on the actual .explore-map-stage container
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !stageBounded || !stageSize) return;
+    const { width, height } = stageSize;
+    if (width <= 0 || height <= 0) return;
+
+    map.resize();
+    resizeWindCanvasRef.current?.();
+
+    if (projectionRef.current === 'globe' && !map.isMoving() && map.getZoom() < 2.55) {
+      const nextZoom = computeStageGlobeZoom(width, height);
+      if (Math.abs(map.getZoom() - nextZoom) > 0.08) {
+        safeEaseTo(map, { zoom: nextZoom, duration: 220, essential: true });
+      }
+    }
+  }, [stageSize, stageBounded, projection]);
+
   // Global Animated White Wind Streamlines Canvas Overlay
   // 30 FPS capped, delta-time advection, adaptive particle budget (35–180),
   // paused during map movement/tab hidden/inactive layer, zero idle rAF
@@ -1958,6 +1993,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       <div
         ref={containerRef}
         data-stage-bounded={stageBounded ? 'true' : 'false'}
+        data-stage-width={stageSize?.width ?? undefined}
+        data-stage-height={stageSize?.height ?? undefined}
         className="global-map-canvas"
         aria-label="MAUSAM interactive global world weather map"
       />

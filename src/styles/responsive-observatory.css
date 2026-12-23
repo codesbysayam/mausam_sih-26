@@ -27,6 +27,10 @@
   --explore-hud-gap: clamp(6px, 0.9vh, 10px);
   --explore-hud-top: calc(var(--explore-header-height) + var(--explore-hud-gap));
   --explore-timeline-clearance: 100px;
+
+  /* Explore 3-column desktop grid track widths (live stage synced by ExploreWorkspace ResizeObserver) */
+  --explore-left-rail-w: clamp(212px, 18.2vw, 248px);
+  --explore-right-hud-w: clamp(244px, 21.5vw, 292px);
 }
 
 /* Prevent horizontal page overflow while preserving sticky positioning */
@@ -144,6 +148,104 @@ body,
   width: 100% !important;
   height: 100% !important;
   max-width: none;
+}
+
+/* Base structural slots for the coordinated Explore workspace shell */
+.explore-header-spacer {
+  display: none;
+}
+
+.explore-workspace-body {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.explore-map-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.explore-timeline-dock {
+  z-index: var(--z-timeline);
+}
+
+/* Explicit 3-row x 3-column CSS Grid shell on desktop (>=900px, height >540px) */
+@media (min-width: 900px) and (min-height: 541px) {
+  #mausam-explore-workspace.mausam-explore-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'header'
+      'workspace'
+      'timeline';
+  }
+
+  .explore-header-spacer {
+    grid-area: header;
+    display: block;
+    height: calc(var(--explore-header-height, 84px) + 6px);
+  }
+
+  .explore-workspace-body {
+    grid-area: workspace;
+    display: grid;
+    grid-template-columns: var(--explore-left-rail-w) minmax(0, 1fr) var(--explore-right-hud-w);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'layers stage weather';
+    align-items: stretch;
+    min-height: 0;
+    min-width: 0;
+    gap: 10px;
+    padding: 0 max(10px, env(safe-area-inset-left, 0px)) 6px max(10px, env(safe-area-inset-right, 0px));
+    overflow: hidden;
+  }
+
+  .explore-workspace-body:has(> .explore-layer-rail[data-collapsed='true']) {
+    grid-template-columns: minmax(0, 1fr) var(--explore-right-hud-w);
+    grid-template-areas: 'stage weather';
+  }
+
+  .explore-workspace-body:has(> .explore-weather-hud[data-collapsed='true']) {
+    grid-template-columns: var(--explore-left-rail-w) minmax(0, 1fr);
+    grid-template-areas: 'layers stage';
+  }
+
+  .explore-workspace-body:has(> .explore-layer-rail[data-collapsed='true']):has(> .explore-weather-hud[data-collapsed='true']) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'stage';
+  }
+
+  .explore-layer-rail {
+    grid-area: layers;
+  }
+
+  .explore-map-stage {
+    grid-area: stage;
+  }
+
+  .explore-weather-hud {
+    grid-area: weather;
+  }
+
+  .explore-timeline-dock {
+    grid-area: timeline;
+    position: relative;
+  }
+}
+
+@media (min-width: 1440px) and (min-height: 760px) {
+  :root {
+    --explore-left-rail-w: clamp(244px, 17.5vw, 272px);
+    --explore-right-hud-w: clamp(276px, 20vw, 316px);
+  }
 }
 
 /* --------------------------------------------------------------------------

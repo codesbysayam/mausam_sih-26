@@ -7,7 +7,7 @@
 // FirstVisitGuide, and AlertCenterModal.
 // ====================================================================
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Info, ChevronUp, ChevronDown } from 'lucide-react';
 import type { LocationRecord } from '../../types';
 import type { WeatherDataBundle } from '../../services/weatherService';
@@ -334,8 +334,72 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
     recenterWorld,
   ]);
 
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const mapStageRef = useRef<HTMLDivElement | null>(null);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number } | null>(null);
+
+  // Dynamically measure the actual unobstructed .explore-map-stage container via ResizeObserver
+  // so globe framing and canvas sizing respond immediately to viewport resizes, zoom, and rail collapse.
+  useEffect(() => {
+    const stageEl = mapStageRef.current;
+    if (!stageEl || typeof window === 'undefined') return;
+
+    let rafId = 0;
+    const syncStageSize = () => {
+      const rect = stageEl.getBoundingClientRect();
+      const width = Math.round(rect.width);
+      const height = Math.round(rect.height);
+      if (width <= 0 || height <= 0) return;
+
+      const wsEl = workspaceRef.current;
+      if (wsEl) {
+        const wVal = `${width}px`;
+        const hVal = `${height}px`;
+        if (wsEl.style.getPropertyValue('--explore-stage-width') !== wVal) {
+          wsEl.style.setProperty('--explore-stage-width', wVal);
+        }
+        if (wsEl.style.getPropertyValue('--explore-stage-height') !== hVal) {
+          wsEl.style.setProperty('--explore-stage-height', hVal);
+        }
+      }
+
+      setStageSize((prev) => {
+        if (prev && Math.abs(prev.width - width) < 1 && Math.abs(prev.height - height) < 1) {
+          return prev;
+        }
+        return { width, height };
+      });
+    };
+
+    const scheduleSync = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        syncStageSize();
+      });
+    };
+
+    syncStageSize();
+
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(scheduleSync);
+      ro.observe(stageEl);
+    }
+    window.addEventListener('resize', scheduleSync, { passive: true });
+    window.addEventListener('orientationchange', scheduleSync, { passive: true });
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener('resize', scheduleSync);
+      window.removeEventListener('orientationchange', scheduleSync);
+    };
+  }, []);
+
   return (
     <div
+      ref={workspaceRef}
       id="mausam-explore-workspace"
       data-theme="dark-workspace"
       data-mobile-panel={mobilePanel}
@@ -353,7 +417,12 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         />
 
         {/* Unobstructed Primary Atmospheric Observatory Map Stage */}
-        <div className="explore-map-stage">
+        <div
+          ref={mapStageRef}
+          data-stage-width={stageSize?.width ?? undefined}
+          data-stage-height={stageSize?.height ?? undefined}
+          className="explore-map-stage"
+        >
           <ErrorBoundary
             scope="widget"
             fallbackTitle={rendererMode === '3d' ? 'Interactive Global Map' : '2D Interactive Map'}
@@ -394,6 +463,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
                   onSelectFeature={(feature) => setInspectedFeature(feature)}
                   onWebGLUnavailable={reportWebGLUnavailable}
                   stageBounded={true}
+                  stageSize={stageSize}
                   dropPinMode={isDropPinMode}
                   onPinDropped={(lat, lng) => {
                     setIsDropPinMode(false);

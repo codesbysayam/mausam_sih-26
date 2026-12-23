@@ -122,6 +122,15 @@ export function syncGlobalRadarLayer(
   return appliedUrl;
 }
 
+function resolveStageDimensions(container: HTMLElement): { width: number; height: number } {
+  const dsW = Number(container?.dataset?.stageWidth);
+  const dsH = Number(container?.dataset?.stageHeight);
+  return {
+    width: Number.isFinite(dsW) && dsW > 0 ? dsW : container.clientWidth,
+    height: Number.isFinite(dsH) && dsH > 0 ? dsH : container.clientHeight,
+  };
+}
+
 export function resetGlobalView(
   map: MapLibreMap,
   projection: GlobalMapProjection = 'globe'
@@ -129,10 +138,11 @@ export function resetGlobalView(
   const target = WORLD_LOCATIONS.global;
   const container = map.getContainer();
   const isStageBounded = container?.dataset?.stageBounded === 'true';
-  const responsiveGlobeZoom = container
+  const dims = container ? resolveStageDimensions(container) : null;
+  const responsiveGlobeZoom = dims
     ? isStageBounded
-      ? computeStageGlobeZoom(container.clientWidth, container.clientHeight)
-      : computeInitialGlobeZoom(container.clientWidth, container.clientHeight)
+      ? computeStageGlobeZoom(dims.width, dims.height)
+      : computeInitialGlobeZoom(dims.width, dims.height)
     : target.zoom;
 
   map.flyTo({
@@ -153,9 +163,10 @@ export function flyToRegion(
   const target = WORLD_LOCATIONS[region];
   const container = map.getContainer();
   const isStageBounded = container?.dataset?.stageBounded === 'true';
+  const dims = container ? resolveStageDimensions(container) : null;
   const zoom =
-    region === 'global' && projection === 'globe' && container && isStageBounded
-      ? computeStageGlobeZoom(container.clientWidth, container.clientHeight)
+    region === 'global' && projection === 'globe' && dims && isStageBounded
+      ? computeStageGlobeZoom(dims.width, dims.height)
       : target.zoom;
 
   map.flyTo({
