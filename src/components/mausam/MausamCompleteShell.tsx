@@ -217,7 +217,7 @@ export const MausamCompleteShell: React.FC<MausamCompleteShellProps> = ({
 
         <div className="flex gap-2 flex-wrap">
           <button type="button" className="mc-pill mc-pill--active" onClick={onRelockGps}>
-            Re-lock GPS
+            Refresh Location
           </button>
           <button
             type="button"

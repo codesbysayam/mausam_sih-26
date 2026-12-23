@@ -106,12 +106,12 @@ export function formatGpsStatusMessage(
   }
   if (source === 'gps') {
     if (isCoarseAccuracy(accuracyMeters)) {
-      return `Approximate (${formatAccuracyText(accuracyMeters)}) — drop pin or search for exact spot`;
+      return `Approximate (${formatAccuracyText(accuracyMeters)}) — drop a pin or search to refine`;
     }
     if (typeof accuracyMeters === 'number' && Number.isFinite(accuracyMeters)) {
-      return `Live GPS locked (±${Math.round(accuracyMeters)}m)`;
+      return `Device location (±${Math.round(accuracyMeters)}m)`;
     }
-    return 'Live GPS active';
+    return 'Device location active';
   }
   return label ? `Location set: ${label}` : 'Selected location active';
 }

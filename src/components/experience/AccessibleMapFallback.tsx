@@ -9,6 +9,7 @@ import { MausamMap } from '../map/MausamMap';
 import type { WeatherMapMetric } from '../map/MapLayerControl';
 import type { LocationRecord } from '../../types';
 import type { RadarApiResponse } from '../../services/radarService';
+import { buildRainViewerTileUrl } from '../../services/radarService';
 import type { SpatialLayerId, InspectedSpatialFeature } from '../../context/ExperienceContext';
 import type { StateWeatherData } from '../map/IndiaWeatherMap';
 import { INDIA_STATES_UTS } from '../../data/indiaRegions';
@@ -74,7 +75,7 @@ export const AccessibleMapFallback: React.FC<AccessibleMapFallbackProps> = ({
 
   const radarTileUrl = useMemo(() => {
     if (!radarData?.host || !activeRadarFrame?.frame?.path) return null;
-    return `${radarData.host}${activeRadarFrame.frame.path}/256/{z}/{x}/{y}/2/1_1.png`;
+    return buildRainViewerTileUrl(radarData.host, activeRadarFrame.frame.path);
   }, [radarData, activeRadarFrame]);
 
   const handleSelectState = (state: StateWeatherData) => {

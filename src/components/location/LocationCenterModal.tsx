@@ -92,6 +92,7 @@ export const LocationCenterModal: React.FC<LocationCenterModalProps> = ({
   onOpenPrivacyModal,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [highlightedIndex, setHighlightedIndex] = useState<number>(0);
   const [recentPins, setRecentPins] = useState<WeatherPin[]>(() => {
     if (typeof window === 'undefined') return [];
     try {
@@ -275,9 +276,42 @@ export const LocationCenterModal: React.FC<LocationCenterModalProps> = ({
   };
 
   const searchResults = useMemo(() => {
-    if (!searchQuery.trim()) return [];
-    return locationService.searchLocations(searchQuery).slice(0, 8);
+    const q = searchQuery.trim();
+    if (!q) return [];
+    return locationService.searchLocations(q).slice(0, 10);
   }, [searchQuery]);
+
+  const handleSelectAutocompleteLocation = (loc: LocationRecord) => {
+    onSelectLocation(loc);
+    setSearchQuery('');
+    setHighlightedIndex(0);
+    onClose();
+  };
+
+  const handleAutocompleteKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!searchQuery.trim() || searchResults.length === 0) {
+      if (e.key === 'Escape' && searchQuery) {
+        e.stopPropagation();
+        setSearchQuery('');
+      }
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (prev + 1) % searchResults.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (prev - 1 + searchResults.length) % searchResults.length);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = searchResults[highlightedIndex] || searchResults[0];
+      if (target) handleSelectAutocompleteLocation(target);
+    } else if (e.key === 'Escape') {
+      e.stopPropagation();
+      setSearchQuery('');
+      setHighlightedIndex(0);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -336,7 +370,109 @@ export const LocationCenterModal: React.FC<LocationCenterModalProps> = ({
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-6 text-xs text-[var(--m-text-secondary)]">
+        <div className="p-6 overflow-y-auto space-y-5 text-xs text-[var(--m-text-secondary)]">
+          {/* Quick Search Autocomplete (City, District, or IMD Code) */}
+          <div className="space-y-1.5 relative">
+            <label
+              htmlFor="modal-location-search"
+              className="block font-bold text-[var(--m-text-primary)] text-xs"
+            >
+              Quick Search — City, District, or IMD Code
+            </label>
+            <div className="relative">
+              <Search className="w-4 h-4 text-[var(--m-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                id="modal-location-search"
+                type="text"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={searchQuery.trim().length > 0}
+                aria-controls="modal-location-autocomplete-list"
+                aria-activedescendant={
+                  searchQuery.trim().length > 0 && searchResults[highlightedIndex]
+                    ? `modal-loc-option-${searchResults[highlightedIndex].id}`
+                    : undefined
+                }
+                value={searchQuery}
+                autoFocus
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setHighlightedIndex(0);
+                }}
+                onKeyDown={handleAutocompleteKeyDown}
+                placeholder="Filter by city, district, or IMD code (e.g. Kolkata, DWR-DELHI-01, 42181)…"
+                className="w-full bg-[var(--m-surface-inset)] border border-[var(--m-border)] focus:border-[var(--m-accent)] rounded-xl pl-10 pr-10 min-h-[44px] sm:min-h-[40px] text-xs text-[var(--m-text-primary)] placeholder-[var(--m-text-muted)] outline-none transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setHighlightedIndex(0);
+                  }}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[32px] min-h-[32px] flex items-center justify-center text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {searchQuery.trim().length > 0 && (
+              <div
+                id="modal-location-autocomplete-list"
+                role="listbox"
+                aria-label="Matching weather stations"
+                className="border border-[var(--m-border)] rounded-xl bg-[var(--m-surface-2)] divide-y divide-[var(--m-border)] max-h-56 overflow-y-auto shadow-lg"
+              >
+                {searchResults.length > 0 ? (
+                  searchResults.map((loc, idx) => {
+                    const isHighlighted = idx === highlightedIndex;
+                    return (
+                      <button
+                        key={loc.id}
+                        id={`modal-loc-option-${loc.id}`}
+                        type="button"
+                        role="option"
+                        aria-selected={isHighlighted}
+                        onMouseEnter={() => setHighlightedIndex(idx)}
+                        onClick={() => handleSelectAutocompleteLocation(loc)}
+                        className={`w-full text-left px-3.5 min-h-[44px] py-2 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer ${
+                          isHighlighted ? 'bg-[var(--m-accent-soft)]' : 'hover:bg-[var(--m-surface-1)]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-[var(--m-text-primary)] block truncate">
+                            {loc.city}
+                          </span>
+                          <span className="text-[11px] text-[var(--m-text-muted)] block truncate">
+                            {loc.district ? `${loc.district}, ` : ''}
+                            {loc.state}
+                            {loc.country && loc.country !== 'India' ? `, ${loc.country}` : ''}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {loc.imdStation && (
+                            <span className="text-[10px] font-mono text-[var(--m-accent)] bg-[var(--m-accent-soft)] px-2 py-0.5 rounded border border-[var(--m-accent)]/30">
+                              {loc.imdStation}
+                            </span>
+                          )}
+                          <span className="text-[10px] font-mono text-[var(--m-text-muted)] bg-[var(--m-surface-inset)] px-1.5 py-0.5 rounded border border-[var(--m-border)]">
+                            {loc.state}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
+                ) : (
+                  <div className="px-3.5 py-3 text-center text-[11px] text-[var(--m-text-muted)]">
+                    No matching weather stations for &ldquo;{searchQuery.trim()}&rdquo;. Try a city, district, or IMD code.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Active Location Card */}
           <div className="p-4 rounded-xl bg-[var(--m-surface-2)] border border-[var(--m-border)] relative overflow-hidden">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -352,12 +488,12 @@ export const LocationCenterModal: React.FC<LocationCenterModalProps> = ({
                     {isGps ? (
                       <>
                         <Crosshair className="w-3 h-3" />
-                        DEVICE GPS LOCATION
+                        DEVICE LOCATION
                       </>
                     ) : (
                       <>
                         <Search className="w-3 h-3" />
-                        MANUAL STATION SELECTION
+                        SELECTED STATION
                       </>
                     )}
                   </span>
@@ -622,60 +758,6 @@ export const LocationCenterModal: React.FC<LocationCenterModalProps> = ({
             )}
           </div>
 
-          {/* Manual Location Search Input */}
-          <div className="space-y-2">
-            <label htmlFor="modal-location-search" className="block font-bold text-[var(--m-text-primary)] text-xs">
-              Search City, District, or Weather Station Manually
-            </label>
-            <div className="relative">
-              <Search className="w-4 h-4 text-[var(--m-text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                id="modal-location-search"
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search across 1,000+ national locations (e.g. Bhubaneswar, Safdarjung, Pune, Shimla)…"
-                className="w-full bg-[var(--m-surface-inset)] border border-[var(--m-border)] focus:border-[var(--m-accent)] rounded-xl pl-10 pr-10 min-h-[44px] sm:min-h-[40px] text-xs text-[var(--m-text-primary)] placeholder-[var(--m-text-muted)] outline-none transition-colors"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[32px] min-h-[32px] flex items-center justify-center text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {searchResults.length > 0 && (
-              <div className="border border-[var(--m-border)] rounded-xl bg-[var(--m-surface-2)] divide-y divide-[var(--m-border)] max-h-48 overflow-y-auto mt-1">
-                {searchResults.map((loc) => (
-                  <button
-                    key={loc.id}
-                    type="button"
-                    onClick={() => {
-                      onSelectLocation(loc);
-                      setSearchQuery('');
-                      onClose();
-                    }}
-                    className="w-full text-left px-3.5 min-h-[44px] py-2 hover:bg-[var(--m-surface-1)] flex items-center justify-between text-xs transition-colors cursor-pointer"
-                  >
-                    <div>
-                      <span className="font-bold text-[var(--m-text-primary)] block">{loc.city}</span>
-                      <span className="text-[11px] text-[var(--m-text-muted)]">
-                        {loc.district}, {loc.state}
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-mono text-[var(--m-accent)] bg-[var(--m-accent-soft)] px-2 py-0.5 rounded border border-[var(--m-accent)]/25">
-                      {loc.state}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
 
           {/* Quick Hub Switcher */}
           <div className="space-y-2">

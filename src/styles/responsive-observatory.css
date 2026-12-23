@@ -243,7 +243,6 @@ body,
 .explore-layer-rail-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: calc(100dvh - var(--explore-left-bottom) - 180px);
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -253,7 +252,6 @@ body,
 .explore-layer-stations-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  max-height: calc(100dvh - var(--explore-left-bottom) - 168px);
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;

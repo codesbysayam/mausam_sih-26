@@ -146,12 +146,24 @@ class LocationService {
         l.state.toLowerCase().includes(q) ||
         (l.country && l.country.toLowerCase().includes(q)) ||
         (l.pincode && l.pincode.includes(q)) ||
+        (l.imdStation && l.imdStation.toLowerCase().includes(q)) ||
+        (l.weatherStation && l.weatherStation.toLowerCase().includes(q)) ||
         (l.aliases && l.aliases.some((a) => a.toLowerCase().includes(q))) ||
         l.id.toLowerCase().includes(q)
     );
 
-    // Sort matches for highest relevancy: exact city first, then city starting with query, etc.
+    // Sort matches for highest relevancy: exact IMD code / city first, then prefix matches
     return matches.sort((a, b) => {
+      const aCodeExact = (a.imdStation || '').toLowerCase() === q;
+      const bCodeExact = (b.imdStation || '').toLowerCase() === q;
+      if (aCodeExact && !bCodeExact) return -1;
+      if (!aCodeExact && bCodeExact) return 1;
+
+      const aCodeStarts = (a.imdStation || '').toLowerCase().startsWith(q);
+      const bCodeStarts = (b.imdStation || '').toLowerCase().startsWith(q);
+      if (aCodeStarts && !bCodeStarts) return -1;
+      if (!aCodeStarts && bCodeStarts) return 1;
+
       const aCityExact = a.city.toLowerCase() === q;
       const bCityExact = b.city.toLowerCase() === q;
       if (aCityExact && !bCityExact) return -1;
@@ -161,6 +173,11 @@ class LocationService {
       const bCityStarts = b.city.toLowerCase().startsWith(q);
       if (aCityStarts && !bCityStarts) return -1;
       if (!aCityStarts && bCityStarts) return 1;
+
+      const aDistrictStarts = a.district.toLowerCase().startsWith(q);
+      const bDistrictStarts = b.district.toLowerCase().startsWith(q);
+      if (aDistrictStarts && !bDistrictStarts) return -1;
+      if (!aDistrictStarts && bDistrictStarts) return 1;
 
       const aNameStarts = a.displayName.toLowerCase().startsWith(q);
       const bNameStarts = b.displayName.toLowerCase().startsWith(q);

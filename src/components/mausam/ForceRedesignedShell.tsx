@@ -204,7 +204,7 @@ export const ForceRedesignedShell: React.FC<ForceRedesignedShellProps> = ({
           <div className="flex flex-wrap items-center gap-1.5">
             <button type="button" onClick={onRelockGps} className="ms-force-shell-btn ms-force-shell-btn--primary flex-1">
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Re-lock GPS</span>
+              <span>Refresh Location</span>
             </button>
             <button type="button" onClick={onToggleDropPin} className="ms-force-shell-btn flex-1">
               <Crosshair className="w-3.5 h-3.5 text-[#F59E0B]" />

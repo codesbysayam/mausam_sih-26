@@ -50,11 +50,11 @@ export const LiveGpsStatusBar: React.FC<LiveGpsStatusBarProps> = ({
     : statusMessage && statusMessage !== 'Idle' && statusMessage !== 'Ready'
     ? statusMessage
     : isIpFallback
-    ? 'Approximate network estimate — drop pin for exact spot'
+    ? 'Approximate network estimate — drop a pin or search to refine'
     : effectiveAccuracy !== null
     ? isCoarse
-      ? `Approximate (${formatAccuracyText(effectiveAccuracy)}) — drop pin or search for exact spot`
-      : `Live GPS locked (±${Math.round(effectiveAccuracy)}m)`
+      ? `Approximate (${formatAccuracyText(effectiveAccuracy)}) — drop a pin or search to refine`
+      : `Device location (±${Math.round(effectiveAccuracy)}m)`
     : 'Selected location active';
 
   return (
@@ -69,10 +69,14 @@ export const LiveGpsStatusBar: React.FC<LiveGpsStatusBarProps> = ({
           : 'bg-[#070B14]/80 border-[var(--m-border)] text-[#F8FAFC]'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 min-w-0">
-        <div className="flex items-center gap-1.5 min-w-0 text-[10px] font-mono text-[#93C5FD]">
+      <div className="flex items-start justify-between gap-2 min-w-0">
+        <div
+          className={`flex items-start gap-1.5 min-w-0 text-[10px] font-mono leading-snug ${
+            isCoarse ? 'text-[#FCD34D]' : 'text-[#93C5FD]'
+          }`}
+        >
           <span
-            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+            className={`w-1.5 h-1.5 mt-1 rounded-full shrink-0 ${
               isDropPinMode
                 ? 'bg-[#F59E0B]'
                 : activeBusy
@@ -83,7 +87,7 @@ export const LiveGpsStatusBar: React.FC<LiveGpsStatusBarProps> = ({
             }`}
             aria-hidden="true"
           />
-          <span className="truncate" title={statusText}>
+          <span className="break-words" title={statusText}>
             {statusText}
           </span>
         </div>
@@ -106,7 +110,7 @@ export const LiveGpsStatusBar: React.FC<LiveGpsStatusBarProps> = ({
           ) : (
             <LocateFixed className="w-3 h-3 shrink-0" />
           )}
-          <span>{isLocating ? 'Locating…' : 'Re-lock GPS'}</span>
+          <span>{isLocating ? 'Locating…' : 'Refresh Location'}</span>
         </button>
 
         {activeBusy && (

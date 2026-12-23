@@ -363,7 +363,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
         return;
       }
 
-      const hostUrl = data?.host || 'https://tilecache.rainviewer.com';
+      const hostUrl = String(data?.host || 'https://tilecache.rainviewer.com').replace(/\/+$/, '');
       const nowSec = Math.floor(Date.now() / 1000);
 
       const mapRaw = (
@@ -373,6 +373,8 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
       ): NormalizedRadarPlaybackFrame => {
         const ageMinutes = Math.round((nowSec - f.time) / 60);
         const formattedTime = formatEpochIST(f.time);
+        const cleanPath = String(f.path || '').replace(/^\/+|\/+$/g, '');
+        const normalizedTileUrl = cleanPath ? `${hostUrl}/${cleanPath}/256/{z}/{x}/{y}/2/1_1.png` : '';
         const relativeLabel =
           origin === 'nowcast'
             ? `+${Math.max(1, Math.abs(ageMinutes))}m nowcast`
@@ -384,7 +386,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
           id: `${origin}:${f.time}:${idx}`,
           time: f.time,
           path: f.path,
-          tileUrl: `${hostUrl}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,
+          tileUrl: normalizedTileUrl,
           formattedTime,
           relativeLabel,
           ageMinutes,
@@ -392,7 +394,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
           raw: {
             time: f.time,
             path: f.path,
-            tileUrl: `${hostUrl}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,
+            tileUrl: normalizedTileUrl,
             formattedTime,
             relativeLabel,
             ageMinutes,

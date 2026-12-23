@@ -13,6 +13,7 @@ import {
 } from '../config/globalMapConfig';
 import { fixMapGlyphFonts, MAUSAM_MAP_FONT } from './map/fixGlyphFonts';
 import { safeEaseTo } from './mapGlobeCameraGuard';
+import { RAINVIEWER_MAX_NATIVE_ZOOM } from '../services/radarService';
 
 export const MAUSAM_RADAR_SOURCE_ID = 'mausam-global-radar-src';
 export const MAUSAM_RADAR_LAYER_ID = 'mausam-global-radar-layer';
@@ -76,7 +77,7 @@ export function syncGlobalRadarLayer(
       type: 'raster',
       tiles: [tileUrl],
       tileSize: 256,
-      maxzoom: 10,
+      maxzoom: RAINVIEWER_MAX_NATIVE_ZOOM,
     });
     appliedUrl = tileUrl;
   } else if (appliedUrl !== tileUrl) {
@@ -90,7 +91,7 @@ export function syncGlobalRadarLayer(
         type: 'raster',
         tiles: [tileUrl],
         tileSize: 256,
-        maxzoom: 10,
+        maxzoom: RAINVIEWER_MAX_NATIVE_ZOOM,
       });
     }
     appliedUrl = tileUrl;

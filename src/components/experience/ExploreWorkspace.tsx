@@ -188,7 +188,14 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
       onSelectLocation(nextRecord, loc.source === 'map-click' ? 'MANUAL_SEARCH' : 'DEVICE_GPS');
 
       if (meta.shouldFlyCamera) {
-        flyCameraTo(loc.lat, loc.lon, 2.9, 12.5);
+        const acc = loc.accuracyMeters;
+        const targetZoom =
+          typeof acc === 'number' && Number.isFinite(acc) && acc > 10000
+            ? 6.5
+            : typeof acc === 'number' && Number.isFinite(acc) && acc > 1000
+            ? 9.2
+            : 12.5;
+        flyCameraTo(loc.lat, loc.lon, 2.9, targetZoom);
       }
 
       if (typeof window !== 'undefined' && loc.source !== 'map-click') {
@@ -395,6 +402,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
                   ? globalLocation.primaryArea
                   : microLocation?.microName || selectedLocation.locality || selectedLocation.city
               }
+              activeAccuracyMeters={activeAccuracyMeters}
             />
           ) : (
             <AccessibleMapFallback

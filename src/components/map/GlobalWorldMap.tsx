@@ -94,7 +94,12 @@ import {
 } from './layers/installGlobalGeographicLabels';
 import type { LocationRecord } from '../../types';
 import type { WeatherDataBundle } from '../../services/weatherService';
-import type { RadarApiResponse } from '../../services/radarService';
+import {
+  buildRainViewerTileUrl,
+  RAINVIEWER_MAX_NATIVE_ZOOM,
+  type RadarApiResponse,
+} from '../../services/radarService';
+import { formatAccuracyText, isCoarseAccuracy } from '../../services/accurateLocationAndPin';
 import type {
   InspectedSpatialFeature,
   SpatialLayerId,
@@ -134,6 +139,7 @@ export interface GlobalWorldMapProps {
   dropPinMode?: boolean;
   onPinDropped?: (lat: number, lng: number) => void;
   activeLocationLabel?: string;
+  activeAccuracyMeters?: number | null;
 }
 
 interface WindParticle {
@@ -256,6 +262,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   dropPinMode = false,
   onPinDropped,
   activeLocationLabel,
+  activeAccuracyMeters,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const windCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -346,7 +353,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
   const activeRadarTileUrl = useMemo(() => {
     if (!radarData?.host || !activeRadarFrame?.frame?.path) return null;
-    return `${radarData.host}${activeRadarFrame.frame.path}/256/{z}/{x}/{y}/2/1_1.png`;
+    return buildRainViewerTileUrl(radarData.host, activeRadarFrame.frame.path);
   }, [radarData, activeRadarFrame]);
 
   // Attach MAUSAM custom overlays (global anchors, thermal/cloud grid) & normalize glyph fonts
@@ -902,7 +909,19 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       // Optional weather overlay errors (e.g., RainViewer radar tiles or CORS-blocked MOSDAC imagery)
       // must NEVER affect or reload the basemap.
       if (sourceId.includes('radar') || normalized.includes('rainviewer')) {
-        setOverlayNotice(formatMapErrorMessage(category, 'Radar overlay'));
+        radarCrossfadeRef.current?.syncFrame({
+          visible: false,
+          tileUrl: null,
+          frameTimestamp: null,
+          opacity: 0,
+          playbackSpeed,
+          reducedMotion: true,
+        });
+        setOverlayNotice(
+          status === 429
+            ? 'Radar temporarily rate-limited · basemap active'
+            : 'Radar overlay unavailable for this zoom or region · basemap active'
+        );
         return;
       }
 
@@ -1294,30 +1313,61 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     ).trim();
     if (!label) return;
 
+    const isCoarseLocation = isCoarseAccuracy(activeAccuracyMeters);
+    const accuracyTag = isCoarseLocation ? formatAccuracyText(activeAccuracyMeters) : '';
     const wrapper = document.createElement('div');
-    wrapper.className = 'mausam-live-marker';
+    wrapper.className = isCoarseLocation
+      ? 'mausam-live-marker mausam-live-marker--approx'
+      : 'mausam-live-marker';
     wrapper.setAttribute('role', 'img');
-    wrapper.setAttribute('aria-label', `Active live location: ${label}`);
+    wrapper.setAttribute(
+      'aria-label',
+      isCoarseLocation
+        ? `Approximate area (${accuracyTag}): ${label}`
+        : `Active location: ${label}`
+    );
 
     const pill = document.createElement('div');
     pill.className = 'mausam-radar-label';
-    pill.textContent = label;
+    pill.textContent = isCoarseLocation ? `Approx. ${label} (${accuracyTag})` : label;
 
     const ringOuter = document.createElement('span');
     ringOuter.className = 'mausam-radar-ring';
     ringOuter.setAttribute('aria-hidden', 'true');
+    if (isCoarseLocation) {
+      ringOuter.style.borderStyle = 'dashed';
+      ringOuter.style.borderColor = 'rgba(245, 158, 11, 0.72)';
+      ringOuter.style.width = '78px';
+      ringOuter.style.height = '78px';
+      ringOuter.style.animation = 'none';
+      ringOuter.style.opacity = '0.85';
+    }
 
     const ringInner = document.createElement('span');
     ringInner.className = 'mausam-radar-ring mausam-radar-ring--delayed';
     ringInner.setAttribute('aria-hidden', 'true');
+    if (isCoarseLocation) {
+      ringInner.style.display = 'none';
+    }
 
     const halo = document.createElement('span');
     halo.className = 'mausam-radar-halo';
     halo.setAttribute('aria-hidden', 'true');
+    if (isCoarseLocation) {
+      halo.style.background = 'rgba(245, 158, 11, 0.14)';
+      halo.style.width = '48px';
+      halo.style.height = '48px';
+    }
 
     const core = document.createElement('span');
     core.className = 'mausam-radar-core';
     core.setAttribute('aria-hidden', 'true');
+    if (isCoarseLocation) {
+      core.style.width = '8px';
+      core.style.height = '8px';
+      core.style.background = '#F59E0B';
+      core.style.boxShadow = '0 0 0 2px rgba(5, 8, 15, 0.9)';
+    }
 
     wrapper.appendChild(ringOuter);
     wrapper.appendChild(ringInner);
@@ -1346,21 +1396,26 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     ].filter(Boolean);
     setResolvedMapPlace({
       name: label,
-      displayName: subParts.length > 0 ? `${label}, ${subParts.join(', ')}` : label,
+      displayName: isCoarseLocation
+        ? `Approximate area (${accuracyTag}) · ${label}`
+        : subParts.length > 0
+        ? `${label}, ${subParts.join(', ')}`
+        : label,
       locality: selectedLocation.locality || label,
       streetLine: selectedLocation.streetLine,
-      postcode: selectedLocation.pincode,
+      postcode: isCoarseLocation ? undefined : selectedLocation.pincode,
       district: selectedLocation.district || '',
       state: selectedLocation.state || '',
       country: selectedLocation.country || '',
       latitude: selectedLocation.lat,
       longitude: selectedLocation.lng,
-      category: selectedLocation.category || 'Live Station',
+      category: isCoarseLocation ? 'Approximate Location' : selectedLocation.category || 'Selected Location',
       dataAvailability: 'LIVE',
-      attribution: selectedLocation.weatherStation || 'Live Location',
+      attribution: selectedLocation.weatherStation || 'Selected Location',
     });
   }, [
     activeLocationLabel,
+    activeAccuracyMeters,
     selectedLocation.lat,
     selectedLocation.lng,
     selectedLocation.locality,
@@ -1855,9 +1910,13 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       const isTimestampLocked =
         activeRadarFrame?.frame?.time !== undefined &&
         syncedRadarTimestamp === activeRadarFrame.frame.time;
-      return activeRadarFrame
-        ? `RainViewer Global Radar (${activeRadarFrame.kind}) · ${activeRadarFrame.frame.formattedTime || activeRadarFrame.frame.relativeLabel || 'Live'}${isTimestampLocked ? ' · Synced' : ''}`
-        : 'RainViewer Global Radar · Regional precipitation coverage where radar stations operate';
+      const isOverzoomed = cameraZoom > RAINVIEWER_MAX_NATIVE_ZOOM;
+      const baseRadarNotice = activeRadarFrame
+        ? `RainViewer Radar (${activeRadarFrame.kind}) · ${activeRadarFrame.frame.formattedTime || activeRadarFrame.frame.relativeLabel || 'Recent'}${isTimestampLocked ? ' · Synced' : ''}`
+        : 'RainViewer Radar · Observed precipitation coverage where radar stations operate';
+      return isOverzoomed
+        ? `${baseRadarNotice} · Radar source resolution limited at this zoom (max native Z${RAINVIEWER_MAX_NATIVE_ZOOM})`
+        : baseRadarNotice;
     }
     if (activeLayer === 'mosdac') {
       const bandLabel = mosdacChannel.toUpperCase();
@@ -1881,6 +1940,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     overlayNotice,
     styleProviderLabel,
     syncedRadarTimestamp,
+    cameraZoom,
   ]);
 
   return (
@@ -1948,11 +2008,14 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
             </div>
           )}
 
-          {!embedded && (activeLayer === 'mosdac' || activeLayer === 'radar' || overlayNotice) && (
-            <div className="spatial-hud-surface rounded-full px-3 min-h-[28px] hidden xl:flex items-center gap-2 text-[10px] font-mono text-[var(--m-text-secondary)] max-w-[440px] truncate">
-              <span className="truncate">{layerCoverageNotice}</span>
+          {!embedded && (activeLayer === 'mosdac' || activeLayer === 'radar' || activeLayer === 'rain' || overlayNotice) && (
+            <div
+              className="spatial-hud-surface rounded-full px-3 py-1 hidden xl:flex items-center gap-2 text-[10px] font-mono text-[var(--m-text-secondary)] max-w-[560px]"
+              title={layerCoverageNotice}
+            >
+              <span className="leading-snug">{layerCoverageNotice}</span>
               <span className="opacity-40 shrink-0">·</span>
-              <span className="text-[var(--m-text-muted)] tabular-nums shrink-0">
+              <span className="text-[var(--m-text-muted)] tabular-nums shrink-0 whitespace-nowrap">
                 Z{cameraZoom.toFixed(1)}
               </span>
             </div>

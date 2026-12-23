@@ -11,6 +11,7 @@
 
 import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import { gsap } from '../motion/gsapRegistry';
+import { RAINVIEWER_MAX_NATIVE_ZOOM } from '../services/radarService';
 
 export const MAUSAM_RADAR_BUFFER_A_SOURCE = 'mausam-global-radar-src-a';
 export const MAUSAM_RADAR_BUFFER_B_SOURCE = 'mausam-global-radar-src-b';
@@ -106,7 +107,7 @@ function ensureRasterBuffer(
       type: 'raster',
       tiles: [tileUrl],
       tileSize: 256,
-      maxzoom: 10,
+      maxzoom: RAINVIEWER_MAX_NATIVE_ZOOM,
     });
     created = true;
   }
@@ -148,7 +149,7 @@ function updateRasterBufferTiles(map: MapLibreMap, slot: RadarBufferSlot, tileUr
       type: 'raster',
       tiles: [tileUrl],
       tileSize: 256,
-      maxzoom: 10,
+      maxzoom: RAINVIEWER_MAX_NATIVE_ZOOM,
     });
   }
 }

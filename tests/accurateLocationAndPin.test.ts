@@ -46,7 +46,7 @@ describe('accurateLocationAndPin', () => {
     assert.equal(formatAccuracyText(250), '±250m');
     assert.match(formatGpsStatusMessage('gps', 10000), /Approximate \(±10km\)/);
     assert.doesNotMatch(formatGpsStatusMessage('gps', 10000), /locked/i);
-    assert.equal(formatGpsStatusMessage('gps', 25), 'Live GPS locked (±25m)');
+    assert.equal(formatGpsStatusMessage('gps', 25), 'Device location (±25m)');
   });
 
   it('verifies matching Indian PIN code via India Post directory', async () => {

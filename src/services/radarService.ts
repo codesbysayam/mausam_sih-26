@@ -1,5 +1,24 @@
 import { RadarStation, RadarProduct, RadarProductType, RadarProductMetadata } from '../types/radar';
 
+/**
+ * RainViewer free/public tile API supports native tile zooms up to z=7.
+ * Above z=7, MapLibre/Leaflet must overzoom z=7 tiles instead of requesting
+ * z=8+, which returns repeated "Zoom Level Not Supported" PNG error tiles.
+ */
+export const RAINVIEWER_MAX_NATIVE_ZOOM = 7;
+
+/**
+ * Builds a normalized Universal Blue RainViewer raster tile template URL
+ * from dynamic `weather-maps.json` host + frame path without duplicate slashes.
+ */
+export function buildRainViewerTileUrl(host?: string | null, framePath?: string | null): string | null {
+  if (!host || !framePath) return null;
+  const cleanHost = host.trim().replace(/\/+$/, '');
+  const cleanPath = framePath.trim().replace(/^\/+|\/+$/g, '');
+  if (!cleanHost || !cleanPath) return null;
+  return `${cleanHost}/${cleanPath}/256/{z}/{x}/{y}/2/1_1.png`;
+}
+
 export type RadarDataStatus = 'LIVE' | 'RECENT' | 'STALE' | 'UNAVAILABLE' | 'LOADING' | 'ERROR';
 
 export interface RadarFrame {
@@ -408,6 +427,9 @@ export function buildSixHourRadarTimeline(
  * Fetches genuine real meteorological radar metadata from public API
  * If offline or unavailable, returns clean unavailable status without fake echoes.
  */
+let inFlightRadarPromise: Promise<RadarApiResponse> | null = null;
+let radarBackoffUntil = 0;
+
 export async function fetchLiveRadarData(
   productType: RadarProductType = 'MAXZ',
   forceRefresh = false
@@ -416,12 +438,21 @@ export async function fetchLiveRadarData(
   if (!forceRefresh && cachedRadarData && now - lastFetchTime < CACHE_TTL_MS) {
     return cachedRadarData;
   }
+  if (!forceRefresh && now < radarBackoffUntil && cachedRadarData) {
+    return cachedRadarData;
+  }
+  if (inFlightRadarPromise && !forceRefresh) {
+    return inFlightRadarPromise;
+  }
 
+  const runFetch = async (): Promise<RadarApiResponse> => {
   try {
     let data: any = null;
     try {
       const serverRes = await fetch('/api/radar?mode=metadata');
-      if (serverRes.ok) {
+      if (serverRes.status === 429) {
+        radarBackoffUntil = Date.now() + 60_000;
+      } else if (serverRes.ok) {
         const json = await serverRes.json();
         if (json?.data?.host || json?.host) {
           data = json.data || json;
@@ -431,7 +462,7 @@ export async function fetchLiveRadarData(
       // fallback to direct fetch
     }
 
-    if (!data) {
+    if (!data && Date.now() >= radarBackoffUntil) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 7000);
 
@@ -440,15 +471,19 @@ export async function fetchLiveRadarData(
       });
       clearTimeout(timeoutId);
 
+      if (res.status === 429) {
+        radarBackoffUntil = Date.now() + 60_000;
+        throw new Error('RainViewer rate limit reached (HTTP 429)');
+      }
       if (!res.ok) {
         throw new Error(`Radar API responded with HTTP ${res.status}`);
       }
 
       data = await res.json();
     }
-    const host = data.host || 'https://tilecache.rainviewer.com';
-    const past = data.radar?.past || [];
-    const nowcast = data.radar?.nowcast || [];
+    const host = (data?.host || 'https://tilecache.rainviewer.com').replace(/\/+$/, '');
+    const past = Array.isArray(data?.radar?.past) ? data.radar.past : [];
+    const nowcast = Array.isArray(data?.radar?.nowcast) ? data.radar.nowcast : [];
 
     if (!past || past.length === 0) {
       return {
@@ -533,8 +568,8 @@ export async function fetchLiveRadarData(
       status = 'LIVE';
     }
 
-    // Direct radar tile URL using verified RainViewer format
-    const tileUrl = `${host}${latestFrame.path}/256/{z}/{x}/{y}/2/1_1.png`;
+    // Direct normalized radar tile URL from live RainViewer metadata
+    const tileUrl = buildRainViewerTileUrl(host, latestFrame.path) || '';
 
     const currentProduct: RadarProduct = {
       type: productType,
@@ -563,19 +598,31 @@ export async function fetchLiveRadarData(
     cachedRadarData = result;
     lastFetchTime = now;
     return result;
-  } catch (err: any) {
-    return {
-      status: 'ERROR',
-      available: false,
-      message: 'Radar data temporarily unavailable from source',
-      host: '',
-      pastFrames: [],
-      nowcastFrames: [],
-      sixHourFrames: [],
-      sourceAttribution: 'Weather radar data by RainViewer',
-      originalProvider: 'Global weather radar composite network',
-    };
+    } catch (err: any) {
+      return {
+        status: 'ERROR',
+        available: false,
+        message: 'Radar data temporarily unavailable from source',
+        host: '',
+        pastFrames: [],
+        nowcastFrames: [],
+        sixHourFrames: [],
+        sourceAttribution: 'Weather radar data by RainViewer',
+        originalProvider: 'Global weather radar composite network',
+      };
+    }
+  };
+
+  if (forceRefresh) {
+    return runFetch();
   }
+  const promise = runFetch().finally(() => {
+    if (inFlightRadarPromise === promise) {
+      inFlightRadarPromise = null;
+    }
+  });
+  inFlightRadarPromise = promise;
+  return promise;
 }
 
 const clientRadarCache = new Map<string, { timestamp: number; data: RadarProductMetadata }>();

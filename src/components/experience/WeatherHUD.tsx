@@ -104,13 +104,20 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const { reducedMotion } = useMausamMotion();
 
   const current = weatherBundle.current;
-  const activeHour = weatherBundle.hourly?.[timelineIndex];
+  const hourlyList = Array.isArray(weatherBundle.hourly) ? weatherBundle.hourly : [];
+  const isRadarTimelineMode = activeLayer === 'radar';
+  const effectiveHourIndex =
+    isRadarTimelineMode || hourlyList.length === 0
+      ? 0
+      : Math.max(0, Math.min(timelineIndex, hourlyList.length - 1));
+  const activeHour = hourlyList[effectiveHourIndex];
   const useGoogleSnapshot =
-    timelineIndex === 0 && weatherSource === 'GOOGLE_WEATHER' && Boolean(googleWeather);
-  const useMinuteSnapshot = timelineIndex === 0 && !useGoogleSnapshot && Boolean(minuteWeather);
+    effectiveHourIndex === 0 && weatherSource === 'GOOGLE_WEATHER' && Boolean(googleWeather);
+  const useMinuteSnapshot =
+    effectiveHourIndex === 0 && !useGoogleSnapshot && Boolean(minuteWeather);
 
   const displayTemp =
-    timelineIndex > 0 && typeof activeHour?.temp === 'number' && Number.isFinite(activeHour.temp)
+    effectiveHourIndex > 0 && typeof activeHour?.temp === 'number' && Number.isFinite(activeHour.temp)
       ? activeHour.temp
       : useGoogleSnapshot
       ? googleWeather!.tempC
@@ -123,7 +130,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const hasValidTemp = displayTemp !== null;
 
   const rawCond =
-    timelineIndex > 0 && activeHour?.condition
+    effectiveHourIndex > 0 && activeHour?.condition
       ? activeHour.condition
       : useGoogleSnapshot && googleWeather!.conditionText
       ? googleWeather!.conditionText
@@ -136,7 +143,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       : 'Not reported';
 
   const displayWind =
-    timelineIndex > 0 &&
+    effectiveHourIndex > 0 &&
     typeof activeHour?.windSpeed === 'number' &&
     Number.isFinite(activeHour.windSpeed)
       ? activeHour.windSpeed
@@ -148,7 +155,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       ? current.windSpeed
       : null;
   const displayWindDir =
-    timelineIndex > 0 && activeHour?.windDirection
+    effectiveHourIndex > 0 && activeHour?.windDirection
       ? activeHour.windDirection
       : useGoogleSnapshot
       ? googleWeather!.windDirCardinal
@@ -156,7 +163,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       ? `${degToCompassShort(minuteWeather!.windDeg)} (${Math.round(minuteWeather!.windDeg)}°)`
       : current.windDirection;
   const displayHumidity =
-    timelineIndex > 0 &&
+    effectiveHourIndex > 0 &&
     typeof activeHour?.humidity === 'number' &&
     Number.isFinite(activeHour.humidity)
       ? activeHour.humidity
@@ -168,7 +175,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       ? current.humidity
       : null;
   const displayRainProb =
-    timelineIndex > 0 &&
+    effectiveHourIndex > 0 &&
     typeof activeHour?.rainProb === 'number' &&
     Number.isFinite(activeHour.rainProb)
       ? activeHour.rainProb
@@ -206,7 +213,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
 
   // Explicit truthful time terminology: never call Open-Meteo Model Grid "Observed"
   const timestampLine =
-    timelineIndex > 0 && activeHour
+    effectiveHourIndex > 0 && activeHour
       ? `Model forecast · ${activeHour.time}`
       : useGoogleSnapshot && googleWeather?.updatedAt
       ? `Google Weather · ${(() => {
@@ -218,7 +225,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       : hasValidTemp && current.lastUpdated
       ? isStationObserved
         ? `Observed: ${current.lastUpdated}`
-        : `Model valid: ${current.lastUpdated}`
+        : `Model valid: ${current.lastUpdated}${isRadarTimelineMode ? ' · radar scrubber active' : ''}`
       : 'Awaiting verified feed';
 
   const activeAlertsCount = Array.isArray(weatherBundle.alerts) ? weatherBundle.alerts.length : 0;
@@ -269,20 +276,29 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       : null;
   const isLowAccuracyFix = isCoarseAccuracy(resolvedAccuracyMeters);
 
-  // Authoritative postal code from server-side Google Geocoding proxy (/api/pincode/google).
-  // Never overwrite or fall back to OSM/Nominatim postcodes.
-  const validLat = Number.isFinite(selectedLocation.lat) ? selectedLocation.lat : null;
-  const validLng = Number.isFinite(selectedLocation.lng) ? selectedLocation.lng : null;
-  const { googleLoc, pinCode: googlePinCode, loading: isCheckingGooglePin } = useGooglePinCode(
-    validLat,
-    validLng
-  );
-
   const osmPostalToStrip = (
     (hasResolvedGlobal ? globalLocation!.postalCode : '') ||
     selectedLocation.pincode ||
     ''
   ).trim();
+
+  // Canonical postal resolution: Google Geocoding proxy first, then verified
+  // reverse-geocode candidate (never hardcoded, never asserted for approximate ±200km fixes).
+  const validLat = Number.isFinite(selectedLocation.lat) ? selectedLocation.lat : null;
+  const validLng = Number.isFinite(selectedLocation.lng) ? selectedLocation.lng : null;
+  const {
+    googleLoc,
+    pinCode: resolvedPinCode,
+    loading: isCheckingGooglePin,
+    resolution: postalResolution,
+  } = useGooglePinCode(validLat, validLng, {
+    isApproximate: isLowAccuracyFix || Boolean(liveGps?.isIpFallback),
+    fallbackPostalCode: osmPostalToStrip || null,
+    locality: (hasResolvedGlobal ? globalLocation!.primaryArea : '') || selectedLocation.locality || selectedLocation.city,
+    district: selectedLocation.district,
+    state: (hasResolvedGlobal ? globalLocation!.region : '') || selectedLocation.state,
+    country: (hasResolvedGlobal ? globalLocation!.country : '') || selectedLocation.country,
+  });
 
   // Strip any raw OSM/Nominatim postal code fragment from street/breadcrumb line
   // so only Google's verified postal_code renders in PinCodeBadge.
@@ -312,7 +328,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   })();
 
   const displayFeelsLike =
-    timelineIndex > 0 && typeof activeHour?.feelsLike === 'number' && Number.isFinite(activeHour.feelsLike)
+    effectiveHourIndex > 0 && typeof activeHour?.feelsLike === 'number' && Number.isFinite(activeHour.feelsLike)
       ? activeHour.feelsLike
       : useGoogleSnapshot
       ? googleWeather!.feelsLikeC
@@ -322,7 +338,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       ? current.feelsLike
       : null;
   const displayGusts =
-    timelineIndex > 0 && typeof activeHour?.windGusts === 'number' && Number.isFinite(activeHour.windGusts)
+    effectiveHourIndex > 0 && typeof activeHour?.windGusts === 'number' && Number.isFinite(activeHour.windGusts)
       ? activeHour.windGusts
       : useGoogleSnapshot
       ? googleWeather!.windGustKmh
@@ -332,7 +348,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       ? current.windGusts
       : null;
   const displayPressure =
-    timelineIndex > 0 && typeof activeHour?.pressure === 'number' && Number.isFinite(activeHour.pressure)
+    effectiveHourIndex > 0 && typeof activeHour?.pressure === 'number' && Number.isFinite(activeHour.pressure)
       ? activeHour.pressure
       : useGoogleSnapshot && googleWeather!.pressureHpa !== null
       ? googleWeather!.pressureHpa
@@ -342,7 +358,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       ? current.pressure
       : null;
   const displayPrecip =
-    timelineIndex > 0 &&
+    effectiveHourIndex > 0 &&
     typeof activeHour?.precipitation === 'number' &&
     Number.isFinite(activeHour.precipitation)
       ? activeHour.precipitation
@@ -354,7 +370,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       ? current.precipitationMm
       : null;
   const displayCloudCover =
-    timelineIndex > 0 &&
+    effectiveHourIndex > 0 &&
     typeof activeHour?.cloudCover === 'number' &&
     Number.isFinite(activeHour.cloudCover)
       ? activeHour.cloudCover
@@ -366,7 +382,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       ? current.cloudCover
       : null;
   const displayUv =
-    timelineIndex > 0 && typeof activeHour?.uv === 'number' && Number.isFinite(activeHour.uv)
+    effectiveHourIndex > 0 && typeof activeHour?.uv === 'number' && Number.isFinite(activeHour.uv)
       ? activeHour.uv
       : useGoogleSnapshot && googleWeather!.uvIndex !== null
       ? googleWeather!.uvIndex
@@ -376,7 +392,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       ? current.uvIndex
       : null;
   const displayVisibilityKm =
-    timelineIndex > 0 &&
+    effectiveHourIndex > 0 &&
     typeof activeHour?.visibilityKm === 'number' &&
     Number.isFinite(activeHour.visibilityKm)
       ? activeHour.visibilityKm
@@ -511,9 +527,11 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   )}
                   <div className="mt-0.5">
                     <PinCodeBadge
-                      pinCode={googlePinCode}
-                      pinVerified={Boolean(googleLoc?.postalCode)}
-                      source={googleLoc?.postalCode ? 'GOOGLE_GEOCODE' : null}
+                      pinCode={resolvedPinCode}
+                      pinVerified={postalResolution.verified}
+                      postOfficeMatch={postalResolution.postOfficeMatch}
+                      source={postalResolution.source}
+                      status={postalResolution.status}
                       isChecking={isCheckingGooglePin}
                     />
                   </div>
@@ -615,7 +633,10 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                     </span>
                   ) : null}
                 </div>
-                <div className="md-mono text-[9.5px] text-[var(--ink-muted)] tabular-nums truncate mt-0.5">
+                <div
+                  className="md-mono text-[9.5px] text-[var(--ink-muted)] tabular-nums leading-snug break-words mt-0.5"
+                  title={timestampLine}
+                >
                   {timestampLine}
                 </div>
               </div>
@@ -678,13 +699,16 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 className="md-bento-tile mo-bento-stagger"
                 style={{ '--bento-idx': 3 } as React.CSSProperties}
               >
-                <span className="md-tile-label">AQI (US EPA)</span>
+                <span className="md-tile-label">AQI (US EPA · Model)</span>
                 <span className="md-tile-value">
                   {displayAqiValue !== null ? (
                     <AnimatedCounter value={Math.round(displayAqiValue)} />
                   ) : (
-                    '--'
+                    '—'
                   )}
+                </span>
+                <span className="md-tile-sub md-mono">
+                  {displayAqiValue !== null ? 'Open-Meteo CAMS' : 'Unavailable'}
                 </span>
               </div>
               <div
@@ -841,8 +865,15 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             </div>
 
             {/* Provenance line */}
-            <div className="text-[10px] text-[var(--m-text-muted)] leading-snug pt-2 border-t border-[var(--m-border)] flex items-center justify-between gap-2">
-              <span className="truncate">
+            <div className="text-[10px] text-[var(--m-text-muted)] leading-snug pt-2 border-t border-[var(--m-border)] flex flex-wrap items-center justify-between gap-1.5">
+              <span
+                className="break-words min-w-0"
+                title={
+                  useGoogleSnapshot
+                    ? 'Primary feed: Google Weather API'
+                    : `${current.dataSource || current.source || 'Open-Meteo Model Grid'} (model-derived point estimate)`
+                }
+              >
                 {useGoogleSnapshot
                   ? 'Google Weather API'
                   : current.dataSource || current.source || 'Open-Meteo Model Grid'}
@@ -853,6 +884,13 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                     ? 'bg-[#1E3A5F]/60 border-[#3B82F6]/45 text-[#93C5FD]'
                     : 'bg-[#0F172A]/80 border-[var(--m-border)]'
                 } ${statusColorClass}`}
+                title={
+                  obsStatus === 'OPEN-METEO FALLBACK'
+                    ? 'Showing Open-Meteo model grid estimate because direct station / Google Weather observation was unavailable.'
+                    : obsStatus === 'OBSERVED'
+                    ? 'Direct meteorological station observation.'
+                    : undefined
+                }
               >
                 {(obsStatus === 'GOOGLE WEATHER' ||
                   obsStatus === 'OBSERVED' ||
@@ -1083,16 +1121,18 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 <span>{formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 4)}</span>
                 {resolvedAccuracyMeters !== null && <span>±{resolvedAccuracyMeters}m</span>}
                 <PinCodeBadge
-                  pinCode={googlePinCode}
-                  pinVerified={Boolean(googleLoc?.postalCode)}
-                  source={googleLoc?.postalCode ? 'GOOGLE_GEOCODE' : null}
+                  pinCode={resolvedPinCode}
+                  pinVerified={postalResolution.verified}
+                  postOfficeMatch={postalResolution.postOfficeMatch}
+                  source={postalResolution.source}
+                  status={postalResolution.status}
                   isChecking={isCheckingGooglePin}
                 />
                 {displayGusts !== null && <span>Gusts {Math.round(displayGusts)} km/h</span>}
                 {displayPressure !== null && <span>{Math.round(displayPressure)} hPa</span>}
               </div>
-              <div className="text-[10px] font-mono text-[var(--m-text-muted)] pt-1.5 border-t border-[var(--m-border)] flex items-center justify-between gap-2">
-                <span className="truncate">{timestampLine}</span>
+              <div className="text-[10px] font-mono text-[var(--m-text-muted)] pt-1.5 border-t border-[var(--m-border)] flex flex-wrap items-center justify-between gap-2">
+                <span className="break-words">{timestampLine}</span>
                 <span className={statusColorClass}>{obsStatus}</span>
               </div>
             </motion.div>

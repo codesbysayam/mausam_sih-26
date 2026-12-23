@@ -115,7 +115,7 @@ export const BentoTelemetryPanel: React.FC<BentoTelemetryPanelProps> = ({
 
       <div className="flex items-center gap-2 flex-wrap">
         <button type="button" className="mo-btn mo-btn--primary" onClick={onRelockGps}>
-          Re-lock GPS
+          Refresh Location
         </button>
         <button
           type="button"

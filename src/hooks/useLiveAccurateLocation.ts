@@ -169,8 +169,8 @@ export function useLiveAccurateLocation(
 
         setStatusMessage(
           accuracy > 250
-            ? `Refining GPS (±${Math.round(accuracy)}m)...`
-            : `Live GPS locked (±${Math.round(accuracy)}m)`
+            ? `Refining device location (±${Math.round(accuracy)}m)...`
+            : `Device location (±${Math.round(accuracy)}m)`
         );
 
         void reverseGeocodeLive(

@@ -274,9 +274,9 @@ export const LayerDock: React.FC<LayerDockProps> = ({
             <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8]" />
           </button>
         ) : (
-          <div className="pointer-events-auto flex flex-col gap-2 w-[clamp(242px,19vw,268px)] max-w-[calc(100vw-24px)]">
+          <div className="pointer-events-auto flex-1 min-h-0 flex flex-col gap-2 w-[clamp(242px,19vw,268px)] max-w-[calc(100vw-24px)] overflow-hidden">
             {/* Rail Header: Layers / Global Hubs Tabs + Collapse */}
-            <div className="spatial-hud-surface rounded-[11px] p-1 flex items-center gap-1">
+            <div className="shrink-0 spatial-hud-surface rounded-[11px] p-1 flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setActiveRailTab('layers')}
@@ -458,7 +458,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                   })}
                 </div>
 
-                {/* Active Layer Scientific Scale Legend */}
+                {/* Active Layer Scientific Scale Legend (always visible, never clipped) */}
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div
                     key={activeLayerDef.id}
@@ -466,10 +466,10 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                     animate={{ opacity: 1, y: 0 }}
                     exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -3 }}
                     transition={{ duration: reducedMotion ? 0 : MAUSAM_MOTION.duration.fast, ease: MAUSAM_MOTION.ease.out }}
-                    className="spatial-hud-surface rounded-[11px] px-3 py-2.5 flex flex-col gap-1.5"
+                    className="shrink-0 spatial-hud-surface rounded-[11px] px-3 py-2.5 flex flex-col gap-1.5"
                   >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[var(--m-text-primary)] truncate">
+                    <span className="text-[11px] font-semibold text-[var(--m-text-primary)] leading-snug">
                       {activeLayerDef.label}
                     </span>
                     <span className="text-[10px] font-mono tabular-nums text-[var(--m-accent)] shrink-0">
@@ -485,8 +485,13 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                     <span>{activeLegendScale.mid}</span>
                     <span>{activeLegendScale.max}</span>
                   </div>
-                  <div className="flex items-center justify-between gap-1.5 text-[10px] text-[var(--m-text-muted)] leading-snug pt-1 border-t border-[var(--m-border)]">
-                    <span className="truncate">Source: {activeLayerDef.source}</span>
+                  {activeLayer === 'wind' && (
+                    <div className="text-[9.5px] font-mono text-[#93C5FD]/90 leading-snug">
+                      Global 10m field (kt) · right panel reports local wind (km/h)
+                    </div>
+                  )}
+                  <div className="flex items-start justify-between gap-1.5 text-[10px] text-[var(--m-text-muted)] leading-snug pt-1 border-t border-[var(--m-border)]">
+                    <span className="break-words min-w-0">Source: {activeLayerDef.source}</span>
                     <span className="font-mono text-[9px] uppercase px-1 py-0.5 rounded bg-[var(--m-surface-inset)] border border-[var(--m-border)] shrink-0">
                       {activeLayerDef.coverage === 'global' ? 'GLOBAL' : 'INDIA'}
                     </span>
@@ -560,7 +565,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
               </>
             ) : (
               /* Accessible Global Observatory Hubs & Region Directory */
-              <div className="spatial-hud-surface rounded-[11px] p-2 flex flex-col gap-2">
+              <div className="flex-1 min-h-0 spatial-hud-surface rounded-[11px] p-2 flex flex-col gap-2 overflow-hidden">
                 {/* Quick World Continent / Region Jump Buttons */}
                 <div className="grid grid-cols-4 gap-1">
                   {QUICK_WORLD_REGIONS.map((reg) => (

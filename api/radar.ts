@@ -160,16 +160,20 @@ export default async function handler(req: any, res: any) {
           throw new Error(`RainViewer HTTP ${response.status}`);
         }
         const data = await response.json();
-        const host = data?.host || 'https://tilecache.rainviewer.com';
+        const host = String(data?.host || 'https://tilecache.rainviewer.com').replace(/\/+$/, '');
+        const normalizeTileUrl = (path?: string) => {
+          const cleanPath = String(path || '').replace(/^\/+|\/+$/g, '');
+          return cleanPath ? `${host}/${cleanPath}/256/{z}/{x}/{y}/2/1_1.png` : '';
+        };
         const past = (data?.radar?.past || []).map((f: any) => ({
           time: f.time,
           path: f.path,
-          tileUrl: `${host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,
+          tileUrl: normalizeTileUrl(f.path),
         }));
         const nowcast = (data?.radar?.nowcast || []).map((f: any) => ({
           time: f.time,
           path: f.path,
-          tileUrl: `${host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,
+          tileUrl: normalizeTileUrl(f.path),
         }));
 
         const payload = {
