@@ -7,6 +7,7 @@
 // ====================================================================
 
 import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
+import { isMapStyleReady } from '../components/map/mapStyleLifecycle';
 import { MAUSAM_MAP_FONT } from './map/fixGlyphFonts';
 import { fetchOverpassSafe } from '../services/rateSafeGeo';
 import { getCachedValue, setCachedValue } from './rateLimitGuard';
@@ -97,7 +98,9 @@ export async function fetchLocalPlaceGeoJSON(
   }
 }
 
-export function ensureLocalPlacesLayer(map: MapLibreMap): void {
+export function ensureLocalPlacesLayer(map: MapLibreMap): boolean {
+  if (!isMapStyleReady(map)) return false;
+
   if (!map.getSource(SOURCE_ID)) {
     map.addSource(SOURCE_ID, {
       type: 'geojson',
@@ -132,12 +135,14 @@ export function ensureLocalPlacesLayer(map: MapLibreMap): void {
       map.getLayer('mausam-anchor-halo') ? 'mausam-anchor-halo' : undefined
     );
   }
+  return true;
 }
 
 export function updateLocalPlacesSource(
   map: MapLibreMap,
   geojson: GeoJSON.FeatureCollection
 ): void {
+  if (!isMapStyleReady(map)) return;
   const src = map.getSource(SOURCE_ID) as GeoJSONSource | undefined;
   if (src) {
     src.setData(geojson);

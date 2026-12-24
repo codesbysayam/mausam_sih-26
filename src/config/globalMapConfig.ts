@@ -103,18 +103,24 @@ export function computeInitialGlobeZoom(
 export function computeStageGlobeZoom(
   stageWidth: number,
   stageHeight: number,
-  fillRatio = 0.76
+  fillRatio?: number
 ): number {
   const safeW = Number.isFinite(stageWidth) && stageWidth > 0 ? stageWidth : 720;
   const safeH = Number.isFinite(stageHeight) && stageHeight > 0 ? stageHeight : 600;
-  const safeFill = Number.isFinite(fillRatio) ? Math.min(0.9, Math.max(0.55, fillRatio)) : 0.76;
 
-  // Leave extra margin when the stage is short or narrow for zoom controls & callout chips
-  const limitingDim = Math.max(200, Math.min(safeW, safeH));
+  // Leave extra margin on very compact/short stages (foldables, phone landscape)
+  // so controls and location halos never clip the planet limb.
+  const limitingDim = Math.max(180, Math.min(safeW, safeH));
+  const defaultFill = limitingDim < 340 ? 0.68 : limitingDim < 500 ? 0.73 : 0.76;
+  const safeFill =
+    typeof fillRatio === 'number' && Number.isFinite(fillRatio)
+      ? Math.min(0.9, Math.max(0.55, fillRatio))
+      : defaultFill;
+
   const targetDiameterPx = limitingDim * safeFill;
   const rawZoom = Math.log2((targetDiameterPx * Math.PI) / 512);
 
-  return Math.round(Math.min(2.32, Math.max(0.95, rawZoom)) * 100) / 100;
+  return Math.round(Math.min(2.55, Math.max(0.45, rawZoom)) * 100) / 100;
 }
 
 /**
@@ -128,7 +134,7 @@ export const GLOBAL_MAP_CAMERA_MAX_ZOOM = 18;
 export const GLOBAL_MAP_CONFIG: Partial<MapOptions> = {
   center: [...GLOBAL_CAMERA.center],
   zoom: GLOBAL_CAMERA.zoom,
-  minZoom: 0.75,
+  minZoom: 0.45,
   maxZoom: GLOBAL_MAP_CAMERA_MAX_ZOOM,
   pitch: GLOBAL_CAMERA.pitch,
   bearing: GLOBAL_CAMERA.bearing,

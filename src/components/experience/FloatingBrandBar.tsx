@@ -106,6 +106,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
   const [settingsAnchor, setSettingsAnchor] = useState<{ top: number; left: number } | null>(null);
   const headerRef = useRef<HTMLElement>(null);
   const leftZoneRef = useRef<HTMLDivElement>(null);
+  const actionsZoneRef = useRef<HTMLDivElement>(null);
   const centerZoneRef = useRef<HTMLDivElement>(null);
   const rightZoneRef = useRef<HTMLDivElement>(null);
   const searchWrapperRef = useRef<HTMLDivElement>(null);
@@ -307,12 +308,17 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
         }
       };
 
-      const headerBottom = Math.max(48, Math.ceil(headerEl.getBoundingClientRect().bottom));
-      setIfChanged('--explore-header-height', `${headerBottom}px`);
-
       const leftRect = leftZoneRef.current?.getBoundingClientRect();
+      const actionsRect = actionsZoneRef.current?.getBoundingClientRect();
       const centerRect = centerZoneRef.current?.getBoundingClientRect();
       const rightRect = rightZoneRef.current?.getBoundingClientRect();
+
+      const headerBottom = Math.max(
+        48,
+        Math.ceil(headerEl.getBoundingClientRect().bottom),
+        actionsRect && actionsRect.height > 0 ? Math.ceil(actionsRect.bottom) : 0
+      );
+      setIfChanged('--explore-header-height', `${headerBottom}px`);
 
       if (leftRect && leftRect.height > 0) {
         setIfChanged('--explore-left-bottom', `${Math.ceil(leftRect.bottom)}px`);
@@ -329,17 +335,21 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncZoneHeights) : null;
     ro?.observe(headerEl);
     if (leftZoneRef.current) ro?.observe(leftZoneRef.current);
+    if (actionsZoneRef.current) ro?.observe(actionsZoneRef.current);
     if (centerZoneRef.current) ro?.observe(centerZoneRef.current);
     if (rightZoneRef.current) ro?.observe(rightZoneRef.current);
-    window.addEventListener('resize', syncZoneHeights);
-    window.addEventListener('orientationchange', syncZoneHeights);
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    window.addEventListener('resize', syncZoneHeights, { passive: true });
+    window.addEventListener('orientationchange', syncZoneHeights, { passive: true });
+    vv?.addEventListener('resize', syncZoneHeights, { passive: true });
 
     return () => {
       ro?.disconnect();
       window.removeEventListener('resize', syncZoneHeights);
       window.removeEventListener('orientationchange', syncZoneHeights);
+      vv?.removeEventListener('resize', syncZoneHeights);
     };
-  }, [isExplore, mapProjection]);
+  }, [isExplore, mapProjection, mode, alerts.length]);
 
   return (
     <header
@@ -571,7 +581,10 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
 
         {isExplore && (
           /* Explore Action Pills — independent grid-area so desktop can render 1 row (>=1440px) or slim 2nd strip (900-1439px) */
-          <div className="explore-zone-actions explore-actions-cluster pointer-events-auto flex flex-wrap items-center gap-1.5">
+          <div
+            ref={actionsZoneRef}
+            className="explore-zone-actions explore-actions-cluster pointer-events-auto flex flex-wrap items-center gap-1.5 min-w-0 max-w-full"
+          >
               <button
                 type="button"
                 onClick={recenterWorld}

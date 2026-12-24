@@ -215,9 +215,9 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
     >
       <div className="spatial-hud-surface rounded-[14px] px-3 py-1.5 flex flex-col gap-1">
         {/* Row 1: Transport + Speed (left) & Provenance + Active Telemetry (right) */}
-        <div className="flex items-center justify-between gap-3 flex-wrap sm:flex-nowrap">
+        <div className="flex items-center justify-between gap-x-3 gap-y-1.5 flex-wrap sm:flex-nowrap min-w-0">
           {/* Playback Transport & Speed Switcher */}
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1 flex-wrap sm:flex-nowrap min-w-0 sm:shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -367,14 +367,14 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
                 {activeLabel.time}
               </motion.span>
             </AnimatePresence>
-            <span className="font-mono text-[var(--m-text-secondary)] whitespace-nowrap hidden md:inline tabular-nums">
+            <span className="font-mono text-[var(--m-text-secondary)] truncate min-w-0 hidden lg:inline tabular-nums">
               · {activeLabel.detail}
             </span>
           </div>
         </div>
 
         {/* Row 2: Aligned Start/End Anchors, Custom Scrubber Track, Model Switcher & UTC Toggle */}
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-x-2 gap-y-1 flex-wrap sm:flex-nowrap min-w-0">
           {totalSlots > 1 && firstFrame && (
             <span className="text-[10px] font-mono font-semibold tabular-nums text-[#60A5FA] shrink-0 whitespace-nowrap">
               {formatFrameClock(firstFrame)}

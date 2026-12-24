@@ -74,10 +74,10 @@ test('Truthful location labels replace fake GPS locked / Re-lock GPS copy and ne
   assert.ok(!pinBadge.includes('712246'), 'PinCodeBadge must never hardcode 712246');
   assert.ok(pinBadge.includes('Drop pin for exact area'));
   assert.ok(pinBadge.includes('Not covered here'));
-  assert.ok(pinBadge.includes('Lookup unavailable'));
+  assert.ok(pinBadge.includes('Not available'));
 
-  const pinHook = read('src/hooks/useGooglePinCode.ts');
-  assert.ok(!pinHook.includes('712246'), 'useGooglePinCode must never hardcode 712246');
+  const pinHook = read('src/hooks/useFreePinCode.ts');
+  assert.ok(!pinHook.includes('712246'), 'useFreePinCode must never hardcode 712246');
   assert.ok(pinHook.includes('approximate'));
   assert.ok(pinHook.includes('verifyIndianPinCode'));
   assert.ok(pinHook.includes('INDIA_POST'));

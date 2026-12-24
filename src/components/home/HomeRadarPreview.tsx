@@ -54,19 +54,12 @@ import {
   type UniversalGlobeRadarFilterMode,
 } from '../../maps/core/UniversalGlobe';
 import type { GlobalMapProjection } from '../../config/globalMapConfig';
-
-interface RainViewerRawFrame {
-  time: number;
-  path: string;
-}
-
-interface RainViewerData {
-  host?: string;
-  radar?: {
-    past?: RainViewerRawFrame[];
-    nowcast?: RainViewerRawFrame[];
-  };
-}
+import {
+  RAINVIEWER_METADATA_URL,
+  buildRainViewerTileUrl,
+  validateRainViewerMetadata,
+  type ValidatedRainViewerMetadata,
+} from '../../services/radarService';
 
 interface HomeRadarPreviewProps {
   location: LocationRecord;
@@ -325,37 +318,33 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
       if (isManual) setIsRefreshing(true);
       setRadarStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
 
-      let data: RainViewerData | null = null;
+      let validated: ValidatedRainViewerMetadata | null = null;
 
       try {
         const proxyRes = await fetch('/api/radar?mode=metadata', { signal });
         if (proxyRes.ok) {
           const json = await proxyRes.json();
-          if (json?.radar?.past?.length || json?.radar?.nowcast?.length) {
-            data = json;
-          }
+          validated = validateRainViewerMetadata(json);
         }
-      } catch (proxyErr: any) {
-        if (proxyErr?.name === 'AbortError') return;
+      } catch (proxyErr: unknown) {
+        if ((proxyErr as { name?: string })?.name === 'AbortError') return;
       }
 
-      if (!data) {
+      if (!validated) {
         try {
-          const response = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
+          const response = await fetch(RAINVIEWER_METADATA_URL, {
             signal,
           });
           if (response.ok) {
-            data = await response.json();
+            const json = await response.json();
+            validated = validateRainViewerMetadata(json);
           }
-        } catch (directErr: any) {
-          if (directErr?.name === 'AbortError') return;
+        } catch (directErr: unknown) {
+          if ((directErr as { name?: string })?.name === 'AbortError') return;
         }
       }
 
-      const pastRaw = Array.isArray(data?.radar?.past) ? data!.radar!.past! : [];
-      const nowcastRaw = Array.isArray(data?.radar?.nowcast) ? data!.radar!.nowcast! : [];
-
-      if (pastRaw.length === 0 && nowcastRaw.length === 0) {
+      if (!validated || (validated.past.length === 0 && validated.nowcast.length === 0)) {
         setPlaybackFrames([]);
         setRadarTimestamp(null);
         setRadarStatus('error');
@@ -363,18 +352,20 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
         return;
       }
 
-      const hostUrl = String(data?.host || 'https://tilecache.rainviewer.com').replace(/\/+$/, '');
+      const hostUrl = validated.host;
+      const pastRaw = validated.past;
+      const nowcastRaw = validated.nowcast;
       const nowSec = Math.floor(Date.now() / 1000);
 
       const mapRaw = (
-        f: RainViewerRawFrame,
+        f: { time: number; path: string },
         origin: 'past' | 'nowcast',
         idx: number
-      ): NormalizedRadarPlaybackFrame => {
+      ): NormalizedRadarPlaybackFrame | null => {
+        const normalizedTileUrl = buildRainViewerTileUrl(hostUrl, f.path);
+        if (!normalizedTileUrl) return null;
         const ageMinutes = Math.round((nowSec - f.time) / 60);
         const formattedTime = formatEpochIST(f.time);
-        const cleanPath = String(f.path || '').replace(/^\/+|\/+$/g, '');
-        const normalizedTileUrl = cleanPath ? `${hostUrl}/${cleanPath}/256/{z}/{x}/{y}/2/1_1.png` : '';
         const relativeLabel =
           origin === 'nowcast'
             ? `+${Math.max(1, Math.abs(ageMinutes))}m nowcast`
@@ -405,7 +396,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
       const normalized: NormalizedRadarPlaybackFrame[] = [
         ...pastRaw.map((f, i) => mapRaw(f, 'past', i)),
         ...nowcastRaw.map((f, i) => mapRaw(f, 'nowcast', i)),
-      ];
+      ].filter((frame): frame is NormalizedRadarPlaybackFrame => frame !== null);
 
       setPlaybackFrames(normalized);
 

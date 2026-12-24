@@ -1,21 +1,23 @@
 /* ============================================================================
  * MAUSAM — Coordinated Explore Workspace Shell (Single Source of Truth)
- * Imported last in src/main.tsx.
+ * Imported LAST in src/main.tsx so every viewport class & aspect ratio resolves
+ * cleanly with zero panel collision, zero clipped globe, and zero dead controls:
  *
- * Replaces competing fixed-overlay positioning on desktop (>=900px, height >540px)
- * with a height-locked 3-row workspace shell:
- *   Row 1: Reserved spacer matching measured compact FloatingBrandBar height
- *   Row 2: 3-column body -> Left Layer Rail | Unobstructed Map Stage | Right HUD
- *   Row 3: Dedicated Timeline Dock row (NEVER overlaps the globe or side panels)
+ *   1. Ultra-narrow / Foldable Cover (<= 359px, e.g., 280x653, 320x568)
+ *   2. Phone Portrait (360px–639px, 9:16 to 9:22)
+ *   3. Phone Landscape & Short Ultra-Wide (height <= 540px, landscape)
+ *   4. Tablet Portrait / Square / Foldable Unfolded (640px–899px, height > 540px)
+ *   5. Compact Laptop / 4:3 Desktop (900px–1199px, height > 540px)
+ *   6. Standard Laptop & Desktop (1200px–1439px, e.g., 1230x722, 1243x781, 1366x768)
+ *   7. Wide Desktop & Short-Height Wide (>= 1440px, height > 540px)
+ *   8. Ultrawide & Super-Ultrawide (>= 2100px, 21:9 / 32:9)
+ *   9. Tall / Vertical Desktop Monitors (width >= 900px, aspect-ratio <= 4/5)
  *
- * Tablet (<900px) and mobile (<640px / short landscape <=540px) retain their
- * full-bleed map stage with drawers, bottom sheets, and MobileObservatoryDock.
- *
- * STRICTLY NO transform: scale() hacks on the app.
+ * STRICTLY NO transform: scale() hacks anywhere.
  * ============================================================================ */
 
 /* --------------------------------------------------------------------------
- * Base Defaults (Mobile & Tablet Portrait/Narrow: full-bleed map + overlays)
+ * Base Defaults (Mobile & Shared Structural Slots)
  * -------------------------------------------------------------------------- */
 #mausam-explore-workspace.mausam-explore-stage {
   position: relative;
@@ -57,7 +59,7 @@
   transform: translateX(-50%);
 }
 
-/* Mobile / Tablet fixed bottom timeline dock fallback */
+/* Mobile / fallback fixed bottom timeline dock */
 .explore-timeline-dock {
   position: fixed;
   left: max(8px, env(safe-area-inset-left, 0px));
@@ -79,53 +81,412 @@
   min-width: 0;
 }
 
-/* Hide Explore action pills on phones / short landscape (accessible via MobileObservatoryDock) */
-@media (max-width: 639px), (max-height: 540px) and (orientation: landscape) {
-  .explore-brand-bar[data-experience='explore'] .explore-zone-actions {
-    display: none;
-  }
+/* Keep mobile sheet cleanly sized across every portrait & short-landscape viewport */
+.ms-mobile-sheet {
+  max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
 }
 
-/* Tablet Portrait (640px–899px): clean compact 2-row header + full-bleed map */
-@media (min-width: 640px) and (max-width: 899px) and (min-height: 541px) {
+/* --------------------------------------------------------------------------
+ * 1. & 2. Phone Portrait (<= 639px, including 280px–359px foldable covers)
+ * -------------------------------------------------------------------------- */
+@media (max-width: 639px) {
+  .explore-brand-bar[data-experience='explore'] {
+    top: max(6px, env(safe-area-inset-top, 0px));
+    left: max(8px, env(safe-area-inset-left, 0px));
+    right: max(8px, env(safe-area-inset-right, 0px));
+  }
+
   .explore-brand-bar[data-experience='explore'] .explore-obs-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
     grid-template-areas:
       'left right'
-      'center center'
-      'actions actions';
-    align-items: center;
-    gap: 5px 8px;
+      'center center' !important;
+    align-items: center !important;
+    gap: 6px !important;
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-zone-actions {
-    grid-area: actions;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
+    display: none !important;
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-zone-center {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-search-wrapper {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-projection-group {
+    display: none !important;
   }
 
   .explore-brand-bar[data-experience='explore'] .obs-brand-sub-label {
     display: none;
   }
+
+  /* Ensure bottom sheets & timeline respect dock height + safe areas */
+  .ms-mobile-dock-active .explore-forecast-timeline {
+    position: fixed !important;
+    left: max(8px, env(safe-area-inset-left, 0px)) !important;
+    right: max(8px, env(safe-area-inset-right, 0px)) !important;
+    bottom: calc(var(--ms-mobile-dock-h, 60px) + env(safe-area-inset-bottom, 0px) + 12px) !important;
+    transform: none !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: calc(100dvh - var(--explore-header-height, 96px) - var(--ms-mobile-dock-h, 60px) - 28px) !important;
+    overflow-y: auto !important;
+    z-index: var(--ms-z-sheet, 42) !important;
+  }
+}
+
+/* Ultra-narrow / Foldable Cover (<= 359px, e.g. 280x653, 320x568) */
+@media (max-width: 359px) {
+  .explore-brand-bar[data-experience='explore'] {
+    left: max(6px, env(safe-area-inset-left, 0px));
+    right: max(6px, env(safe-area-inset-right, 0px));
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-left > div > button {
+    padding-inline: 7px !important;
+    min-height: 36px !important;
+    gap: 5px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-mode-switcher button {
+    padding-inline: 6px !important;
+    min-height: 32px !important;
+    font-size: 10px !important;
+  }
+
+  .ms-mobile-dock {
+    left: max(6px, env(safe-area-inset-left, 0px)) !important;
+    right: max(6px, env(safe-area-inset-right, 0px)) !important;
+    gap: 1px !important;
+    padding: 3px !important;
+  }
+
+  .ms-mobile-dock-btn {
+    min-width: 0 !important;
+    padding-inline: 2px !important;
+    font-size: 9px !important;
+    gap: 2px !important;
+  }
+}
+
+/* Extreme narrow cover screens (<= 314px, e.g. Galaxy Z Fold 280px cover): show icon emblem only */
+@media (max-width: 314px) {
+  .explore-brand-bar[data-experience='explore'] .explore-zone-left > div > button > span:last-child {
+    display: none;
+  }
 }
 
 /* --------------------------------------------------------------------------
- * Desktop & Compact Desktop (>= 900px AND height > 540px)
- * TRUE coordinated 3-row workspace shell — zero overlap at 1243x781, 1024x768,
- * 1366x768, 1440x900, 1920x1080, 2560x1440, 3840x2160!
+ * 3. Phone Landscape & Short Ultra-Wide (height <= 540px, landscape)
+ * Strict single-row top bar + full-bleed map + slim floating pill dock.
+ * Guarantees ALL dock sheets (Layers, Weather, Timeline, More) work even on
+ * wide landscape phones (844x390, 915x412, 932x430, 1024x480).
+ * -------------------------------------------------------------------------- */
+@media (max-height: 540px) and (orientation: landscape) {
+  :root {
+    --ms-mobile-dock-h: 46px;
+  }
+
+  #mausam-explore-workspace.mausam-explore-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: none;
+  }
+
+  .explore-header-spacer {
+    display: none !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] {
+    top: max(5px, env(safe-area-inset-top, 0px));
+    left: max(8px, env(safe-area-inset-left, 0px));
+    right: max(8px, env(safe-area-inset-right, 0px));
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-obs-grid {
+    display: grid !important;
+    grid-template-columns: auto minmax(160px, 1fr) auto !important;
+    grid-template-areas: 'left center right' !important;
+    align-items: center !important;
+    gap: 6px 8px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-left {
+    width: auto !important;
+    flex-direction: row !important;
+    align-items: center !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-left > div > button {
+    min-height: 34px !important;
+    padding-inline: 8px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions {
+    display: none !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-center {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 6px !important;
+    min-width: 0;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-search-wrapper {
+    flex: 1 1 auto !important;
+    max-width: 420px !important;
+    min-width: 140px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-search-wrapper > div {
+    min-height: 34px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-projection-group {
+    display: none !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .obs-brand-sub-label {
+    display: none !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-right {
+    width: auto !important;
+    justify-content: flex-end !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-mode-switcher button {
+    min-height: 28px !important;
+    padding-inline: 9px !important;
+    font-size: 11px !important;
+  }
+
+  /* Hide desktop rails & duplicate floating bars on short landscape; dock sheets take over cleanly */
+  .ms-mobile-dock-active .explore-layer-rail,
+  .ms-mobile-dock-active .explore-weather-hud,
+  .ms-mobile-dock-active .explore-layer-mobile,
+  .ms-mobile-dock-active .explore-weather-mobile {
+    display: none !important;
+  }
+
+  /* Side-anchored dock sheets with strict viewport clearance */
+  .ms-mobile-sheet {
+    display: flex !important;
+    flex-direction: column;
+    position: fixed !important;
+    left: auto !important;
+    right: max(10px, env(safe-area-inset-right, 0px)) !important;
+    bottom: calc(var(--ms-mobile-dock-h, 46px) + env(safe-area-inset-bottom, 0px) + 10px) !important;
+    width: min(380px, calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))) !important;
+    max-height: calc(100dvh - var(--explore-header-height, 52px) - var(--ms-mobile-dock-h, 46px) - env(safe-area-inset-bottom, 0px) - 20px) !important;
+    z-index: var(--ms-z-sheet, 42) !important;
+  }
+
+  /* Timeline sheet centered cleanly above floating pill dock when selected */
+  .ms-mobile-dock-active[data-mobile-panel='timeline'] .explore-timeline-dock {
+    position: fixed !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: calc(var(--ms-mobile-dock-h, 46px) + env(safe-area-inset-bottom, 0px) + 10px) !important;
+    transform: translateX(-50%) !important;
+    width: min(620px, calc(100vw - 20px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))) !important;
+    padding: 0 !important;
+    z-index: var(--ms-z-sheet, 42) !important;
+  }
+
+  .ms-mobile-dock-active[data-mobile-panel='timeline'] .explore-forecast-timeline {
+    display: block !important;
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(100dvh - var(--explore-header-height, 52px) - var(--ms-mobile-dock-h, 46px) - 20px) !important;
+    overflow-y: auto !important;
+  }
+
+  .ms-mobile-dock-active:not([data-mobile-panel='timeline']) .explore-forecast-timeline {
+    display: none !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 4. Tablet Portrait, Square & Foldable Unfolded (640px–899px, height > 540px)
+ * Coordinated 3-row shell (Header / Stage / Timeline) so timeline NEVER
+ * overlaps the globe or bottom weather bar on 768x1024, 820x1180, 768x768.
+ * -------------------------------------------------------------------------- */
+@media (min-width: 640px) and (max-width: 899px) and (min-height: 541px) {
+  .explore-brand-bar[data-experience='explore'] {
+    top: max(8px, env(safe-area-inset-top, 0px));
+    left: max(10px, env(safe-area-inset-left, 0px));
+    right: max(10px, env(safe-area-inset-right, 0px));
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-obs-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-areas:
+      'left right'
+      'center center'
+      'actions actions' !important;
+    align-items: center !important;
+    gap: 5px 8px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions {
+    grid-area: actions;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 5px !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions button {
+    min-height: 30px !important;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-zone-center {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 6px !important;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-search-wrapper {
+    flex: 1 1 200px !important;
+    max-width: none !important;
+    min-width: 0 !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-search-wrapper > div {
+    min-height: 36px;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .obs-brand-sub-label {
+    display: none;
+  }
+
+  /* 3-row shell for tablet portrait & square split panes */
+  #mausam-explore-workspace.mausam-explore-stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'header'
+      'workspace'
+      'timeline';
+  }
+
+  .explore-header-spacer {
+    grid-area: header;
+    display: block;
+    height: calc(var(--explore-header-height, 118px) + 6px);
+  }
+
+  .explore-workspace-body {
+    grid-area: workspace;
+    position: relative;
+    min-height: 0;
+    min-width: 0;
+    padding: 0 max(10px, env(safe-area-inset-left, 0px)) 6px max(10px, env(safe-area-inset-right, 0px));
+  }
+
+  .explore-map-stage {
+    border-radius: 14px;
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    background: #04070d;
+  }
+
+  /* Anchor mobile layer drawer cleanly inside top-left of the map stage */
+  .explore-layer-mobile {
+    position: absolute !important;
+    top: 10px !important;
+    left: max(18px, env(safe-area-inset-left, 0px)) !important;
+    right: auto !important;
+    max-width: min(320px, calc(100% - 36px)) !important;
+    z-index: var(--z-floating-panels);
+  }
+
+  .explore-layer-mobile-drawer {
+    max-height: min(48dvh, calc(var(--explore-stage-height, 560px) - 126px)) !important;
+  }
+
+  /* Anchor compact Weather summary bar cleanly inside bottom-right of map stage (above timeline row) */
+  .explore-weather-hud {
+    display: none !important;
+  }
+
+  .explore-weather-mobile {
+    display: flex !important;
+    position: absolute !important;
+    left: auto !important;
+    right: max(18px, env(safe-area-inset-right, 0px)) !important;
+    bottom: 14px !important;
+    width: min(340px, calc(100% - 36px)) !important;
+    z-index: var(--z-floating-panels);
+  }
+
+  .explore-weather-mobile-sheet {
+    max-height: min(44dvh, calc(var(--explore-stage-height, 560px) - 116px)) !important;
+  }
+
+  /* Dedicated non-overlapping Row 3 timeline dock */
+  .explore-timeline-dock {
+    grid-area: timeline;
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    width: 100%;
+    padding: 0 max(10px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-right, 0px));
+    pointer-events: auto;
+  }
+
+  #root .ms-force-app .explore-forecast-timeline {
+    position: relative !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 720px !important;
+    min-width: 0 !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 5. & 6. Desktop & Compact Desktop (>= 900px AND height > 540px)
+ * TRUE coordinated 3-row x 3-column workspace shell — zero overlap at
+ * 900x600, 1024x768, 1230x722, 1243x781, 1366x768, 1440x900, 1920x1080, 4K!
  * -------------------------------------------------------------------------- */
 @media (min-width: 900px) and (min-height: 541px) {
-  /* Header: tighten vertical chrome & remove 3-row stack */
   .explore-brand-bar[data-experience='explore'] {
     top: max(6px, env(safe-area-inset-top, 0px));
     left: max(10px, env(safe-area-inset-left, 0px));
@@ -134,12 +495,12 @@
 
   .explore-brand-bar[data-experience='explore'] .explore-obs-grid {
     display: grid !important;
-    grid-template-columns: auto minmax(260px, 1fr) auto !important;
+    grid-template-columns: minmax(0, auto) minmax(220px, 1fr) minmax(0, auto) !important;
     grid-template-areas:
       'left center right'
       'actions actions actions' !important;
     align-items: center !important;
-    gap: 5px 10px !important;
+    gap: 6px 10px !important;
     max-width: 2400px;
     margin-inline: auto;
   }
@@ -149,6 +510,8 @@
     flex-direction: row !important;
     align-items: center !important;
     gap: 6px !important;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-zone-center {
@@ -163,9 +526,9 @@
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-search-wrapper {
-    flex: 1 1 200px !important;
+    flex: 1 1 180px !important;
     max-width: 440px !important;
-    min-width: 160px !important;
+    min-width: 140px !important;
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-search-wrapper > div {
@@ -216,6 +579,8 @@
   .explore-brand-bar[data-experience='explore'] .explore-zone-right {
     grid-area: right;
     justify-content: flex-end !important;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-mode-switcher button {
@@ -225,7 +590,6 @@
     font-size: 11.5px;
   }
 
-  /* Compact subtitle on compact desktops so header stays slim */
   .explore-brand-bar[data-experience='explore'] .obs-brand-sub-label {
     display: none;
   }
@@ -240,11 +604,11 @@
       'timeline';
   }
 
-  /* Row 1: measured header clearance spacer */
+  /* Row 1: measured header clearance spacer with consistent breathing room */
   .explore-header-spacer {
     grid-area: header;
     display: block;
-    height: calc(var(--explore-header-height, 84px) + 6px);
+    height: calc(var(--explore-header-height, 84px) + 8px);
   }
 
   /* Row 2: True 3-column CSS Grid body (Left Rail | Map Stage | Right HUD) */
@@ -283,8 +647,8 @@
     left: auto !important;
     right: auto !important;
     bottom: auto !important;
-    width: 100%;
-    max-width: 100%;
+    width: 100% !important;
+    max-width: 100% !important;
     height: 100%;
     max-height: 100% !important;
     min-height: 0;
@@ -299,7 +663,7 @@
     min-height: 0;
   }
 
-  /* Collapsed Left Rail becomes a lightweight pill inside the top-left of the workspace */
+  /* Collapsed Left Rail floats lightly inside top-left of workspace */
   #root .ms-force-app .explore-layer-rail[data-collapsed='true'] {
     position: absolute !important;
     top: 8px !important;
@@ -310,7 +674,7 @@
     z-index: var(--z-floating-panels);
   }
 
-  /* Docked Right Weather Panel — fills Row 2 weather track, independently scrollable body */
+  /* Docked Right Weather Panel — fills Row 2 weather track, single scrollable body */
   #root .ms-force-app .explore-weather-hud {
     grid-area: weather;
     position: relative !important;
@@ -318,17 +682,23 @@
     right: auto !important;
     left: auto !important;
     bottom: auto !important;
-    width: 100%;
-    max-width: 100%;
+    width: 100% !important;
+    max-width: 100% !important;
     height: 100%;
     max-height: 100% !important;
     min-height: 0;
     overflow: hidden !important;
+    scrollbar-width: none;
     align-items: stretch;
+  }
+
+  #root .ms-force-app .explore-weather-hud::-webkit-scrollbar {
+    display: none;
   }
 
   #root .ms-force-app .explore-weather-hud-card {
     width: 100% !important;
+    max-width: 100% !important;
     height: 100%;
     max-height: 100% !important;
     min-height: 0;
@@ -346,9 +716,15 @@
     }
   }
 
+  .explore-weather-hud-header {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
   .explore-weather-hud-body {
-    flex: 1 1 0%;
+    flex: 1 1 auto;
     min-height: 0;
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
@@ -428,12 +804,29 @@
   }
 }
 
+/* Compact Laptop / 4:3 Desktop (900px–1199px): tighter side rails protect central globe */
+@media (min-width: 900px) and (max-width: 1199px) and (min-height: 541px) {
+  :root {
+    --explore-left-rail-w: clamp(192px, 19.5vw, 224px);
+    --explore-right-hud-w: clamp(220px, 22vw, 258px);
+  }
+}
+
+/* Standard Laptop (1200px–1439px): balanced proportions for 1230x722, 1243x781, 1366x768 */
+@media (min-width: 1200px) and (max-width: 1439px) and (min-height: 541px) {
+  :root {
+    --explore-left-rail-w: clamp(216px, 17.5vw, 246px);
+    --explore-right-hud-w: clamp(248px, 20vw, 286px);
+  }
+}
+
 /* --------------------------------------------------------------------------
- * Wide Desktop (>= 1440px AND height >= 760px): Single-row ultra-slim header
+ * 7. Wide Desktop & Short-Height Wide (>= 1440px AND height > 540px)
+ * Single-row ultra-slim header even on half-height ultrawides (e.g. 1600x640).
  * -------------------------------------------------------------------------- */
-@media (min-width: 1440px) and (min-height: 760px) {
+@media (min-width: 1440px) and (min-height: 541px) {
   .explore-brand-bar[data-experience='explore'] .explore-obs-grid {
-    grid-template-columns: auto minmax(300px, 440px) auto auto !important;
+    grid-template-columns: minmax(0, auto) minmax(260px, 1fr) minmax(0, auto) minmax(0, auto) !important;
     grid-template-areas: 'left center actions right' !important;
     gap: 10px 14px !important;
   }
@@ -443,23 +836,22 @@
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-zone-actions button {
+    min-height: 32px !important;
+  }
+}
+
+@media (min-width: 1440px) and (min-height: 760px) {
+  .explore-brand-bar[data-experience='explore'] .explore-zone-actions button {
     min-height: 34px !important;
   }
 
   .explore-brand-bar[data-experience='explore'] .obs-brand-sub-label {
     display: block;
   }
-
-  #root .ms-force-app .explore-layer-rail,
-  #root .ms-force-app .explore-weather-hud {
-    width: 100%;
-    max-width: 100%;
-  }
 }
 
 /* --------------------------------------------------------------------------
  * Short Desktop / Split-Screen (height 541–720px, width >= 900px)
- * Extra-compact chrome so globe + layers + weather metrics remain spacious
  * -------------------------------------------------------------------------- */
 @media (min-width: 900px) and (min-height: 541px) and (max-height: 720px) {
   .explore-workspace-body {
@@ -478,9 +870,10 @@
 }
 
 /* --------------------------------------------------------------------------
- * Ultrawide (>= 2100px): Center workspace comfortably without absurd stretching
+ * 8. Ultrawide & Super-Ultrawide (>= 2100px, 21:9 / 32:9)
+ * Single unified max-width frame neutralizing conflicting 1880px/1960px offsets.
  * -------------------------------------------------------------------------- */
-@media (min-width: 2100px) and (min-height: 760px) {
+@media (min-width: 2100px) and (min-height: 541px) {
   .explore-workspace-body,
   .explore-timeline-dock {
     max-width: 2400px;
@@ -488,7 +881,63 @@
   }
 
   .explore-brand-bar[data-experience='explore'] {
-    left: max(20px, calc((100vw - 2360px) / 2));
-    right: max(20px, calc((100vw - 2360px) / 2));
+    left: max(20px, calc((100vw - 2360px) / 2)) !important;
+    right: max(20px, calc((100vw - 2360px) / 2)) !important;
   }
+
+  .explore-layer-rail,
+  .explore-weather-hud,
+  .obs-live-corner-pill {
+    left: auto !important;
+    right: auto !important;
+  }
+
+  #root .ms-force-app .explore-forecast-timeline {
+    max-width: 920px !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 9. Tall / Vertical Desktop Monitors (e.g., 1080x1920, 1440x2560)
+ * Gives the globe the upper majority of the tall viewport while placing
+ * Layers & Weather side-by-side in a dedicated lower dock above Timeline.
+ * -------------------------------------------------------------------------- */
+@media (min-width: 900px) and (min-height: 900px) and (max-aspect-ratio: 4/5) {
+  .explore-workspace-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1.45fr) minmax(260px, 0.9fr) !important;
+    grid-template-areas:
+      'stage stage'
+      'layers weather' !important;
+    gap: 10px;
+  }
+
+  .explore-workspace-body:has(> .explore-layer-rail[data-collapsed='true']) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas:
+      'stage'
+      'weather' !important;
+  }
+
+  .explore-workspace-body:has(> .explore-weather-hud[data-collapsed='true']) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas:
+      'stage'
+      'layers' !important;
+  }
+
+  .explore-workspace-body:has(> .explore-layer-rail[data-collapsed='true']):has(> .explore-weather-hud[data-collapsed='true']) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    grid-template-areas: 'stage' !important;
+  }
+}
+
+/* Universal horizontal-overflow defense across Analyze & Classic at every aspect ratio */
+#mausam-analyze-workspace,
+#mausam-classic-workspace {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: clip;
 }

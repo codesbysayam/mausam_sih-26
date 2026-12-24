@@ -67,30 +67,146 @@ const IMD_RADAR_STATIONS = [
   { id: 'BHUJ', name: 'Bhuj DWR', state: 'Gujarat', lat: 23.24, lon: 69.66, band: 'S-band', status: 'CATALOGED' },
 ];
 
+const RAINVIEWER_METADATA_URL = 'https://api.rainviewer.com/public/weather-maps.json';
+const RAINVIEWER_MAX_NATIVE_ZOOM = 7;
+const ALLOWED_RAINVIEWER_HOSTNAME_RE = /^(?:[a-z0-9-]+\.)?rainviewer\.com$/i;
+const VALID_RAINVIEWER_PATH_RE = /^\/[a-zA-Z0-9_./-]+$/;
+
+interface ValidatedRainViewerPayload {
+  version: string;
+  generated?: number;
+  host: string;
+  radar: {
+    past: Array<{ time: number; path: string }>;
+    nowcast: Array<{ time: number; path: string }>;
+  };
+  satellite: { infrared: unknown[] };
+  maxNativeZoom: number;
+  stale: boolean;
+}
+
+function isAllowedRainViewerHost(rawHost?: unknown): rawHost is string {
+  if (typeof rawHost !== 'string' || !rawHost.trim()) return false;
+  try {
+    const parsed = new URL(rawHost.trim());
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) return false;
+    if (parsed.pathname !== '/' && parsed.pathname !== '') return false;
+    return ALLOWED_RAINVIEWER_HOSTNAME_RE.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isValidFramePath(rawPath: unknown): rawPath is string {
+  if (typeof rawPath !== 'string') return false;
+  const trimmed = rawPath.trim();
+  if (!trimmed.startsWith('/') || trimmed.includes('..') || trimmed.includes('//')) return false;
+  return VALID_RAINVIEWER_PATH_RE.test(trimmed);
+}
+
+function normalizeTileUrl(host: string, path: string): string {
+  if (!isAllowedRainViewerHost(host) || !isValidFramePath(path)) return '';
+  const cleanHost = host.trim().replace(/\/+$/, '');
+  const cleanPath = path.trim().replace(/^\/+|\/+$/g, '');
+  return cleanPath ? `${cleanHost}/${cleanPath}/256/{z}/{x}/{y}/2/1_1.png` : '';
+}
+
+function validateRainViewerPayload(raw: any): ValidatedRainViewerPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  if (!isAllowedRainViewerHost(raw.host)) return null;
+  const cleanHost = raw.host.trim().replace(/\/+$/, '');
+
+  const normalizeFrames = (list: unknown): Array<{ time: number; path: string }> => {
+    if (!Array.isArray(list)) return [];
+    const byTime = new Map<number, { time: number; path: string }>();
+    for (const item of list) {
+      if (
+        item &&
+        typeof item === 'object' &&
+        typeof (item as any).time === 'number' &&
+        Number.isFinite((item as any).time) &&
+        (item as any).time > 0 &&
+        isValidFramePath((item as any).path)
+      ) {
+        const t = (item as any).time;
+        byTime.set(t, { time: t, path: (item as any).path.trim() });
+      }
+    }
+    return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
+  };
+
+  const past = normalizeFrames(raw.radar?.past);
+  const nowcast = normalizeFrames(raw.radar?.nowcast);
+  if (past.length === 0) return null;
+
+  const latestAgeMinutes = (Date.now() / 1000 - past[past.length - 1].time) / 60;
+
+  return {
+    version: String(raw.version ?? '2.0'),
+    generated: typeof raw.generated === 'number' && Number.isFinite(raw.generated) ? raw.generated : undefined,
+    host: cleanHost,
+    radar: { past, nowcast },
+    satellite: { infrared: [] },
+    maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
+    stale: latestAgeMinutes > 120,
+  };
+}
+
 interface RadarCacheEntry {
   payload: any;
   expiresAt: number;
+  staleUntil: number;
   cacheControl: string;
 }
 
 const radarResponseCache = new Map<string, RadarCacheEntry>();
+let inFlightRainViewer: Promise<ValidatedRainViewerPayload> | null = null;
 
-function getCachedRadar(key: string): RadarCacheEntry | null {
+function getCachedRadar(key: string): { entry: RadarCacheEntry; isFresh: boolean } | null {
   const entry = radarResponseCache.get(key);
   if (!entry) return null;
-  if (Date.now() > entry.expiresAt) {
-    radarResponseCache.delete(key);
-    return null;
-  }
-  return entry;
+  const now = Date.now();
+  if (now <= entry.expiresAt) return { entry, isFresh: true };
+  if (now <= entry.staleUntil) return { entry, isFresh: false };
+  radarResponseCache.delete(key);
+  return null;
 }
 
-function setCachedRadar(key: string, payload: any, ttlMs: number, cacheControl: string) {
+function setCachedRadar(key: string, payload: any, ttlMs: number, staleMs: number, cacheControl: string) {
+  const now = Date.now();
   radarResponseCache.set(key, {
     payload,
-    expiresAt: Date.now() + ttlMs,
+    expiresAt: now + ttlMs,
+    staleUntil: now + ttlMs + staleMs,
     cacheControl,
   });
+}
+
+async function fetchValidatedRainViewer(): Promise<ValidatedRainViewerPayload> {
+  if (inFlightRainViewer) return inFlightRainViewer;
+  const task = (async () => {
+    const response = await fetch(RAINVIEWER_METADATA_URL, {
+      headers: { 'User-Agent': 'Mausam-Radar/1.0' },
+      signal: AbortSignal.timeout(6500),
+    });
+    if (!response.ok) {
+      throw new Error(`RainViewer HTTP ${response.status}`);
+    }
+    const raw = await response.json();
+    const validated = validateRainViewerPayload(raw);
+    if (!validated) {
+      throw new Error('RainViewer metadata failed validation');
+    }
+    return validated;
+  })();
+
+  inFlightRainViewer = task.finally(() => {
+    if (inFlightRainViewer === task) {
+      inFlightRainViewer = null;
+    }
+  });
+  return inFlightRainViewer;
 }
 
 export default async function handler(req: any, res: any) {
@@ -113,8 +229,8 @@ export default async function handler(req: any, res: any) {
         const channel = (query.channel || query.type || 'ir1').toString().toLowerCase();
         const cacheKey = `satellite:${channel}`;
         const cached = getCachedRadar(cacheKey);
-        if (cached) {
-          return sendJson(res, 200, cached.payload, { 'Cache-Control': cached.cacheControl });
+        if (cached?.isFresh) {
+          return sendJson(res, 200, cached.entry.payload, { 'Cache-Control': cached.entry.cacheControl });
         }
 
         const urls: Record<string, string> = {
@@ -129,6 +245,9 @@ export default async function handler(req: any, res: any) {
           signal: AbortSignal.timeout(4500),
         }).catch(() => null);
         const isImage = Boolean(headRes?.ok && (headRes.headers.get('content-type') || '').startsWith('image/'));
+        if (!isImage && cached) {
+          return sendJson(res, 200, { ...cached.entry.payload, stale: true }, { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=180' });
+        }
         const payload = {
           ok: isImage,
           channel,
@@ -141,75 +260,70 @@ export default async function handler(req: any, res: any) {
         };
         const cacheControl = isImage
           ? 'public, s-maxage=300, stale-while-revalidate=600'
-          : 'public, s-maxage=60, stale-while-revalidate=180';
-        setCachedRadar(cacheKey, payload, isImage ? 5 * 60 * 1000 : 60 * 1000, cacheControl);
+          : 'no-store';
+        if (isImage) {
+          setCachedRadar(cacheKey, payload, 5 * 60 * 1000, 10 * 60 * 1000, cacheControl);
+        }
         return sendJson(res, 200, payload, { 'Cache-Control': cacheControl });
       }
 
       case 'frames': {
         const cached = getCachedRadar('frames');
-        if (cached) {
-          return sendJson(res, 200, cached.payload, { 'Cache-Control': cached.cacheControl });
+        if (cached?.isFresh) {
+          return sendJson(res, 200, cached.entry.payload, { 'Cache-Control': cached.entry.cacheControl });
         }
 
-        const response = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
-          headers: { 'User-Agent': 'Mausam-Radar/1.0' },
-          signal: AbortSignal.timeout(6500),
-        });
-        if (!response.ok) {
-          throw new Error(`RainViewer HTTP ${response.status}`);
-        }
-        const data = await response.json();
-        const host = String(data?.host || 'https://tilecache.rainviewer.com').replace(/\/+$/, '');
-        const normalizeTileUrl = (path?: string) => {
-          const cleanPath = String(path || '').replace(/^\/+|\/+$/g, '');
-          return cleanPath ? `${host}/${cleanPath}/256/{z}/{x}/{y}/2/1_1.png` : '';
-        };
-        const past = (data?.radar?.past || []).map((f: any) => ({
+        const validated = await fetchValidatedRainViewer();
+        const past = validated.radar.past.map((f) => ({
           time: f.time,
           path: f.path,
-          tileUrl: normalizeTileUrl(f.path),
+          tileUrl: normalizeTileUrl(validated.host, f.path),
         }));
-        const nowcast = (data?.radar?.nowcast || []).map((f: any) => ({
+        const nowcast = validated.radar.nowcast.map((f) => ({
           time: f.time,
           path: f.path,
-          tileUrl: normalizeTileUrl(f.path),
+          tileUrl: normalizeTileUrl(validated.host, f.path),
         }));
 
         const payload = {
-          status: 'LIVE',
-          host,
+          status: validated.stale ? 'STALE' : 'LIVE',
+          host: validated.host,
           past,
           nowcast,
           count: past.length + nowcast.length,
-          lastUpdated: past.length > 0 ? past[past.length - 1].time : Date.now(),
+          maxNativeZoom: validated.maxNativeZoom,
+          lastUpdated: past[past.length - 1].time,
         };
         const cacheControl = 'public, s-maxage=120, stale-while-revalidate=600';
-        setCachedRadar('frames', payload, 2 * 60 * 1000, cacheControl);
+        setCachedRadar('frames', payload, 2 * 60 * 1000, 10 * 60 * 1000, cacheControl);
         return sendJson(res, 200, payload, { 'Cache-Control': cacheControl });
       }
 
       case 'metadata':
       default: {
         const cached = getCachedRadar('metadata');
-        if (cached) {
-          return sendJson(res, 200, cached.payload, { 'Cache-Control': cached.cacheControl });
+        if (cached?.isFresh) {
+          return sendJson(res, 200, cached.entry.payload, { 'Cache-Control': cached.entry.cacheControl });
         }
 
-        const response = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
-          headers: { 'User-Agent': 'Mausam-Radar/1.0' },
-          signal: AbortSignal.timeout(6500),
-        });
-        if (!response.ok) {
-          throw new Error(`RainViewer HTTP ${response.status}`);
-        }
-        const data = await response.json();
+        const validated = await fetchValidatedRainViewer();
         const cacheControl = 'public, s-maxage=120, stale-while-revalidate=600';
-        setCachedRadar('metadata', data, 2 * 60 * 1000, cacheControl);
-        return sendJson(res, 200, data, { 'Cache-Control': cacheControl });
+        setCachedRadar('metadata', validated, 2 * 60 * 1000, 10 * 60 * 1000, cacheControl);
+        return sendJson(res, 200, validated, { 'Cache-Control': cacheControl });
       }
     }
   } catch (err: any) {
+    const cacheKey = mode === 'frames' ? 'frames' : mode === 'metadata' ? 'metadata' : '';
+    const staleEntry = cacheKey ? getCachedRadar(cacheKey) : null;
+    if (staleEntry) {
+      return sendJson(
+        res,
+        200,
+        { ...staleEntry.entry.payload, stale: true },
+        { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=120' }
+      );
+    }
+
     const unavailablePayload = {
       status: 'UNAVAILABLE',
       available: false,
@@ -218,14 +332,11 @@ export default async function handler(req: any, res: any) {
       host: '',
       radar: { past: [], nowcast: [] },
       satellite: { infrared: [] },
+      maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
       error: err?.message,
     };
-    const cacheKey = mode === 'frames' ? 'frames' : mode === 'metadata' ? 'metadata' : '';
-    if (cacheKey) {
-      setCachedRadar(cacheKey, unavailablePayload, 30 * 1000, 'public, s-maxage=30, stale-while-revalidate=60');
-    }
     return sendJson(res, 200, unavailablePayload, {
-      'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+      'Cache-Control': 'no-store',
     });
   }
 }

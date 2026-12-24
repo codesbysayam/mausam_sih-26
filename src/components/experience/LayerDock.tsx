@@ -286,7 +286,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                 type="button"
                 onClick={() => setActiveRailTab('layers')}
                 aria-pressed={activeRailTab === 'layers'}
-                className={`relative flex-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer m-focus-ring ${
+                className={`relative flex-1 min-w-0 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer m-focus-ring ${
                   activeRailTab === 'layers'
                     ? 'text-[var(--m-text-primary)]'
                     : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)]'
@@ -301,13 +301,13 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                   />
                 )}
                 <Layers className="w-3.5 h-3.5 shrink-0" />
-                <span>Layers</span>
+                <span className="truncate">Layers</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveRailTab('stations')}
                 aria-pressed={activeRailTab === 'stations'}
-                className={`relative flex-1 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer m-focus-ring ${
+                className={`relative flex-1 min-w-0 min-h-[32px] px-2 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap transition-colors cursor-pointer m-focus-ring ${
                   activeRailTab === 'stations'
                     ? 'text-[var(--m-text-primary)]'
                     : 'text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)]'
@@ -322,7 +322,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                   />
                 )}
                 <Globe2 className="w-3.5 h-3.5 shrink-0" />
-                <span>World ({GLOBAL_MAJOR_ANCHORS.length})</span>
+                <span className="truncate">World ({GLOBAL_MAJOR_ANCHORS.length})</span>
               </button>
               <button
                 type="button"
@@ -336,7 +336,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
 
             {activeRailTab === 'layers' ? (
               <>
-                <div className="explore-layer-rail-scroll spatial-hud-surface rounded-[11px] p-1.5 flex flex-col gap-1.5 scrollbar-thin">
+                <div className="explore-layer-rail-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain spatial-hud-surface rounded-[11px] p-1.5 flex flex-col gap-1.5 scrollbar-thin">
                   {/* Dedicated Wind Particle Vectors Toggle (always visible across every layer) */}
                   <button
                     type="button"
@@ -349,12 +349,12 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                         : 'bg-[#070B14]/70 border-[var(--m-border)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
                     }`}
                   >
-                    <span className="flex items-center gap-1.5 min-w-0 whitespace-nowrap">
+                    <span className="flex items-center gap-1.5 min-w-0 flex-1">
                       <Wind
                         className="w-3.5 h-3.5 shrink-0"
                         style={{ color: showWindVectors ? '#60A5FA' : 'var(--m-text-muted)' }}
                       />
-                      <span>Wind Vectors</span>
+                      <span className="truncate">Wind Vectors</span>
                     </span>
                     <span
                       className={`inline-flex items-center w-8 h-4 rounded-full p-0.5 transition-colors shrink-0 ${
@@ -382,12 +382,12 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                         : 'bg-[#070B14]/70 border-[var(--m-border)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)]'
                     }`}
                   >
-                    <span className="flex items-center gap-1.5 min-w-0 whitespace-nowrap">
+                    <span className="flex items-center gap-1.5 min-w-0 flex-1">
                       <Cloud
                         className="w-3.5 h-3.5 shrink-0"
                         style={{ color: showCloudOverlay ? '#93C5FD' : 'var(--m-text-muted)' }}
                       />
-                      <span>Cloud &amp; Satellite</span>
+                      <span className="truncate">Cloud &amp; Satellite</span>
                     </span>
                     <span
                       className={`inline-flex items-center w-8 h-4 rounded-full p-0.5 transition-colors shrink-0 ${
@@ -438,7 +438,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                                 layerId={layer.id}
                                 color={isActive ? layer.accentHex : 'var(--m-text-muted)'}
                               />
-                              <span className="min-w-0 whitespace-nowrap">{layer.shortLabel}</span>
+                              <span className="min-w-0 flex-1 truncate">{layer.shortLabel}</span>
                               <span className="ml-auto flex items-center gap-1 shrink-0">
                                 {isRegional && (
                                   <span

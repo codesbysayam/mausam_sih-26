@@ -18,6 +18,7 @@
 
 import type { Map as MapLibreMap, MapGeoJSONFeature } from 'maplibre-gl';
 import { fixMapGlyphFonts, MAUSAM_MAP_FONT } from '../../../utils/map/fixGlyphFonts';
+import { isMapStyleReady } from '../mapStyleLifecycle';
 
 export const GLOBAL_GEOGRAPHIC_LAYER_IDS = [
   'mausam-geo-continent-labels',
@@ -138,7 +139,7 @@ function resolveBeforeAnchorId(map: MapLibreMap): string | undefined {
 export function installGlobalGeographicLabels(
   map: MapLibreMap
 ): InstalledGeographicLayersSummary {
-  if (typeof map.isStyleLoaded === 'function' && !map.isStyleLoaded()) {
+  if (!isMapStyleReady(map)) {
     return { sourceId: null, installedLayers: [], skippedReason: 'style-not-loaded' };
   }
 

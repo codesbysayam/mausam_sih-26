@@ -196,99 +196,12 @@
     inset 0 1px 0 rgba(248, 250, 252, 0.07) !important;
 }
 
-/* 7. Preview & Split-Pane Header Alignment (768px–1199px):
-   Eliminates the awkward void between MAUSAM brand/pills and Explore/Analyze/Classic tabs. */
+/* 7. Preview & Split-Pane Card Styling (768px–1199px):
+   Grid geometry and panel dimensions are owned exclusively by explore-workspace.css
+   so header zones, side rails, map stage, and timeline never conflict across aspect ratios. */
 @media (min-width: 768px) and (max-width: 1199px) {
-  #root .ms-force-app .explore-obs-grid {
-    display: grid !important;
-    grid-template-columns: minmax(0, 1fr) auto !important;
-    grid-template-areas:
-      'left right'
-      'center center' !important;
-    align-items: center !important;
-    gap: 7px 12px !important;
-  }
-
-  #root .ms-force-app .explore-zone-left {
-    flex-direction: row !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    gap: 8px !important;
-  }
-
-  #root .ms-force-app .explore-zone-left .explore-actions-cluster {
-    display: flex !important;
-    flex-wrap: wrap !important;
-    align-items: center !important;
-    gap: 6px !important;
-  }
-
-  #root .ms-force-app .explore-zone-left .explore-actions-cluster button {
-    flex-shrink: 0 !important;
-  }
-
-  #root .ms-force-app .explore-zone-center {
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 8px !important;
-  }
-
-  #root .ms-force-app .explore-zone-center > div:first-child {
-    max-width: 380px !important;
-    flex: 1 1 240px !important;
-  }
-
-  #root .ms-force-app .explore-weather-hud {
-    top: calc(var(--explore-right-bottom, 54px) + 12px) !important;
-    right: 12px !important;
-    max-height: calc(100dvh - var(--explore-right-bottom, 54px) - 122px) !important;
-    overflow-y: auto !important;
-    overscroll-behavior: contain;
-  }
-
   #root .ms-force-app .explore-weather-hud-card {
-    width: clamp(248px, 27vw, 296px) !important;
-  }
-
-  #root .ms-force-app .explore-forecast-timeline {
-    width: min(680px, calc(100vw - 24px)) !important;
-    bottom: 10px !important;
-  }
-}
-
-/* Narrow Compact Preview / Tablet Portrait (768px–899px):
-   Keep right station panel visible while keeping left layer dock compact to protect globe space. */
-@media (min-width: 768px) and (max-width: 899px) {
-  #root .ms-force-app .explore-zone-center {
-    justify-content: flex-start !important;
-  }
-
-  #root .ms-force-app .explore-weather-hud-card {
-    width: clamp(240px, 31vw, 268px) !important;
-  }
-}
-
-/* Tablet Landscape / AI Studio Preview (900px–1199px):
-   Keep left layer rail compact + right station bento card visible simultaneously, clear of timeline. */
-@media (min-width: 900px) and (max-width: 1199px) {
-  #root .ms-force-app .explore-layer-rail {
-    top: calc(var(--explore-center-bottom, 98px) + 10px) !important;
-    left: 12px !important;
-    max-height: calc(100dvh - var(--explore-center-bottom, 98px) - 120px) !important;
-  }
-
-  #root .ms-force-app .explore-layer-rail > div {
-    width: clamp(234px, 21.5vw, 256px) !important;
-  }
-
-  #root .ms-force-app .explore-weather-hud {
-    top: calc(var(--explore-center-bottom, 98px) + 10px) !important;
-  }
-
-  #root .ms-force-app .explore-weather-hud-card {
-    width: clamp(256px, 26.5vw, 294px) !important;
-    max-height: calc(100dvh - var(--explore-center-bottom, 98px) - 114px) !important;
+    min-height: 0;
   }
 }
 

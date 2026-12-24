@@ -107,6 +107,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
   const [globalLocation, setGlobalLocation] = useState<GlobalResolvedLocation | null>(null);
   const [isRateLimited, setIsRateLimited] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<MobilePanelId>('map');
+  const [mapInstanceKey, setMapInstanceKey] = useState(0);
 
   useEffect(() => subscribeRateLimitStatus(setIsRateLimited), []);
 
@@ -386,14 +387,17 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
       ro = new ResizeObserver(scheduleSync);
       ro.observe(stageEl);
     }
+    const vv = window.visualViewport;
     window.addEventListener('resize', scheduleSync, { passive: true });
     window.addEventListener('orientationchange', scheduleSync, { passive: true });
+    vv?.addEventListener('resize', scheduleSync, { passive: true });
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
       window.removeEventListener('resize', scheduleSync);
       window.removeEventListener('orientationchange', scheduleSync);
+      vv?.removeEventListener('resize', scheduleSync);
     };
   }, []);
 
@@ -426,7 +430,12 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
           <ErrorBoundary
             scope="widget"
             fallbackTitle={rendererMode === '3d' ? 'Interactive Global Map' : '2D Interactive Map'}
-            onReset={() => setRendererMode(rendererMode === '3d' ? '2d' : '3d')}
+            onReset={() => setMapInstanceKey((k) => k + 1)}
+            secondaryAction={
+              rendererMode === '3d'
+                ? { label: 'Switch to 2D Map', onClick: () => setRendererMode('2d') }
+                : undefined
+            }
           >
             <Suspense
               fallback={
@@ -444,6 +453,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
             >
               {rendererMode === '3d' ? (
                 <GlobalWorldMap
+                  key={mapInstanceKey}
                   selectedLocation={selectedLocation}
                   weatherBundle={weatherBundle}
                   radarData={radarProvider.data}
@@ -462,6 +472,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
                   onSelectLocation={onSelectLocation}
                   onSelectFeature={(feature) => setInspectedFeature(feature)}
                   onWebGLUnavailable={reportWebGLUnavailable}
+                  onRetryInstance={() => setMapInstanceKey((k) => k + 1)}
                   stageBounded={true}
                   stageSize={stageSize}
                   dropPinMode={isDropPinMode}
@@ -611,7 +622,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         />
 
         {/* Telemetry Status Micro-Indicator tucked beside timeline in reserved dock */}
-        <div className="obs-live-corner-pill spatial-hud-surface hidden min-[1200px]:inline-flex max-w-[220px]">
+        <div className="obs-live-corner-pill spatial-hud-surface hidden min-[1200px]:inline-flex max-w-[220px] shrink-0">
           {infoExpanded && (
             <span className="text-[#93C5FD] truncate">
               {selectedLocation.lat.toFixed(2)}°{selectedLocation.lat >= 0 ? 'N' : 'S'},{' '}

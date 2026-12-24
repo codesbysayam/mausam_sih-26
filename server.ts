@@ -18,7 +18,6 @@ import { pincodeRouter } from './server/routes/pincodeRoutes';
 import weatherHandler from './api/weather';
 import googleWeatherHandler from './api/weather/google';
 import googleGeocodeHandler from './api/geocode/google';
-import googlePincodeHandler from './api/pincode/google';
 import warningsHandler from './api/warnings';
 import radarHandler from './api/radar';
 import systemHandler from './api/system';
@@ -31,6 +30,13 @@ import {
   generateMausamGroundedFallback,
   MausamAIContextPayload,
 } from './server/ai/mausamMasterPrompt';
+import {
+  RAINVIEWER_MAX_NATIVE_ZOOM,
+  RAINVIEWER_METADATA_URL,
+  buildRainViewerTileUrl,
+  validateRainViewerMetadata,
+  type ValidatedRainViewerMetadata,
+} from './src/services/radarService';
 
 dotenv.config();
 
@@ -118,7 +124,6 @@ async function startServer() {
   // Global Geocoding & Reverse Geocoding Gateway (Photon/OSM + BigDataCloud/Open-Meteo fallback)
   app.get('/api/geocode/google', (req, res) => googleGeocodeHandler(req, res));
   app.use('/api/geocode', geocodeRouter);
-  app.get('/api/pincode/google', (req, res) => googlePincodeHandler(req, res));
   app.use('/api/pincode', pincodeRouter);
 
   // Broadcast TTS Endpoint (gracefully instructs client to use Web Speech API when server TTS is not configured)
@@ -525,36 +530,54 @@ Live assistant narrative is not configured; consult the active IMD / SACHET Warn
     }
   });
 
-  // RainViewer & Doppler Radar Proxy with caching & robust fallback
-  let cachedRadarMaps: { data: any; expiresAt: number; savedAt: number } | null = null;
+  // RainViewer & Doppler Radar Proxy with validation, host allowlist, and in-flight dedupe
+  let cachedRadarMaps: { data: ValidatedRainViewerMetadata; expiresAt: number; savedAt: number } | null = null;
+  let inFlightRadarMaps: Promise<{ data: ValidatedRainViewerMetadata; stale: boolean } | null> | null = null;
   const RADAR_CACHE_TTL = 3 * 60 * 1000; // 3 minutes
 
-  const fetchRainViewerMaps = async () => {
+  const fetchRainViewerMaps = async (): Promise<{ data: ValidatedRainViewerMetadata; stale: boolean } | null> => {
     const now = Date.now();
     if (cachedRadarMaps && now < cachedRadarMaps.expiresAt) {
-      return cachedRadarMaps.data;
+      return { data: cachedRadarMaps.data, stale: cachedRadarMaps.data.stale };
     }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-    try {
-      const response = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
-        signal: controller.signal,
-        headers: { 'User-Agent': 'Mausam-Intelligence-Proxy/1.0' },
-      });
-      clearTimeout(timeout);
-      if (response.ok) {
-        const data = await response.json();
-        cachedRadarMaps = { data, expiresAt: now + RADAR_CACHE_TTL, savedAt: now };
-        return data;
+    if (inFlightRadarMaps) {
+      return inFlightRadarMaps;
+    }
+
+    const task = (async (): Promise<{ data: ValidatedRainViewerMetadata; stale: boolean } | null> => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 6000);
+      try {
+        const response = await fetch(RAINVIEWER_METADATA_URL, {
+          signal: controller.signal,
+          headers: { 'User-Agent': 'Mausam-Intelligence-Proxy/1.0' },
+        });
+        if (response.ok) {
+          const raw = await response.json();
+          const validated = validateRainViewerMetadata(raw, now);
+          if (validated) {
+            cachedRadarMaps = { data: validated, expiresAt: now + RADAR_CACHE_TTL, savedAt: now };
+            return { data: validated, stale: validated.stale };
+          }
+          console.warn('[Radar Proxy] Upstream RainViewer metadata failed schema/host validation');
+        }
+      } catch (e: unknown) {
+        console.warn('[Radar Proxy] Upstream RainViewer fetch notice:', e instanceof Error ? e.message : e);
+      } finally {
+        clearTimeout(timeout);
       }
-    } catch (e: any) {
-      clearTimeout(timeout);
-      console.warn('[Radar Proxy] Upstream RainViewer fetch notice:', e?.message || e);
-    }
-    if (cachedRadarMaps) {
-      return cachedRadarMaps.data;
-    }
-    return null;
+      if (cachedRadarMaps) {
+        return { data: cachedRadarMaps.data, stale: true };
+      }
+      return null;
+    })();
+
+    inFlightRadarMaps = task.finally(() => {
+      if (inFlightRadarMaps === task) {
+        inFlightRadarMaps = null;
+      }
+    });
+    return inFlightRadarMaps;
   };
 
   const radarProxyHandler = async (req: express.Request, res: express.Response) => {
@@ -563,12 +586,12 @@ Live assistant narrative is not configured; consult the active IMD / SACHET Warn
 
     // If specific station radar product is requested (e.g. PPZ, MAXZ)
     if (station) {
-      const mapsData = await fetchRainViewerMaps();
-      const past = mapsData?.radar?.past || [];
-      const latestFrame = past.length > 0 ? past[past.length - 1] : null;
-      const host = mapsData?.host || 'https://tilecache.rainviewer.com';
+      const result = await fetchRainViewerMaps();
+      const mapsData = result?.data;
+      const latestFrame = mapsData && mapsData.past.length > 0 ? mapsData.past[mapsData.past.length - 1] : null;
+      const tileUrl = latestFrame && mapsData ? buildRainViewerTileUrl(mapsData.host, latestFrame.path) : null;
 
-      if (!latestFrame) {
+      if (!latestFrame || !tileUrl) {
         return res.json({
           product,
           label: product,
@@ -582,16 +605,16 @@ Live assistant narrative is not configured; consult the active IMD / SACHET Warn
           observed: 'Unavailable',
           tileUrl: undefined,
           isFallback: false,
+          maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
         });
       }
 
-      const observedTime = new Date(latestFrame.time * 1000).toLocaleTimeString('en-IN', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      }) + ' IST';
-
-      const tileUrl = `${host}${latestFrame.path}/256/{z}/{x}/{y}/2/1_1.png`;
+      const observedTime =
+        new Date(latestFrame.time * 1000).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        }) + ' IST';
 
       return res.json({
         product,
@@ -601,23 +624,36 @@ Live assistant narrative is not configured; consult the active IMD / SACHET Warn
         unit: 'dBZ',
         source: 'RainViewer',
         sourceAttribution: 'Weather radar composite data by RainViewer',
-        status: 'LIVE',
+        status: result?.stale ? 'STALE' : 'LIVE',
         available: true,
         observed: observedTime,
         tileUrl,
         isFallback: false,
+        maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
         rawTimestamp: latestFrame.time * 1000,
       });
     }
 
     // General RainViewer radar maps requested
-    const mapsData = await fetchRainViewerMaps();
-    if (mapsData) {
+    const result = await fetchRainViewerMaps();
+    if (result) {
       res.setHeader('Cache-Control', 'public, max-age=180');
-      return res.json(mapsData);
+      return res.json({
+        version: result.data.version,
+        generated: result.data.generated,
+        host: result.data.host,
+        radar: {
+          past: result.data.past,
+          nowcast: result.data.nowcast,
+        },
+        satellite: { infrared: [] },
+        maxNativeZoom: result.data.maxNativeZoom,
+        stale: result.stale,
+      });
     }
 
     // Upstream unavailable - return truthful UNAVAILABLE status without fabricating frames
+    res.setHeader('Cache-Control', 'no-store');
     return res.status(200).json({
       status: 'UNAVAILABLE',
       available: false,
@@ -629,6 +665,7 @@ Live assistant narrative is not configured; consult the active IMD / SACHET Warn
         nowcast: [],
       },
       satellite: { infrared: [] },
+      maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
     });
   };
 

@@ -18,6 +18,10 @@ interface Props {
   scope?: 'root' | 'workspace' | 'widget';
   onReset?: () => void;
   onNavigateHome?: () => void;
+  secondaryAction?: {
+    label: string;
+    onClick: () => void;
+  };
 }
 
 interface State {
@@ -128,10 +132,13 @@ export class ErrorBoundary extends Component<Props, State> {
 
       // Inline widget fallback (for individual panels, maps, or charts)
       if (scope === 'widget') {
+        const shortError = this.state.error
+          ? `${this.state.error.name}: ${this.state.error.message}`
+          : null;
         return (
           <div
             role="alert"
-            className="w-full p-4 rounded-xl bg-[var(--m-surface-1)] border border-[var(--m-border-strong)] my-3"
+            className="w-full p-4 rounded-xl bg-[var(--m-surface-1)] border border-[var(--m-border-strong)] my-3 flex flex-col gap-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-[var(--m-watch)] min-w-0">
@@ -141,19 +148,55 @@ export class ErrorBoundary extends Component<Props, State> {
                     {this.props.fallbackTitle || 'Telemetry Module'} Temporarily Unavailable
                   </h4>
                   <p className="text-[11px] text-[var(--m-text-muted)]">
-                    This panel isolated a rendering fault. Other atmospheric tools remain operational.
+                    {shortError || 'This panel isolated a rendering fault. Other atmospheric tools remain operational.'}
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={this.handleReset}
-                className="px-3 min-h-[36px] rounded-lg bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] text-xs font-semibold text-[var(--m-accent)] flex items-center gap-1.5 transition-colors cursor-pointer m-focus-ring"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Retry</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={this.handleReset}
+                  className="px-3 min-h-[36px] rounded-lg bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] text-xs font-semibold text-[var(--m-accent)] flex items-center gap-1.5 transition-colors cursor-pointer m-focus-ring"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Retry</span>
+                </button>
+                {this.props.secondaryAction && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      this.setState({ hasError: false, error: null, componentStack: null, showDetails: false });
+                      this.props.secondaryAction?.onClick();
+                    }}
+                    className="px-3 min-h-[36px] rounded-lg border border-[var(--m-border-strong)] bg-[var(--m-surface-inset)] hover:bg-[var(--m-surface-2)] text-xs font-medium text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
+                  >
+                    {this.props.secondaryAction.label}
+                  </button>
+                )}
+              </div>
             </div>
+            {diagnosticText && (
+              <div className="border-t border-[var(--m-border)] pt-2">
+                <button
+                  type="button"
+                  onClick={() => this.setState((prev) => ({ showDetails: !prev.showDetails }))}
+                  aria-expanded={this.state.showDetails}
+                  className="flex items-center justify-between w-full text-[10.5px] text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] cursor-pointer m-focus-ring rounded"
+                >
+                  <span>Diagnostic Details</span>
+                  {this.state.showDetails ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+                {this.state.showDetails && (
+                  <pre className="mt-2 p-2.5 rounded-lg bg-[var(--m-surface-inset)] text-[10px] font-mono text-[var(--m-danger)] overflow-x-auto whitespace-pre-wrap max-h-36">
+                    {diagnosticText}
+                  </pre>
+                )}
+              </div>
+            )}
           </div>
         );
       }

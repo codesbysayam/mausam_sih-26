@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { RadarStation, RadarProduct, RadarProductType, RadarProductMetadata } from '../types/radar';
 
 /**
@@ -6,17 +7,133 @@ import { RadarStation, RadarProduct, RadarProductType, RadarProductMetadata } fr
  * z=8+, which returns repeated "Zoom Level Not Supported" PNG error tiles.
  */
 export const RAINVIEWER_MAX_NATIVE_ZOOM = 7;
+export const RAINVIEWER_METADATA_URL = 'https://api.rainviewer.com/public/weather-maps.json';
+
+const ALLOWED_RAINVIEWER_HOSTNAME_RE = /^(?:[a-z0-9-]+\.)?rainviewer\.com$/i;
+const VALID_RAINVIEWER_PATH_RE = /^\/[a-zA-Z0-9_./-]+$/;
+const VALID_RAINVIEWER_OPTIONS_RE = /^[0-9_]+$/;
 
 /**
- * Builds a normalized Universal Blue RainViewer raster tile template URL
- * from dynamic `weather-maps.json` host + frame path without duplicate slashes.
+ * Verifies a RainViewer tile host is strictly HTTPS on an allowlisted rainviewer.com domain,
+ * with no credentials, query string, fragment, or unexpected path prefix.
  */
-export function buildRainViewerTileUrl(host?: string | null, framePath?: string | null): string | null {
+export function isAllowedRainViewerHost(rawHost?: string | null): boolean {
+  if (!rawHost || typeof rawHost !== 'string') return false;
+  try {
+    const parsed = new URL(rawHost.trim());
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    if (parsed.search || parsed.hash) return false;
+    if (parsed.pathname !== '/' && parsed.pathname !== '') return false;
+    return ALLOWED_RAINVIEWER_HOSTNAME_RE.test(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function isValidRainViewerFramePath(rawPath?: string | null): boolean {
+  if (!rawPath || typeof rawPath !== 'string') return false;
+  const trimmed = rawPath.trim();
+  if (!trimmed.startsWith('/')) return false;
+  if (trimmed.includes('..') || trimmed.includes('//')) return false;
+  return VALID_RAINVIEWER_PATH_RE.test(trimmed);
+}
+
+export const RainViewerRawFrameSchema = z.object({
+  time: z.number().finite().positive(),
+  path: z.string().min(1).refine((p) => isValidRainViewerFramePath(p), {
+    message: 'Invalid RainViewer frame path',
+  }),
+});
+
+export const RainViewerMetadataSchema = z.object({
+  version: z.union([z.string(), z.number()]).optional(),
+  generated: z.number().finite().optional(),
+  host: z.string().min(1).refine((h) => isAllowedRainViewerHost(h), {
+    message: 'RainViewer host is not in HTTPS allowlist',
+  }),
+  radar: z.object({
+    past: z.array(RainViewerRawFrameSchema).default([]),
+    nowcast: z.array(RainViewerRawFrameSchema).default([]),
+  }),
+  satellite: z
+    .object({
+      infrared: z.array(z.unknown()).optional(),
+    })
+    .optional(),
+});
+
+export interface ValidatedRainViewerMetadata {
+  version: string;
+  generated?: number;
+  host: string;
+  past: Array<{ time: number; path: string }>;
+  nowcast: Array<{ time: number; path: string }>;
+  maxNativeZoom: number;
+  stale: boolean;
+}
+
+/**
+ * Validates raw RainViewer metadata strictly via Zod and allowlisted HTTPS host checks.
+ * Returns null if malformed, host is untrusted, or no observed `past` frames exist.
+ * Keeps `past` (observed) and `nowcast` (forecast) arrays strictly distinct.
+ */
+export function validateRainViewerMetadata(
+  raw: unknown,
+  nowMs: number = Date.now()
+): ValidatedRainViewerMetadata | null {
+  const parsed = RainViewerMetadataSchema.safeParse(raw);
+  if (!parsed.success) return null;
+
+  const cleanHost = parsed.data.host.trim().replace(/\/+$/, '');
+  const dedupeAndSort = (frames: Array<{ time: number; path: string }>) => {
+    const byTime = new Map<number, { time: number; path: string }>();
+    for (const f of frames) {
+      byTime.set(f.time, { time: f.time, path: f.path.trim() });
+    }
+    return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
+  };
+
+  const past = dedupeAndSort(parsed.data.radar.past);
+  const nowcast = dedupeAndSort(parsed.data.radar.nowcast);
+  if (past.length === 0) return null;
+
+  const latestPastTimeSec = past[past.length - 1].time;
+  const latestAgeMinutes = (nowMs / 1000 - latestPastTimeSec) / 60;
+
+  return {
+    version: String(parsed.data.version ?? '2.0'),
+    generated: parsed.data.generated,
+    host: cleanHost,
+    past,
+    nowcast,
+    maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
+    stale: latestAgeMinutes > 120,
+  };
+}
+
+/**
+ * Builds a normalized RainViewer raster tile template URL from dynamic `weather-maps.json`
+ * host + frame path. Rejects untrusted hosts and malformed frame paths.
+ */
+export function buildRainViewerTileUrl(
+  host?: string | null,
+  framePath?: string | null,
+  colorScheme: number = 2,
+  options: string = '1_1'
+): string | null {
   if (!host || !framePath) return null;
+  if (!isAllowedRainViewerHost(host)) return null;
+  const trimmedPath = framePath.trim();
+  const normalizedPathInput = `/${trimmedPath.replace(/^\/+/, '')}`;
+  if (!isValidRainViewerFramePath(normalizedPathInput)) return null;
+  if (!Number.isInteger(colorScheme) || colorScheme < 0 || colorScheme > 16) return null;
+  if (!VALID_RAINVIEWER_OPTIONS_RE.test(options)) return null;
+
   const cleanHost = host.trim().replace(/\/+$/, '');
-  const cleanPath = framePath.trim().replace(/^\/+|\/+$/g, '');
+  const cleanPath = normalizedPathInput.replace(/^\/+|\/+$/g, '');
   if (!cleanHost || !cleanPath) return null;
-  return `${cleanHost}/${cleanPath}/256/{z}/{x}/{y}/2/1_1.png`;
+  return `${cleanHost}/${cleanPath}/256/{z}/{x}/{y}/${colorScheme}/${options}.png`;
 }
 
 export type RadarDataStatus = 'LIVE' | 'RECENT' | 'STALE' | 'UNAVAILABLE' | 'LOADING' | 'ERROR';
@@ -447,49 +564,52 @@ export async function fetchLiveRadarData(
 
   const runFetch = async (): Promise<RadarApiResponse> => {
   try {
-    let data: any = null;
+    let validated: ValidatedRainViewerMetadata | null = null;
     try {
       const serverRes = await fetch('/api/radar?mode=metadata');
       if (serverRes.status === 429) {
         radarBackoffUntil = Date.now() + 60_000;
       } else if (serverRes.ok) {
         const json = await serverRes.json();
-        if (json?.data?.host || json?.host) {
-          data = json.data || json;
-        }
+        const candidate = json?.data?.host ? json.data : json;
+        validated = validateRainViewerMetadata(candidate, now);
       }
     } catch {
       // fallback to direct fetch
     }
 
-    if (!data && Date.now() >= radarBackoffUntil) {
+    if (!validated && Date.now() >= radarBackoffUntil) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 7000);
 
-      const res = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
-        signal: controller.signal,
-      });
-      clearTimeout(timeoutId);
+      try {
+        const res = await fetch(RAINVIEWER_METADATA_URL, {
+          signal: controller.signal,
+        });
 
-      if (res.status === 429) {
-        radarBackoffUntil = Date.now() + 60_000;
-        throw new Error('RainViewer rate limit reached (HTTP 429)');
-      }
-      if (!res.ok) {
-        throw new Error(`Radar API responded with HTTP ${res.status}`);
-      }
+        if (res.status === 429) {
+          radarBackoffUntil = Date.now() + 60_000;
+          throw new Error('RainViewer rate limit reached (HTTP 429)');
+        }
+        if (!res.ok) {
+          throw new Error(`Radar API responded with HTTP ${res.status}`);
+        }
 
-      data = await res.json();
+        const rawJson = await res.json();
+        validated = validateRainViewerMetadata(rawJson, now);
+      } finally {
+        clearTimeout(timeoutId);
+      }
     }
-    const host = (data?.host || 'https://tilecache.rainviewer.com').replace(/\/+$/, '');
-    const past = Array.isArray(data?.radar?.past) ? data.radar.past : [];
-    const nowcast = Array.isArray(data?.radar?.nowcast) ? data.radar.nowcast : [];
 
-    if (!past || past.length === 0) {
+    if (!validated) {
+      if (cachedRadarData) {
+        return { ...cachedRadarData, status: 'STALE' };
+      }
       return {
         status: 'UNAVAILABLE',
         available: false,
-        message: 'No radar frames currently provided by service',
+        message: 'No valid radar frames currently provided by service',
         host: '',
         pastFrames: [],
         nowcastFrames: [],
@@ -498,6 +618,8 @@ export async function fetchLiveRadarData(
         originalProvider: 'Global weather radar composite network',
       };
     }
+
+    const { host, past, nowcast } = validated;
 
     const formatTimestamp = (unixSeconds: number): string => {
       const d = new Date(unixSeconds * 1000);

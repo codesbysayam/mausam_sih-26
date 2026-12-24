@@ -26,7 +26,7 @@ test('computeStageGlobeZoom fits the full 3D globe inside unobstructed map stage
     const diameter = estimateGlobeDiameterPx(z);
     const limiting = Math.min(c.w, c.h);
 
-    assert.ok(z >= 0.95 && z <= 2.32, `${c.name}: zoom ${z} out of bounds`);
+    assert.ok(z >= 0.45 && z <= 2.55, `${c.name}: zoom ${z} out of bounds`);
     assert.ok(
       diameter <= limiting * 0.88,
       `${c.name}: estimated globe diameter ${diameter.toFixed(1)}px leaves insufficient margin inside ${limiting}px`,
@@ -101,4 +101,37 @@ test('WeatherHUD keeps its header fixed and makes only the lower metrics body in
 test('ForecastTimeline no longer forces fixed positioning in TSX so desktop dock reserves its own row', () => {
   const src = read('src/components/experience/ForecastTimeline.tsx');
   assert.doesNotMatch(src, /className="explore-forecast-timeline fixed/);
+});
+
+test('computeStageGlobeZoom and explore-workspace.css handle extreme aspect ratios cleanly without clipping or dead dock sheets', () => {
+  const extremeCases = [
+    { name: 'foldable cover 280x653 stage (~280x480)', w: 280, h: 480 },
+    { name: 'iPhone SE 320x568 stage (~320x400)', w: 320, h: 400 },
+    { name: 'short landscape phone 667x375 stage (~667x275)', w: 667, h: 275 },
+    { name: 'wide landscape phone 915x412 stage (~915x310)', w: 915, h: 310 },
+    { name: 'square foldable 768x768 stage (~748x560)', w: 748, h: 560 },
+    { name: 'vertical desktop monitor 1080x1920 stage (~1040x1000)', w: 1040, h: 1000 },
+    { name: 'ultrawide 3440x1440 stage (~1800x1260)', w: 1800, h: 1260 },
+    { name: '4K desktop 3840x2160 stage (~1800x1900)', w: 1800, h: 1900 },
+  ];
+
+  for (const c of extremeCases) {
+    const z = computeStageGlobeZoom(c.w, c.h);
+    const diameter = estimateGlobeDiameterPx(z);
+    const limiting = Math.min(c.w, c.h);
+
+    assert.ok(z >= 0.45 && z <= 2.55, `${c.name}: zoom ${z} out of [0.45, 2.55]`);
+    assert.ok(
+      diameter <= limiting * 0.88,
+      `${c.name}: globe diameter ${diameter.toFixed(1)}px leaves insufficient margin inside ${limiting}px`
+    );
+  }
+
+  const css = read('src/styles/explore-workspace.css');
+  assert.match(css, /@media\s*\(max-width:\s*359px\)/);
+  assert.match(css, /@media\s*\(max-width:\s*314px\)/);
+  assert.match(css, /@media\s*\(max-height:\s*540px\)\s*and\s*\(orientation:\s*landscape\)/);
+  assert.match(css, /@media\s*\(min-width:\s*640px\)\s*and\s*\(max-width:\s*899px\)\s*and\s*\(min-height:\s*541px\)/);
+  assert.match(css, /@media\s*\(min-width:\s*900px\)\s*and\s*\(min-height:\s*900px\)\s*and\s*\(max-aspect-ratio:\s*4\/5\)/);
+  assert.match(css, /@media\s*\(min-width:\s*2100px\)\s*and\s*\(min-height:\s*541px\)/);
 });

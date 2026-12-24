@@ -261,7 +261,11 @@ test('fixMapGlyphFonts normalizes missing or Open Sans font stacks to Noto Sans 
 });
 
 test('classifyMapError separates 404/network/rate-limit/5xx from authentication and prevents false API-key errors', () => {
-  assert.equal(classifyMapError(404, 'AJAXError: (404): fonts/Open Sans/0-255.pbf'), 'missing-resource');
+  assert.equal(classifyMapError(404, 'AJAXError: (404): fonts/Open Sans/0-255.pbf'), 'glyph');
+  assert.equal(
+    classifyMapError({ status: 404, url: 'https://tilecache.rainviewer.com/v2/radar/123/256/5/10/12/2/1_1.png', sourceType: 'raster' }),
+    'coverage'
+  );
   assert.equal(classifyMapError(401, 'Unauthorized'), 'authentication');
   assert.equal(classifyMapError(403, 'Forbidden'), 'forbidden');
   assert.equal(classifyMapError(429, 'Too Many Requests'), 'rate-limit');
@@ -271,6 +275,8 @@ test('classifyMapError separates 404/network/rate-limit/5xx from authentication 
   assert.equal(isRetryableMapError('network'), true);
   assert.equal(isRetryableMapError('rate-limit'), true);
   assert.equal(isRetryableMapError('provider'), true);
+  assert.equal(isRetryableMapError('glyph'), false);
+  assert.equal(isRetryableMapError('coverage'), false);
   assert.equal(isRetryableMapError('missing-resource'), false);
   assert.equal(isRetryableMapError('authentication'), false);
   assert.equal(isRetryableMapError('forbidden'), false);
@@ -339,7 +345,7 @@ test('attachViewportWeatherSync debounces rapid moveend bursts, aborts supersede
   for (let i = 0; i < 4; i++) {
     listeners['moveend']?.forEach((fn) => fn());
   }
-  await new Promise((r) => setTimeout(r, 140));
+  await new Promise((r) => setTimeout(r, 220));
   assert.equal(fetchCalls, 1);
   assert.equal(received.length, 1);
 

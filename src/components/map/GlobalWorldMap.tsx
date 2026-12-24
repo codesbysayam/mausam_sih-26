@@ -66,7 +66,15 @@ import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 import {
   classifyMapError,
   formatMapErrorMessage,
+  recordMapDiagnostic,
 } from '../../services/map/mapErrorClassifier';
+import {
+  ensureMapLayer,
+  ensureMapSource,
+  isMapRemoved,
+  isMapStyleReady,
+  withReadyMapStyle,
+} from './mapStyleLifecycle';
 import { attachViewportWeatherSync } from '../../services/map/viewportWeatherSync';
 import {
   fetchGlobalAtmosphericField,
@@ -136,6 +144,7 @@ export interface GlobalWorldMapProps {
   onSelectLocation: (loc: LocationRecord) => void;
   onSelectFeature: (feature: InspectedSpatialFeature) => void;
   onWebGLUnavailable?: (reason: string) => void;
+  onRetryInstance?: () => void;
   embedded?: boolean;
   stageBounded?: boolean;
   stageSize?: { width: number; height: number } | null;
@@ -144,6 +153,8 @@ export interface GlobalWorldMapProps {
   activeLocationLabel?: string;
   activeAccuracyMeters?: number | null;
 }
+
+const STYLE_LOAD_TIMEOUT_MS = 15_000;
 
 interface WindParticle {
   lng: number;
@@ -261,6 +272,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   onSelectLocation,
   onSelectFeature,
   onWebGLUnavailable,
+  onRetryInstance,
   embedded = false,
   stageBounded = false,
   stageSize = null,
@@ -276,8 +288,16 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   stageSizeRef.current = stageSize;
   const styleStageRef = useRef<0 | 1 | 2>(0); // 0 = OpenFreeMap dark, 1 = OpenFreeMap fiord, 2 = Carto global raster
   const styleLoadedOnceRef = useRef<boolean>(false);
+  const styleGenerationRef = useRef<number>(0);
+  const lastFinalizedGenRef = useRef<number>(-1);
+  const styleLoadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const disposedRef = useRef<boolean>(false);
   const prevProjectionRef = useRef<GlobalMapProjection>(projection);
   const projectionRef = useRef<GlobalMapProjection>(projection);
+  const onWebGLUnavailableRef = useRef(onWebGLUnavailable);
+  const onProjectionChangeRef = useRef(onProjectionChange);
+  onWebGLUnavailableRef.current = onWebGLUnavailable;
+  onProjectionChangeRef.current = onProjectionChange;
   const windFieldRef = useRef<GlobalAtmosphericField | null>(null);
   const activeLayerRef = useRef<SpatialLayerId>(activeLayer);
   const windPausedRef = useRef<boolean>(windFlowPaused);
@@ -333,6 +353,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const [syncedRadarTimestamp, setSyncedRadarTimestamp] = useState<number | null>(null);
   const [nearbyPois, setNearbyPois] = useState<MapPoiItem[]>([]);
   const [poiListExpanded, setPoiListExpanded] = useState(false);
+  const [localInstanceKey, setLocalInstanceKey] = useState(0);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -363,283 +384,350 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     return buildRainViewerTileUrl(radarData.host, activeRadarFrame.frame.path);
   }, [radarData, activeRadarFrame]);
 
-  // Attach MAUSAM custom overlays (global anchors, thermal/cloud grid) & normalize glyph fonts
-  const attachMausamOverlayLayers = useCallback((map: MapLibreMap) => {
-    applyMausamCartographicTheme(map);
+  // Attach MAUSAM custom overlays independently inside withReadyMapStyle with a
+  // generation counter so stale setStyle() callbacks never mutate the wrong style
+  // and optional overlay errors never block the base globe from appearing.
+  const attachMausamOverlayLayers = useCallback((map: MapLibreMap, generation: number) => {
+    const isCurrentStyle = () =>
+      !disposedRef.current &&
+      mapRef.current === map &&
+      styleGenerationRef.current === generation;
 
-    // 1. Global Atmospheric Grid (Temperature / Cloud / Rain surface veil)
-    if (!map.getSource('mausam-global-grid')) {
-      map.addSource('mausam-global-grid', {
-        type: 'geojson',
-        data: buildAtmosphericGridGeoJSON(windFieldRef.current),
-      });
-    }
+    void withReadyMapStyle(
+      map,
+      (readyMap) => {
+        try {
+          applyMausamCartographicTheme(readyMap);
+        } catch {
+          // Keep default dark theme if a basemap layer rejects styling
+        }
 
-    if (!map.getLayer('mausam-thermal-glow')) {
-      map.addLayer({
-        id: 'mausam-thermal-glow',
-        type: 'circle',
-        source: 'mausam-global-grid',
-        layout: { visibility: 'none' },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0.8, 34, 3, 62, 6, 90],
-          'circle-blur': 0.92,
-          'circle-opacity': 0.36,
-          'circle-color': [
-            'interpolate',
-            ['linear'],
-            ['get', 'temp'],
-            -15,
-            '#1D4ED8',
-            5,
-            '#3B82F6',
-            20,
-            '#60A5FA',
-            30,
-            '#F59E0B',
-            40,
-            '#EF4444',
-          ],
-        },
-      });
-    }
+        // Helper to register any custom MAUSAM layer and immediately normalize text glyphs
+        const addMausamMapLayer = (layer: LayerSpecification, beforeId?: string) => {
+          ensureMapLayer(readyMap, layer, beforeId, () => disposedRef.current);
+          if (layer.type === 'symbol') {
+            fixMapGlyphFonts(readyMap);
+          }
+        };
 
-    if (!map.getLayer('mausam-cloud-veil')) {
-      map.addLayer({
-        id: 'mausam-cloud-veil',
-        type: 'circle',
-        source: 'mausam-global-grid',
-        layout: { visibility: 'none' },
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 0.8, 38, 3, 72, 6, 110],
-          'circle-blur': 0.95,
-          'circle-opacity': [
-            'interpolate',
-            ['linear'],
-            ['get', 'cloud'],
-            0,
-            0.0,
-            50,
-            0.22,
-            100,
-            0.46,
-          ],
-          'circle-color': '#DFE4E2',
-        },
-      });
-    }
+        // 1. Global Atmospheric Grid (Temperature / Cloud / Rain surface veil)
+        try {
+          ensureMapSource(
+            readyMap,
+            'mausam-global-grid',
+            {
+              type: 'geojson',
+              data: buildAtmosphericGridGeoJSON(windFieldRef.current),
+            },
+            () => disposedRef.current
+          );
 
-    // 1b. ISRO MOSDAC INSAT-3D/3DR Sector Coverage Footprint Outline
-    if (!map.getSource('mausam-mosdac-footprint-src')) {
-      const [tl, tr, br, bl] = MOSDAC_SECTOR_COORDS;
-      map.addSource('mausam-mosdac-footprint-src', {
-        type: 'geojson',
-        data: {
-          type: 'Feature',
-          properties: { name: 'ISRO MOSDAC INSAT-3D/3DR Sector' },
-          geometry: {
-            type: 'Polygon',
-            coordinates: [[tl, tr, br, bl, tl]],
-          },
-        },
-      });
-    }
+          ensureMapLayer(
+            readyMap,
+            {
+              id: 'mausam-thermal-glow',
+              type: 'circle',
+              source: 'mausam-global-grid',
+              layout: { visibility: 'none' },
+              paint: {
+                'circle-radius': ['interpolate', ['linear'], ['zoom'], 0.8, 34, 3, 62, 6, 90],
+                'circle-blur': 0.92,
+                'circle-opacity': 0.36,
+                'circle-color': [
+                  'interpolate',
+                  ['linear'],
+                  ['get', 'temp'],
+                  -15,
+                  '#1D4ED8',
+                  5,
+                  '#3B82F6',
+                  20,
+                  '#60A5FA',
+                  30,
+                  '#F59E0B',
+                  40,
+                  '#EF4444',
+                ],
+              },
+            },
+            undefined,
+            () => disposedRef.current
+          );
 
-    if (!map.getLayer('mausam-mosdac-footprint-line')) {
-      map.addLayer({
-        id: 'mausam-mosdac-footprint-line',
-        type: 'line',
-        source: 'mausam-mosdac-footprint-src',
-        layout: { visibility: 'none' },
-        paint: {
-          'line-color': '#60A5FA',
-          'line-width': 1.5,
-          'line-dasharray': [3, 2],
-          'line-opacity': 0.85,
-        },
-      });
-    }
+          ensureMapLayer(
+            readyMap,
+            {
+              id: 'mausam-cloud-veil',
+              type: 'circle',
+              source: 'mausam-global-grid',
+              layout: { visibility: 'none' },
+              paint: {
+                'circle-radius': ['interpolate', ['linear'], ['zoom'], 0.8, 38, 3, 72, 6, 110],
+                'circle-blur': 0.95,
+                'circle-opacity': [
+                  'interpolate',
+                  ['linear'],
+                  ['get', 'cloud'],
+                  0,
+                  0.0,
+                  50,
+                  0.22,
+                  100,
+                  0.46,
+                ],
+                'circle-color': '#DFE4E2',
+              },
+            },
+            undefined,
+            () => disposedRef.current
+          );
+        } catch (err) {
+          recordMapDiagnostic({
+            provider: 'open-meteo',
+            sourceId: 'mausam-global-grid',
+            category: 'style',
+            message: err instanceof Error ? err.message : 'Failed to install atmospheric grid overlay',
+          });
+        }
 
-    // 2. Global Royal-Blue & Amber Observatory Anchors & Selected Location Beacon
-    if (!map.getSource('mausam-global-anchors')) {
-      map.addSource('mausam-global-anchors', {
-        type: 'geojson',
-        data: buildGlobalAnchorGeoJSON(selectedLocRef.current),
-      });
-    }
+        // 1b. ISRO MOSDAC INSAT-3D/3DR Sector Coverage Footprint Outline
+        try {
+          const [tl, tr, br, bl] = MOSDAC_SECTOR_COORDS;
+          ensureMapSource(
+            readyMap,
+            'mausam-mosdac-footprint-src',
+            {
+              type: 'geojson',
+              data: {
+                type: 'Feature',
+                properties: { name: 'ISRO MOSDAC INSAT-3D/3DR Sector' },
+                geometry: {
+                  type: 'Polygon',
+                  coordinates: [[tl, tr, br, bl, tl]],
+                },
+              },
+            },
+            () => disposedRef.current
+          );
 
-    if (!map.getLayer('mausam-anchor-halo')) {
-      map.addLayer({
-        id: 'mausam-anchor-halo',
-        type: 'circle',
-        source: 'mausam-global-anchors',
-        filter: ['!=', ['get', 'isSelected'], true],
-        paint: {
-          'circle-radius': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            1.5,
-            4.8,
-            4,
-            7.2,
-            7,
-            8.5,
-          ],
-          'circle-color': '#3B82F6',
-          'circle-opacity': 0.16,
-          'circle-stroke-width': 0,
-        },
-      });
-    }
+          ensureMapLayer(
+            readyMap,
+            {
+              id: 'mausam-mosdac-footprint-line',
+              type: 'line',
+              source: 'mausam-mosdac-footprint-src',
+              layout: { visibility: 'none' },
+              paint: {
+                'line-color': '#60A5FA',
+                'line-width': 1.5,
+                'line-dasharray': [3, 2],
+                'line-opacity': 0.85,
+              },
+            },
+            undefined,
+            () => disposedRef.current
+          );
+        } catch {
+          // Optional MOSDAC footprint must never interrupt basemap rendering
+        }
 
-    if (!map.getLayer('mausam-anchor-dots')) {
-      map.addLayer({
-        id: 'mausam-anchor-dots',
-        type: 'circle',
-        source: 'mausam-global-anchors',
-        filter: ['!=', ['get', 'isSelected'], true],
-        paint: {
-          'circle-radius': [
-            'interpolate',
-            ['linear'],
-            ['zoom'],
-            1.5,
-            2.6,
-            4,
-            3.8,
-            7,
-            4.6,
-          ],
-          'circle-color': '#3B82F6',
-          'circle-stroke-width': 1.25,
-          'circle-stroke-color': '#05080F',
-        },
-      });
-    }
+        // 2. Global Royal-Blue & Amber Observatory Anchors & Selected Location Beacon
+        try {
+          ensureMapSource(
+            readyMap,
+            'mausam-global-anchors',
+            {
+              type: 'geojson',
+              data: buildGlobalAnchorGeoJSON(selectedLocRef.current),
+            },
+            () => disposedRef.current
+          );
 
-    // Helper to register any custom MAUSAM layer and immediately normalize text glyphs
-    const addMausamMapLayer = (layer: LayerSpecification) => {
-      if (!map.getLayer(layer.id)) {
-        map.addLayer(layer);
+          ensureMapLayer(
+            readyMap,
+            {
+              id: 'mausam-anchor-halo',
+              type: 'circle',
+              source: 'mausam-global-anchors',
+              filter: ['!=', ['get', 'isSelected'], true],
+              paint: {
+                'circle-radius': [
+                  'interpolate',
+                  ['linear'],
+                  ['zoom'],
+                  1.5,
+                  4.8,
+                  4,
+                  7.2,
+                  7,
+                  8.5,
+                ],
+                'circle-color': '#3B82F6',
+                'circle-opacity': 0.16,
+                'circle-stroke-width': 0,
+              },
+            },
+            undefined,
+            () => disposedRef.current
+          );
+
+          ensureMapLayer(
+            readyMap,
+            {
+              id: 'mausam-anchor-dots',
+              type: 'circle',
+              source: 'mausam-global-anchors',
+              filter: ['!=', ['get', 'isSelected'], true],
+              paint: {
+                'circle-radius': [
+                  'interpolate',
+                  ['linear'],
+                  ['zoom'],
+                  1.5,
+                  2.6,
+                  4,
+                  3.8,
+                  7,
+                  4.6,
+                ],
+                'circle-color': '#3B82F6',
+                'circle-stroke-width': 1.25,
+                'circle-stroke-color': '#05080F',
+              },
+            },
+            undefined,
+            () => disposedRef.current
+          );
+
+          addMausamMapLayer({
+            id: 'mausam-anchor-labels',
+            type: 'symbol',
+            source: 'mausam-global-anchors',
+            minzoom: 3.4,
+            maxzoom: 6.5,
+            filter: ['!', ['boolean', ['get', 'isSelected'], false]],
+            layout: {
+              'text-field': ['get', 'city'],
+              'text-font': [...MAUSAM_MAP_FONT],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 3.4, 10, 6, 11.5],
+              'text-offset': [0, 1.15],
+              'text-anchor': 'top',
+              'text-padding': 8,
+              'text-allow-overlap': false,
+              'text-ignore-placement': false,
+              'text-optional': true,
+            },
+            paint: {
+              'text-color': '#CBD5E1',
+              'text-halo-color': 'rgba(5, 8, 15, 0.94)',
+              'text-halo-width': 1.3,
+            },
+          });
+        } catch {
+          // Non-fatal overlay error
+        }
+
+        // 3. Dynamic OpenStreetMap Overpass POIs (roads z14+, shops/landmarks/amenities z15.5+)
+        try {
+          ensureMapSource(
+            readyMap,
+            'mausam-overpass-pois',
+            {
+              type: 'geojson',
+              data: { type: 'FeatureCollection', features: [] },
+            },
+            () => disposedRef.current
+          );
+
+          addMausamMapLayer(
+            {
+              id: 'mausam-overpass-poi-dots',
+              type: 'circle',
+              source: 'mausam-overpass-pois',
+              minzoom: 14,
+              paint: {
+                'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 2.5, 16, 4, 18, 5],
+                'circle-color': [
+                  'match',
+                  ['get', 'category'],
+                  'landmark',
+                  '#F59E0B',
+                  'road',
+                  '#60A5FA',
+                  'shop',
+                  '#93C5FD',
+                  '#CBD5E1',
+                ],
+                'circle-stroke-width': 1,
+                'circle-stroke-color': '#05080F',
+                'circle-opacity': 0.9,
+              },
+            },
+            'mausam-anchor-halo'
+          );
+
+          addMausamMapLayer({
+            id: 'mausam-overpass-poi-labels',
+            type: 'symbol',
+            source: 'mausam-overpass-pois',
+            minzoom: 14,
+            layout: {
+              'text-field': ['get', 'name'],
+              'text-font': [...MAUSAM_MAP_FONT],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10, 16, 11.2, 18, 12.2],
+              'text-offset': [0, 0.85],
+              'text-anchor': 'top',
+              'text-max-width': 10,
+              'text-padding': 4,
+              'text-allow-overlap': false,
+              'text-ignore-placement': false,
+              'text-optional': true,
+            },
+            paint: {
+              'text-color': [
+                'match',
+                ['get', 'category'],
+                'landmark',
+                '#FCD34D',
+                'road',
+                '#93C5FD',
+                'shop',
+                '#E2E8F0',
+                '#CBD5E1',
+              ],
+              'text-halo-color': 'rgba(5, 8, 15, 0.96)',
+              'text-halo-width': 1.4,
+            },
+          });
+        } catch {
+          // Non-fatal POI overlay error
+        }
+
+        // 4. Dynamic sub-locality / neighbourhood / village / town labels (zoom >= 11)
+        try {
+          ensureLocalPlacesLayer(readyMap);
+        } catch {
+          // Non-fatal local labels error
+        }
+
+        // Guarantee every text-bearing layer uses Noto Sans Regular (eliminates 404 glyph requests)
+        try {
+          fixMapGlyphFonts(readyMap);
+        } catch {
+          // Ignore transient glyph normalization failures
+        }
+      },
+      {
+        timeoutMs: STYLE_LOAD_TIMEOUT_MS,
+        isDisposed: () => disposedRef.current,
+        isCurrent: isCurrentStyle,
       }
-      if (layer.type === 'symbol') {
-        fixMapGlyphFonts(map);
-      }
-    };
-
-    // Curated observatory beacon labels:
-    // - Unselected hub labels only appear at regional overview zooms (3.4–6.5)
-    //   so native OpenFreeMap vector city/town labels never render duplicates.
-    // - Selected beacon stays clearly visible across all zoom levels.
-    addMausamMapLayer({
-      id: 'mausam-anchor-labels',
-      type: 'symbol',
-      source: 'mausam-global-anchors',
-      minzoom: 3.4,
-      maxzoom: 6.5,
-      filter: ['!', ['boolean', ['get', 'isSelected'], false]],
-      layout: {
-        'text-field': ['get', 'city'],
-        'text-font': [...MAUSAM_MAP_FONT],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 3.4, 10, 6, 11.5],
-        'text-offset': [0, 1.15],
-        'text-anchor': 'top',
-        'text-padding': 8,
-        'text-allow-overlap': false,
-        'text-ignore-placement': false,
-        'text-optional': true,
-      },
-      paint: {
-        'text-color': '#CBD5E1',
-        'text-halo-color': 'rgba(5, 8, 15, 0.94)',
-        'text-halo-width': 1.3,
-      },
-    });
-
-    // Note: active location label is rendered once via the crisp XSS-safe HTML Marker
-    // above the pin dot to prevent duplicate overlapping labels beneath the dot.
-
-    // Dynamic OpenStreetMap Overpass POIs (roads z14+, shops/landmarks/amenities z15.5+)
-    if (!map.getSource('mausam-overpass-pois')) {
-      map.addSource('mausam-overpass-pois', {
-        type: 'geojson',
-        data: { type: 'FeatureCollection', features: [] },
-      });
-    }
-
-    if (!map.getLayer('mausam-overpass-poi-dots')) {
-      map.addLayer(
-        {
-          id: 'mausam-overpass-poi-dots',
-          type: 'circle',
-          source: 'mausam-overpass-pois',
-          minzoom: 14,
-          paint: {
-            'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 2.5, 16, 4, 18, 5],
-            'circle-color': [
-              'match',
-              ['get', 'category'],
-              'landmark',
-              '#F59E0B',
-              'road',
-              '#60A5FA',
-              'shop',
-              '#93C5FD',
-              '#CBD5E1',
-            ],
-            'circle-stroke-width': 1,
-            'circle-stroke-color': '#05080F',
-            'circle-opacity': 0.9,
-          },
-        },
-        map.getLayer('mausam-anchor-halo') ? 'mausam-anchor-halo' : undefined
-      );
-    }
-
-    addMausamMapLayer({
-      id: 'mausam-overpass-poi-labels',
-      type: 'symbol',
-      source: 'mausam-overpass-pois',
-      minzoom: 14,
-      layout: {
-        'text-field': ['get', 'name'],
-        'text-font': [...MAUSAM_MAP_FONT],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 14, 10, 16, 11.2, 18, 12.2],
-        'text-offset': [0, 0.85],
-        'text-anchor': 'top',
-        'text-max-width': 10,
-        'text-padding': 4,
-        'text-allow-overlap': false,
-        'text-ignore-placement': false,
-        'text-optional': true,
-      },
-      paint: {
-        'text-color': [
-          'match',
-          ['get', 'category'],
-          'landmark',
-          '#FCD34D',
-          'road',
-          '#93C5FD',
-          'shop',
-          '#E2E8F0',
-          '#CBD5E1',
-        ],
-        'text-halo-color': 'rgba(5, 8, 15, 0.96)',
-        'text-halo-width': 1.4,
-      },
-    });
-
-    // Dynamic sub-locality / neighbourhood / village / town labels (zoom >= 11)
-    ensureLocalPlacesLayer(map);
-
-    // Guarantee every text-bearing layer uses Noto Sans Regular (eliminates 404 glyph requests)
-    fixMapGlyphFonts(map);
+    );
   }, []);
 
   // Debounced current-map-centre reverse geocoding (runs strictly on moveend after camera settles)
   const resolveCurrentMapLocation = useCallback((map: MapLibreMap) => {
+    if (isMapRemoved(map, () => disposedRef.current)) return;
     setCameraZoom(Math.round(map.getZoom() * 10) / 10);
 
     if (geocodeTimerRef.current) {
@@ -728,34 +816,57 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       clearTimeout(localLabelsTimerRef.current);
     }
     const z = map.getZoom();
-    ensureLocalPlacesLayer(map);
-    if (z < 11) {
-      localLabelsControllerRef.current?.abort();
-      updateLocalPlacesSource(map, { type: 'FeatureCollection', features: [] });
-    } else {
-      localLabelsTimerRef.current = setTimeout(() => {
-        if (map.getZoom() < 11) return;
-        const b = map.getBounds();
-        localLabelsControllerRef.current?.abort();
-        const controller = new AbortController();
-        localLabelsControllerRef.current = controller;
-        void fetchLocalPlaceGeoJSON(
-          b.getSouth(),
-          b.getWest(),
-          b.getNorth(),
-          b.getEast(),
-          controller.signal
-        )
-          .then((fc) => {
-            if (!controller.signal.aborted) {
-              updateLocalPlacesSource(map, fc);
+    const localGen = styleGenerationRef.current;
+    // Critical guard: map.resize() fires 'moveend' before style.load completes!
+    // Wrap local-places source/layer installation in withReadyMapStyle + generation counter.
+    void withReadyMapStyle(
+      map,
+      (readyMap) => {
+        ensureLocalPlacesLayer(readyMap);
+        if (z < 11) {
+          localLabelsControllerRef.current?.abort();
+          updateLocalPlacesSource(readyMap, { type: 'FeatureCollection', features: [] });
+        } else {
+          localLabelsTimerRef.current = setTimeout(() => {
+            if (
+              styleGenerationRef.current !== localGen ||
+              !isMapStyleReady(readyMap, () => disposedRef.current) ||
+              readyMap.getZoom() < 11
+            ) {
+              return;
             }
-          })
-          .catch(() => {
-            // Ignore aborted or transient Overpass requests cleanly
-          });
-      }, 950);
-    }
+            const b = readyMap.getBounds();
+            localLabelsControllerRef.current?.abort();
+            const controller = new AbortController();
+            localLabelsControllerRef.current = controller;
+            void fetchLocalPlaceGeoJSON(
+              b.getSouth(),
+              b.getWest(),
+              b.getNorth(),
+              b.getEast(),
+              controller.signal
+            )
+              .then((fc) => {
+                if (
+                  !controller.signal.aborted &&
+                  styleGenerationRef.current === localGen &&
+                  isMapStyleReady(readyMap, () => disposedRef.current)
+                ) {
+                  updateLocalPlacesSource(readyMap, fc);
+                }
+              })
+              .catch(() => {
+                // Ignore aborted or transient Overpass requests cleanly
+              });
+          }, 950);
+        }
+      },
+      {
+        timeoutMs: STYLE_LOAD_TIMEOUT_MS,
+        isDisposed: () => disposedRef.current,
+        isCurrent: () => styleGenerationRef.current === localGen && mapRef.current === map,
+      }
+    );
 
     // Fetch live OpenStreetMap Overpass roads (z14+) & shops/landmarks/amenities (z15.5+)
     if (poiTimerRef.current) {
@@ -764,14 +875,17 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     if (z < 14) {
       poiControllerRef.current?.abort();
       setNearbyPois([]);
-      const poiSrc = map.getSource('mausam-overpass-pois') as GeoJSONSource | undefined;
-      if (poiSrc) {
-        poiSrc.setData({ type: 'FeatureCollection', features: [] });
+      if (isMapStyleReady(map, () => disposedRef.current)) {
+        const poiSrc = map.getSource('mausam-overpass-pois') as GeoJSONSource | undefined;
+        if (poiSrc) {
+          poiSrc.setData({ type: 'FeatureCollection', features: [] });
+        }
       }
       return;
     }
 
     poiTimerRef.current = setTimeout(async () => {
+      if (isMapRemoved(map, () => disposedRef.current)) return;
       const currentZoom = map.getZoom();
       if (currentZoom < 14) return;
       const bounds = map.getBounds();
@@ -788,7 +902,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
           currentZoom,
           controller.signal
         );
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || !isMapStyleReady(map, () => disposedRef.current)) return;
         setNearbyPois(items);
         const poiSrc = map.getSource('mausam-overpass-pois') as GeoJSONSource | undefined;
         if (poiSrc) {
@@ -837,6 +951,20 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
           : computeInitialGlobeZoom(initWidth, initHeight)
         : 1.5;
 
+    setIsStyleLoading(true);
+    setMapError(null);
+    setOverlayNotice(null);
+    styleStageRef.current = 0;
+    styleLoadedOnceRef.current = false;
+    lastFinalizedGenRef.current = -1;
+
+    const clearStyleLoadTimer = () => {
+      if (styleLoadTimeoutRef.current) {
+        clearTimeout(styleLoadTimeoutRef.current);
+        styleLoadTimeoutRef.current = null;
+      }
+    };
+
     let map: MapLibreMap;
     try {
       map = new MapLibreMap({
@@ -853,14 +981,98 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         err instanceof Error ? err.message : 'WebGL context unavailable for global vector map.';
       setMapError(reason);
       setIsStyleLoading(false);
-      onWebGLUnavailable?.(reason);
+      onWebGLUnavailableRef.current?.(reason);
       return;
     }
 
+    disposedRef.current = false;
+    styleGenerationRef.current += 1;
     mapRef.current = map;
     installGlobeEaseGuard(map);
     radarCrossfadeRef.current = createMapLibreRadarCrossfadeController(map);
-    styleLoadedOnceRef.current = false;
+
+    const advanceStyleFallback = (categoryLabel = 'Global basemap', detailMsg = '') => {
+      if (disposedRef.current || mapRef.current !== map || styleLoadedOnceRef.current) return;
+      clearStyleLoadTimer();
+
+      if (styleStageRef.current === 0) {
+        styleStageRef.current = 1;
+        styleGenerationRef.current += 1;
+        setStyleProviderLabel('OpenFreeMap Fiord Vector');
+        setIsStyleLoading(true);
+        startStyleLoadTimer(styleGenerationRef.current);
+        try {
+          map.setStyle(GLOBAL_MAP_FALLBACK_STYLE);
+          return;
+        } catch (styleErr) {
+          clearStyleLoadTimer();
+          setIsStyleLoading(false);
+          setMapError(styleErr instanceof Error ? styleErr.message : `${categoryLabel} failed to load.`);
+          return;
+        }
+      }
+
+      if (styleStageRef.current === 1) {
+        styleStageRef.current = 2;
+        styleGenerationRef.current += 1;
+        setStyleProviderLabel('CARTO Global Dark Raster Fallback');
+        setIsStyleLoading(true);
+        startStyleLoadTimer(styleGenerationRef.current);
+        try {
+          map.setStyle(GLOBAL_RASTER_FALLBACK_STYLE);
+          return;
+        } catch (styleErr) {
+          clearStyleLoadTimer();
+          setIsStyleLoading(false);
+          setMapError(styleErr instanceof Error ? styleErr.message : `${categoryLabel} failed to load.`);
+          return;
+        }
+      }
+
+      clearStyleLoadTimer();
+      setIsStyleLoading(false);
+      const detail = detailMsg ? ` (${detailMsg.slice(0, 120)})` : '';
+      setMapError(`${categoryLabel}${detail}`);
+    };
+
+    const startStyleLoadTimer = (expectedGen: number) => {
+      clearStyleLoadTimer();
+      styleLoadTimeoutRef.current = setTimeout(() => {
+        if (
+          disposedRef.current ||
+          mapRef.current !== map ||
+          styleGenerationRef.current !== expectedGen ||
+          styleLoadedOnceRef.current
+        ) {
+          return;
+        }
+        const stageLabel =
+          styleStageRef.current === 0
+            ? 'OpenFreeMap Dark Vector'
+            : styleStageRef.current === 1
+            ? 'OpenFreeMap Fiord Vector'
+            : 'CARTO Global Dark Raster Fallback';
+        recordMapDiagnostic({
+          provider: 'basemap',
+          category: 'network',
+          zoom: (() => {
+            try {
+              return Math.round(map.getZoom() * 10) / 10;
+            } catch {
+              return undefined;
+            }
+          })(),
+          projection: projectionRef.current,
+          activeLayer: activeLayerRef.current,
+          message: `${stageLabel} timed out after 15 seconds`,
+        });
+        advanceStyleFallback(
+          'Global map styles timed out after 15 seconds. Retry to recreate the map or switch to Flat Map.'
+        );
+      }, STYLE_LOAD_TIMEOUT_MS);
+    };
+
+    startStyleLoadTimer(styleGenerationRef.current);
 
     // Immediately register local gold-halo fallback sprite resolver for missing 'circle-11' icons
     const unregisterMissingImageResolver = registerMissingStyleImageResolver(map);
@@ -876,7 +1088,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
     let isNormalizingGlyphs = false;
     const ensureNormalizedGlyphFonts = () => {
-      if (isNormalizingGlyphs) return;
+      if (isNormalizingGlyphs || !isMapStyleReady(map, () => disposedRef.current)) return;
       isNormalizingGlyphs = true;
       try {
         fixMapGlyphFonts(map);
@@ -885,45 +1097,171 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       }
     };
 
-    const handleStyleLoad = () => {
+    const finalizeStyleReady = () => {
+      if (disposedRef.current || mapRef.current !== map) return;
+      const activeGen = styleGenerationRef.current;
+      if (lastFinalizedGenRef.current === activeGen) return;
+      if (!isMapStyleReady(map, () => disposedRef.current)) return;
+
+      lastFinalizedGenRef.current = activeGen;
+      clearStyleLoadTimer();
       styleLoadedOnceRef.current = true;
       radarCrossfadeRef.current?.resetStyleBuffers();
       lastAppliedGridStyleRevRef.current = -1;
       lastMosdacImageUrlRef.current = null;
-      ensureNormalizedGlyphFonts();
+
       try {
         if (typeof map.setProjection === 'function') {
           map.setProjection({ type: projectionRef.current });
         }
-      } catch {
-        // Fallback smoothly if projection switch is unsupported
+      } catch (projErr) {
+        if (projectionRef.current === 'globe') {
+          const reason =
+            projErr instanceof Error ? projErr.message : '3D Globe projection unavailable';
+          recordMapDiagnostic({
+            provider: 'basemap',
+            category: 'style',
+            projection: 'globe',
+            message: `Falling back to Flat Map: ${reason}`,
+          });
+          setOverlayNotice('3D Globe renderer unavailable · switched to Flat Map');
+          projectionRef.current = 'mercator';
+          onProjectionChangeRef.current?.('mercator');
+          try {
+            map.setProjection({ type: 'mercator' });
+          } catch {
+            // Keep default projection
+          }
+        }
       }
-      attachMausamOverlayLayers(map);
-      installGlobalGeographicLabels(map);
-      sanitizeWoodPatternLayers(map);
-      ensureNormalizedGlyphFonts();
+
+      // Immediately show the base globe/map without waiting for optional Wind/Radar/Cloud overlays
       setIsStyleLoading(false);
       setMapError(null);
       setStyleRevision((r) => r + 1);
+
+      // Attach basemap geographic labels & optional overlays independently via withReadyMapStyle
+      void withReadyMapStyle(
+        map,
+        (readyMap) => {
+          try {
+            ensureNormalizedGlyphFonts();
+            installGlobalGeographicLabels(readyMap);
+            sanitizeWoodPatternLayers(readyMap);
+            ensureNormalizedGlyphFonts();
+          } catch {
+            // Non-fatal label normalization error
+          }
+        },
+        {
+          timeoutMs: STYLE_LOAD_TIMEOUT_MS,
+          isDisposed: () => disposedRef.current,
+          isCurrent: () =>
+            !disposedRef.current &&
+            mapRef.current === map &&
+            styleGenerationRef.current === activeGen,
+        }
+      );
+
+      attachMausamOverlayLayers(map, activeGen);
       resolveCurrentMapLocation(map);
     };
 
+    const handleStyleLoad = () => {
+      finalizeStyleReady();
+    };
+
+    const handleMapLoad = () => {
+      finalizeStyleReady();
+    };
+
+    const handleIdle = () => {
+      if (!styleLoadedOnceRef.current) {
+        finalizeStyleReady();
+      }
+    };
+
     const handleStyleData = () => {
-      if (!styleLoadedOnceRef.current) return;
+      if (disposedRef.current || mapRef.current !== map) return;
+      // Reconcile if style finished parsing after an earlier event fired prematurely.
+      if (!styleLoadedOnceRef.current) {
+        if (isMapStyleReady(map, () => disposedRef.current)) {
+          finalizeStyleReady();
+        }
+        return;
+      }
+      if (!isMapStyleReady(map, () => disposedRef.current)) return;
       ensureNormalizedGlyphFonts();
     };
 
+    const handleWebGLContextLost = (ev: Event) => {
+      ev.preventDefault();
+      if (disposedRef.current || mapRef.current !== map) return;
+      clearStyleLoadTimer();
+      const reason = 'WebGL rendering context was lost.';
+      recordMapDiagnostic({
+        provider: 'basemap',
+        category: 'style',
+        projection: projectionRef.current,
+        message: reason,
+      });
+      setIsStyleLoading(false);
+      setMapError(`${reason} Switch to Flat Map or retry.`);
+      onWebGLUnavailableRef.current?.(reason);
+    };
+
     const handleError = (ev: {
-      error?: { message?: string; status?: number };
+      error?: { message?: string; status?: number; url?: string };
       message?: string;
       status?: number;
       sourceId?: string;
+      tile?: { tileID?: { canonical?: { z?: number } } };
     }) => {
+      if (disposedRef.current || mapRef.current !== map) return;
       const msg = String(ev?.error?.message || ev?.message || '');
       const status = ev?.error?.status ?? ev?.status;
       const sourceId = String(ev?.sourceId || '');
+      const urlMatch = msg.match(/https?:\/\/[^\s)]+/);
+      const url = ev?.error?.url || (urlMatch ? urlMatch[0] : undefined);
       const normalized = msg.toLowerCase();
-      const category = classifyMapError(status, msg);
+      const category = classifyMapError({
+        status,
+        message: msg,
+        url,
+        sourceId,
+        sourceType: normalized.includes('/fonts/') || normalized.includes('.pbf')
+          ? 'glyph'
+          : sourceId.includes('radar')
+          ? 'raster'
+          : undefined,
+        providerId: sourceId.includes('radar') || normalized.includes('rainviewer')
+          ? 'rainviewer'
+          : normalized.includes('openfreemap')
+          ? 'openfreemap'
+          : undefined,
+      });
+
+      recordMapDiagnostic({
+        provider: sourceId.includes('radar') || normalized.includes('rainviewer')
+          ? 'rainviewer'
+          : sourceId.includes('mosdac')
+          ? 'mosdac'
+          : 'basemap',
+        sourceId: sourceId || undefined,
+        url,
+        status,
+        category,
+        zoom: (() => {
+          try {
+            return Math.round(map.getZoom() * 10) / 10;
+          } catch {
+            return undefined;
+          }
+        })(),
+        projection: projectionRef.current,
+        activeLayer: activeLayerRef.current,
+        message: msg || `Map error (${category})`,
+      });
 
       // Optional weather overlay errors (e.g., RainViewer radar tiles or CORS-blocked MOSDAC imagery)
       // must NEVER affect or reload the basemap.
@@ -937,8 +1275,10 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
           reducedMotion: true,
         });
         setOverlayNotice(
-          status === 429
-            ? 'Radar temporarily rate-limited · basemap active'
+          category === 'rate-limit'
+            ? formatMapErrorMessage('rate-limit', 'Radar overlay')
+            : category === 'unsupported-zoom' || category === 'coverage'
+            ? formatMapErrorMessage(category, 'Radar overlay')
             : 'Radar overlay unavailable for this zoom or region · basemap active'
         );
         return;
@@ -948,22 +1288,24 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         if (lastMosdacImageUrlRef.current) {
           failedMosdacUrlsRef.current.add(lastMosdacImageUrlRef.current);
         }
-        if (map.getLayer('mausam-mosdac-image-layer')) {
-          map.setLayoutProperty('mausam-mosdac-image-layer', 'visibility', 'none');
-        }
-        if (activeLayerRef.current === 'mosdac' && map.getLayer('mausam-cloud-veil')) {
-          map.setLayoutProperty('mausam-cloud-veil', 'visibility', 'visible');
+        if (isMapStyleReady(map, () => disposedRef.current)) {
+          if (map.getLayer('mausam-mosdac-image-layer')) {
+            map.setLayoutProperty('mausam-mosdac-image-layer', 'visibility', 'none');
+          }
+          if (activeLayerRef.current === 'mosdac' && map.getLayer('mausam-cloud-veil')) {
+            map.setLayoutProperty('mausam-cloud-veil', 'visibility', 'visible');
+          }
         }
         setOverlayNotice('ISRO MOSDAC direct image blocked by browser CORS · showing cloud cover grid');
         return;
       }
 
       // Log permanent glyph range misses once in dev without reloading the healthy basemap
-      if (normalized.includes('/fonts/') || normalized.includes('.pbf')) {
-        const urlMatch = msg.match(/https?:\/\/[^\s)]+\.pbf/);
+      if (category === 'glyph' || normalized.includes('/fonts/') || normalized.includes('.pbf')) {
+        const pbfMatch = msg.match(/https?:\/\/[^\s)]+\.pbf/);
         logGlyphDiagnostic({
           styleId: 'global-world-map',
-          url: urlMatch ? urlMatch[0] : msg,
+          url: pbfMatch ? pbfMatch[0] : msg,
         });
         return;
       }
@@ -973,28 +1315,21 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         return;
       }
 
-      // Only cascade basemap style fallback on initial style bootstrap network/5xx failures
-      const isBootstrapStyleFailure =
+      // Cascade basemap style fallback on initial style bootstrap failures (including HTTP 403/404/429 on style JSON)
+      const isStyleUrlFailure =
         category === 'network' ||
         category === 'provider' ||
+        category === 'style' ||
+        category === 'missing-resource' ||
+        category === 'forbidden' ||
+        category === 'rate-limit' ||
         normalized.includes('styles/');
 
-      if (!isBootstrapStyleFailure) {
+      if (!isStyleUrlFailure) {
         return;
       }
 
-      if (styleStageRef.current === 0) {
-        styleStageRef.current = 1;
-        setStyleProviderLabel('OpenFreeMap Fiord Vector');
-        map.setStyle(GLOBAL_MAP_FALLBACK_STYLE);
-      } else if (styleStageRef.current === 1) {
-        styleStageRef.current = 2;
-        setStyleProviderLabel('CARTO Global Dark Raster Fallback');
-        map.setStyle(GLOBAL_RASTER_FALLBACK_STYLE);
-      } else {
-        setIsStyleLoading(false);
-        setMapError(formatMapErrorMessage(category, 'Global basemap'));
-      }
+      advanceStyleFallback(formatMapErrorMessage(category, 'Global basemap'), msg);
     };
 
     // Debounced, abort-safe viewport sync: refreshes cached global atmospheric field
@@ -1019,9 +1354,11 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
     // Interactive click handler: select anchor beacon OR click any country/point on Earth
     const handleClick = async (e: MapMouseEvent) => {
-      const clickedAnchors = map.getLayer('mausam-anchor-dots')
-        ? map.queryRenderedFeatures(e.point, { layers: ['mausam-anchor-dots'] })
-        : [];
+      if (isMapRemoved(map, () => disposedRef.current)) return;
+      const clickedAnchors =
+        isMapStyleReady(map, () => disposedRef.current) && map.getLayer('mausam-anchor-dots')
+          ? map.queryRenderedFeatures(e.point, { layers: ['mausam-anchor-dots'] })
+          : [];
 
       if (clickedAnchors.length > 0) {
         const props = clickedAnchors[0].properties || {};
@@ -1223,24 +1560,54 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     };
 
     map.on('style.load', handleStyleLoad);
+    map.on('load', handleMapLoad);
+    map.on('idle', handleIdle);
     map.on('styledata', handleStyleData);
     map.on('error', handleError as unknown as () => void);
     map.on('click', handleClick);
     map.on('moveend', handleMoveEndCenter);
     map.on('mouseenter', 'mausam-anchor-dots', handleMouseEnterAnchor);
     map.on('mouseleave', 'mausam-anchor-dots', handleMouseLeaveAnchor);
+    // Reconcile a style that finished loading between map construction and listener setup.
+    queueMicrotask(() => {
+      if (mapRef.current === map && !styleLoadedOnceRef.current && isMapStyleReady(map, () => disposedRef.current)) {
+        finalizeStyleReady();
+      }
+    });
+    let canvasEl: HTMLCanvasElement | null = null;
+    try {
+      canvasEl = map.getCanvas();
+      canvasEl?.addEventListener('webglcontextlost', handleWebGLContextLost);
+    } catch {
+      // Ignore if canvas unavailable
+    }
 
     const stopObservingResize = observeElementResize(container, () => {
+      if (isMapRemoved(map, () => disposedRef.current) || mapRef.current !== map) return;
       const measured = stageSizeRef.current;
       const w =
         stageBounded && measured && measured.width > 0 ? measured.width : container.clientWidth;
       const h =
         stageBounded && measured && measured.height > 0 ? measured.height : container.clientHeight;
       if (w <= 0 || h <= 0) return;
-      map.resize();
+      try {
+        map.resize();
+      } catch (err) {
+        recordMapDiagnostic({
+          provider: 'basemap',
+          category: 'style',
+          message: err instanceof Error ? err.message : 'Map resize failed',
+        });
+        return;
+      }
       resizeWindCanvasRef.current?.();
       // Keep world globe aspect-balanced across resizes/panel collapses without overriding manual zoom
-      if (projectionRef.current === 'globe' && !map.isMoving() && map.getZoom() < 2.55) {
+      if (
+        isMapStyleReady(map, () => disposedRef.current) &&
+        projectionRef.current === 'globe' &&
+        !map.isMoving() &&
+        map.getZoom() < 2.55
+      ) {
         const nextZoom = stageBounded
           ? computeStageGlobeZoom(w, h)
           : computeInitialGlobeZoom(w, h);
@@ -1251,6 +1618,9 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
     });
 
     return () => {
+      disposedRef.current = true;
+      styleGenerationRef.current += 1;
+      clearStyleLoadTimer();
       if (geocodeTimerRef.current) {
         clearTimeout(geocodeTimerRef.current);
         geocodeTimerRef.current = null;
@@ -1275,10 +1645,13 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         activePinMarkerRef.current.remove();
         activePinMarkerRef.current = null;
       }
+      canvasEl?.removeEventListener('webglcontextlost', handleWebGLContextLost);
       detachViewportSync();
       unregisterMissingImageResolver();
       stopObservingResize();
       map.off('style.load', handleStyleLoad);
+      map.off('load', handleMapLoad);
+      map.off('idle', handleIdle);
       map.off('styledata', handleStyleData);
       map.off('error', handleError as unknown as () => void);
       map.off('click', handleClick);
@@ -1290,19 +1663,19 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       map.remove();
       mapRef.current = null;
     };
-  }, [attachMausamOverlayLayers, onWebGLUnavailable, resolveCurrentMapLocation]);
+  }, [attachMausamOverlayLayers, localInstanceKey, resolveCurrentMapLocation, stageBounded]);
 
   // Switch seamlessly between 3D Globe & Flat Mercator ONLY when projection changes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!isMapStyleReady(map, () => disposedRef.current)) return;
 
     const changed = prevProjectionRef.current !== projection;
     if (!changed) return;
     prevProjectionRef.current = projection;
 
     try {
-      switchMapProjection(map, projection);
+      switchMapProjection(map!, projection);
     } catch {
       // Ignore if projection switch is unsupported
     }
@@ -1311,8 +1684,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   // Update anchor GeoJSON only when selectedLocation or styleRevision changes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-    const anchorSrc = map.getSource('mausam-global-anchors') as GeoJSONSource | undefined;
+    if (!isMapStyleReady(map, () => disposedRef.current)) return;
+    const anchorSrc = map!.getSource('mausam-global-anchors') as GeoJSONSource | undefined;
     if (anchorSrc) {
       anchorSrc.setData(buildGlobalAnchorGeoJSON(selectedLocation));
     }
@@ -1457,14 +1830,14 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   // Update atmospheric grid GeoJSON only when globalField or styleRevision actually changes
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded() || !globalField) return;
+    if (!isMapStyleReady(map, () => disposedRef.current) || !globalField) return;
     if (
       lastAppliedGridFieldRef.current === globalField &&
       lastAppliedGridStyleRevRef.current === styleRevision
     ) {
       return;
     }
-    const gridSrc = map.getSource('mausam-global-grid') as GeoJSONSource | undefined;
+    const gridSrc = map!.getSource('mausam-global-grid') as GeoJSONSource | undefined;
     if (gridSrc) {
       gridSrc.setData(buildAtmosphericGridGeoJSON(globalField));
       lastAppliedGridFieldRef.current = globalField;
@@ -1473,93 +1846,122 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   }, [globalField, styleRevision]);
 
   // Sync active weather layer visibility & GSAP timestamp-synchronized radar crossfade
-  // (double-buffered A/B raster layers on the existing MapLibre instance — zero map recreation)
+  // asynchronously inside withReadyMapStyle with generation guard so optional overlays
+  // never block the base globe or race against setStyle().
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || isMapRemoved(map, () => disposedRef.current)) return;
 
-    const setVis = (layerId: string, visible: boolean) => {
-      if (map.getLayer(layerId)) {
-        map.setLayoutProperty(layerId, 'visibility', visible ? 'visible' : 'none');
-      }
-    };
+    const activeGen = styleGenerationRef.current;
+    const isCurrentStyle = () =>
+      !disposedRef.current &&
+      mapRef.current === map &&
+      styleGenerationRef.current === activeGen;
 
-    const mosdacUrl =
-      mosdacStatus?.ok && mosdacStatus.imageUrl && !failedMosdacUrlsRef.current.has(mosdacStatus.imageUrl)
-        ? mosdacStatus.imageUrl
-        : null;
-
-    setVis('mausam-thermal-glow', activeLayer === 'conditions' || activeLayer === 'agromet' || activeLayer === 'aqi');
-    setVis(
-      'mausam-cloud-veil',
-      showCloudOverlay || activeLayer === 'satellite' || (activeLayer === 'mosdac' && !mosdacUrl)
-    );
-    setVis('mausam-mosdac-footprint-line', showCloudOverlay || activeLayer === 'mosdac');
-
-    const mosdacSourceId = 'mausam-mosdac-image-src';
-    const mosdacLayerId = 'mausam-mosdac-image-layer';
-    if (activeLayer === 'mosdac' && mosdacUrl) {
-      const existingImgSrc = map.getSource(mosdacSourceId) as
-        | { updateImage?: (opts: { url: string; coordinates: typeof MOSDAC_SECTOR_COORDS }) => void }
-        | undefined;
-      if (existingImgSrc && typeof existingImgSrc.updateImage === 'function') {
-        if (lastMosdacImageUrlRef.current !== mosdacUrl) {
-          try {
-            existingImgSrc.updateImage({
-              url: mosdacUrl,
-              coordinates: MOSDAC_SECTOR_COORDS,
-            });
-            lastMosdacImageUrlRef.current = mosdacUrl;
-          } catch {
-            failedMosdacUrlsRef.current.add(mosdacUrl);
+    void withReadyMapStyle(
+      map,
+      (readyMap) => {
+        const setVis = (layerId: string, visible: boolean) => {
+          if (readyMap.getLayer(layerId)) {
+            readyMap.setLayoutProperty(layerId, 'visibility', visible ? 'visible' : 'none');
           }
-        }
-      } else if (!existingImgSrc) {
-        try {
-          map.addSource(mosdacSourceId, {
-            type: 'image',
-            url: mosdacUrl,
-            coordinates: MOSDAC_SECTOR_COORDS,
-          });
-          lastMosdacImageUrlRef.current = mosdacUrl;
-        } catch {
-          failedMosdacUrlsRef.current.add(mosdacUrl);
-        }
-      }
-      if (!map.getLayer(mosdacLayerId) && map.getSource(mosdacSourceId)) {
-        const beforeAnchor = map.getLayer('mausam-anchor-halo') ? 'mausam-anchor-halo' : undefined;
-        map.addLayer(
-          {
-            id: mosdacLayerId,
-            type: 'raster',
-            source: mosdacSourceId,
-            layout: { visibility: 'visible' },
-            paint: { 'raster-opacity': 0.72, 'raster-fade-duration': 200 },
-          },
-          beforeAnchor
+        };
+
+        const mosdacUrl =
+          mosdacStatus?.ok && mosdacStatus.imageUrl && !failedMosdacUrlsRef.current.has(mosdacStatus.imageUrl)
+            ? mosdacStatus.imageUrl
+            : null;
+
+        setVis('mausam-thermal-glow', activeLayer === 'conditions' || activeLayer === 'agromet' || activeLayer === 'aqi');
+        setVis(
+          'mausam-cloud-veil',
+          showCloudOverlay || activeLayer === 'satellite' || (activeLayer === 'mosdac' && !mosdacUrl)
         );
-      } else if (map.getLayer(mosdacLayerId)) {
-        map.setLayoutProperty(mosdacLayerId, 'visibility', 'visible');
-      }
-    } else if (map.getLayer(mosdacLayerId)) {
-      map.setLayoutProperty(mosdacLayerId, 'visibility', 'none');
-    }
+        setVis('mausam-mosdac-footprint-line', showCloudOverlay || activeLayer === 'mosdac');
 
-    const wantsRadar = activeLayer === 'radar' || activeLayer === 'rain';
-    const frameTimestamp = activeRadarFrame?.frame?.time ?? null;
+        const mosdacSourceId = 'mausam-mosdac-image-src';
+        const mosdacLayerId = 'mausam-mosdac-image-layer';
+        if (activeLayer === 'mosdac' && mosdacUrl) {
+          const existingImgSrc = readyMap.getSource(mosdacSourceId) as
+            | { updateImage?: (opts: { url: string; coordinates: typeof MOSDAC_SECTOR_COORDS }) => void }
+            | undefined;
+          if (existingImgSrc && typeof existingImgSrc.updateImage === 'function') {
+            if (lastMosdacImageUrlRef.current !== mosdacUrl) {
+              try {
+                existingImgSrc.updateImage({
+                  url: mosdacUrl,
+                  coordinates: MOSDAC_SECTOR_COORDS,
+                });
+                lastMosdacImageUrlRef.current = mosdacUrl;
+              } catch {
+                failedMosdacUrlsRef.current.add(mosdacUrl);
+              }
+            }
+          } else if (!existingImgSrc) {
+            try {
+              const added = ensureMapSource(
+                readyMap,
+                mosdacSourceId,
+                {
+                  type: 'image',
+                  url: mosdacUrl,
+                  coordinates: MOSDAC_SECTOR_COORDS,
+                },
+                () => disposedRef.current
+              );
+              if (added) lastMosdacImageUrlRef.current = mosdacUrl;
+            } catch {
+              failedMosdacUrlsRef.current.add(mosdacUrl);
+            }
+          }
+          if (readyMap.getSource(mosdacSourceId)) {
+            if (!readyMap.getLayer(mosdacLayerId)) {
+              ensureMapLayer(
+                readyMap,
+                {
+                  id: mosdacLayerId,
+                  type: 'raster',
+                  source: mosdacSourceId,
+                  layout: { visibility: 'visible' },
+                  paint: { 'raster-opacity': 0.72, 'raster-fade-duration': 200 },
+                },
+                'mausam-anchor-halo',
+                () => disposedRef.current
+              );
+            } else {
+              readyMap.setLayoutProperty(mosdacLayerId, 'visibility', 'visible');
+            }
+          }
+        } else if (readyMap.getLayer(mosdacLayerId)) {
+          readyMap.setLayoutProperty(mosdacLayerId, 'visibility', 'none');
+        }
 
-    radarCrossfadeRef.current?.syncFrame({
-      visible: wantsRadar,
-      tileUrl: activeRadarTileUrl,
-      frameTimestamp,
-      opacity: activeLayer === 'radar' ? 0.72 : 0.56,
-      playbackSpeed,
-      reducedMotion,
-      beforeLayerId: 'mausam-anchor-halo',
-      onFrameSynced: (ts) => {
-        setSyncedRadarTimestamp(typeof ts === 'number' ? ts : null);
+        const wantsRadar = activeLayer === 'radar' || activeLayer === 'rain';
+        const frameTimestamp = activeRadarFrame?.frame?.time ?? null;
+
+        try {
+          radarCrossfadeRef.current?.syncFrame({
+            visible: wantsRadar,
+            tileUrl: activeRadarTileUrl,
+            frameTimestamp,
+            opacity: activeLayer === 'radar' ? 0.72 : 0.56,
+            playbackSpeed,
+            reducedMotion,
+            beforeLayerId: 'mausam-anchor-halo',
+            onFrameSynced: (ts) => {
+              setSyncedRadarTimestamp(typeof ts === 'number' ? ts : null);
+            },
+          });
+        } catch {
+          // Optional radar overlay must never crash or block the basemap
+        }
       },
-    });
+      {
+        timeoutMs: STYLE_LOAD_TIMEOUT_MS,
+        isDisposed: () => disposedRef.current,
+        isCurrent: isCurrentStyle,
+      }
+    );
   }, [
     activeLayer,
     showCloudOverlay,
@@ -1619,14 +2021,28 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   // React directly to ExploreWorkspace's ResizeObserver measurements on the actual .explore-map-stage container
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !stageBounded || !stageSize) return;
+    if (!map || isMapRemoved(map, () => disposedRef.current) || !stageBounded || !stageSize) return;
     const { width, height } = stageSize;
     if (width <= 0 || height <= 0) return;
 
-    map.resize();
+    try {
+      map.resize();
+    } catch (err) {
+      recordMapDiagnostic({
+        provider: 'basemap',
+        category: 'style',
+        message: err instanceof Error ? err.message : 'Map stage resize failed',
+      });
+      return;
+    }
     resizeWindCanvasRef.current?.();
 
-    if (projectionRef.current === 'globe' && !map.isMoving() && map.getZoom() < 2.55) {
+    if (
+      isMapStyleReady(map, () => disposedRef.current) &&
+      projectionRef.current === 'globe' &&
+      !map.isMoving() &&
+      map.getZoom() < 2.55
+    ) {
       const nextZoom = computeStageGlobeZoom(width, height);
       if (Math.abs(map.getZoom() - nextZoom) > 0.08) {
         safeEaseTo(map, { zoom: nextZoom, duration: 220, essential: true });
@@ -1929,15 +2345,31 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   }, [activeLayer, globalField, windFlowPaused, showWindVectors, showCloudOverlay, reducedMotion, styleRevision]);
 
   const handleRetryBasemap = () => {
-    const map = mapRef.current;
-    if (!map) return;
-    styleStageRef.current = 0;
-    styleLoadedOnceRef.current = false;
+    if (styleLoadTimeoutRef.current) {
+      clearTimeout(styleLoadTimeoutRef.current);
+      styleLoadTimeoutRef.current = null;
+    }
     setMapError(null);
     setOverlayNotice(null);
     setIsStyleLoading(true);
     setStyleProviderLabel('OpenFreeMap Dark Vector');
-    map.setStyle(GLOBAL_MAP_STYLE);
+
+    // Destroy old map and create a brand-new MapLibre instance
+    if (onRetryInstance) {
+      onRetryInstance();
+      return;
+    }
+    setLocalInstanceKey((k) => k + 1);
+  };
+
+  const handleSwitchToFlatMap = () => {
+    setMapError(null);
+    setOverlayNotice('Switched to Flat Map view');
+    if (onProjectionChangeRef.current && styleLoadedOnceRef.current) {
+      onProjectionChangeRef.current('mercator');
+      return;
+    }
+    onWebGLUnavailableRef.current?.('Switched to functional Flat Map');
   };
 
   // Coverage notice for layers whose official feed is regional vs global
@@ -2161,22 +2593,32 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         </div>
       )}
 
-      {/* Explicit Basemap Error / Retry Banner (never silently replaced with India-only fallback) */}
+      {/* Explicit Basemap Error / Retry / Flat Map Recovery Banner */}
       {mapError && (
         <div
           role="alert"
-          className="absolute bottom-24 left-1/2 -translate-x-1/2 z-30 spatial-hud-surface-elevated rounded-xl px-4 py-3 flex items-center gap-3 text-xs max-w-[min(460px,calc(100vw-24px))]"
+          className="absolute bottom-24 left-1/2 -translate-x-1/2 z-30 spatial-hud-surface-elevated rounded-xl px-4 py-3 flex flex-wrap items-center gap-2.5 text-xs max-w-[min(520px,calc(100vw-24px))]"
         >
           <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0" />
-          <span className="text-[#94A3B8]">{mapError}</span>
-          <button
-            type="button"
-            onClick={handleRetryBasemap}
-            className="min-h-[34px] px-3 rounded-full bg-[#2563EB] text-[#F8FAFC] font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap hover:bg-[#3B82F6]"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Retry</span>
-          </button>
+          <span className="text-[#CBD5E1] flex-1 min-w-[180px]">{mapError}</span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleRetryBasemap}
+              className="min-h-[34px] px-3 rounded-full bg-[#2563EB] text-[#F8FAFC] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:bg-[#3B82F6]"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Retry</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSwitchToFlatMap}
+              className="min-h-[34px] px-3 rounded-full border border-[#3B82F6]/45 bg-[#0F172A] text-[#CBD5E1] font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap hover:text-[#F8FAFC] hover:border-[#60A5FA]"
+            >
+              <MapIcon className="w-3.5 h-3.5" />
+              <span>Flat Map</span>
+            </button>
+          </div>
         </div>
       )}
     </div>

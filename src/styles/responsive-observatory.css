@@ -379,12 +379,15 @@ body,
   top: calc(var(--explore-right-bottom) + var(--explore-hud-gap)) !important;
   right: max(12px, env(safe-area-inset-right, 0px));
   z-index: var(--z-floating-panels);
+  min-width: 0;
   min-height: 0;
   max-height: calc(100dvh - var(--explore-right-bottom) - var(--explore-hud-gap) - 52px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+
+.explore-weather-hud::-webkit-scrollbar {
+  display: none;
 }
 
 .explore-weather-hud-card {
@@ -451,24 +454,43 @@ body,
 }
 
 /* --------------------------------------------------------------------------
- * Compact Laptop / Split-Screen (1024px–1360px): prevent tight action wrapping
+ * Compact Laptop / Split-Screen (1200px–1360px): prevent tight action wrapping
  * -------------------------------------------------------------------------- */
 @media (min-width: 1200px) and (max-width: 1360px) {
   .explore-obs-grid {
-    grid-template-columns: minmax(0, 1.25fr) minmax(240px, 320px) auto;
+    grid-template-columns:
+      minmax(0, 1fr)
+      minmax(220px, min(32vw, 380px))
+      minmax(0, 1fr);
+    align-items: center;
     gap: 8px;
   }
 
+  .explore-zone-left,
+  .explore-zone-center,
+  .explore-zone-right {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .explore-zone-left,
+  .explore-zone-right {
+    overflow: hidden;
+  }
+
   .explore-actions-cluster {
+    min-width: 0;
+    max-width: 100%;
     gap: 4px;
   }
 
   .explore-layer-rail > div {
-    width: clamp(226px, 18.5vw, 248px);
+    width: 100%;
   }
 
   .explore-weather-hud-card {
-    width: clamp(236px, 19.5vw, 268px);
+    width: 100%;
+    max-width: 100%;
   }
 }
 
@@ -767,5 +789,202 @@ body,
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* MAUSAM — Explore Workspace Layout Stabilization */
+#mausam-explore-workspace,
+#mausam-explore-workspace * {
+  box-sizing: border-box;
+}
+
+#mausam-explore-workspace .explore-map-stage,
+#mausam-explore-workspace .explore-workspace-body {
+  contain: layout;
+}
+
+@media (min-width: 900px) and (min-height: 541px) {
+  .explore-workspace-body {
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+    align-items: stretch;
+  }
+
+  .explore-map-stage {
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  /* One scroll container only: the telemetry body */
+  .explore-weather-hud {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden !important;
+    scrollbar-width: none;
+  }
+
+  .explore-weather-hud::-webkit-scrollbar {
+    display: none;
+  }
+
+  .explore-weather-hud-card {
+    height: 100%;
+    max-height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .explore-weather-hud-header {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .explore-weather-hud-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .explore-layer-rail {
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .explore-layer-rail-scroll {
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+  }
+
+  .explore-timeline-dock {
+    min-width: 0;
+    position: relative;
+    z-index: var(--z-timeline);
+  }
+}
+
+/* Subtle dark observatory scrollbars (never visually intrusive or clipping content) */
+.explore-layer-rail-scroll,
+.explore-layer-stations-scroll,
+.explore-layer-legend-body,
+.explore-weather-hud-body {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+
+.explore-layer-rail-scroll::-webkit-scrollbar,
+.explore-layer-stations-scroll::-webkit-scrollbar,
+.explore-layer-legend-body::-webkit-scrollbar,
+.explore-weather-hud-body::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.explore-layer-rail-scroll::-webkit-scrollbar-track,
+.explore-layer-stations-scroll::-webkit-scrollbar-track,
+.explore-layer-legend-body::-webkit-scrollbar-track,
+.explore-weather-hud-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.explore-layer-rail-scroll::-webkit-scrollbar-thumb,
+.explore-layer-stations-scroll::-webkit-scrollbar-thumb,
+.explore-layer-legend-body::-webkit-scrollbar-thumb,
+.explore-weather-hud-body::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+  border-radius: 999px;
+}
+
+.explore-layer-rail-scroll:hover::-webkit-scrollbar-thumb,
+.explore-layer-stations-scroll:hover::-webkit-scrollbar-thumb,
+.explore-layer-legend-body:hover::-webkit-scrollbar-thumb,
+.explore-weather-hud-body:hover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.44);
+}
+
+/* MAUSAM HUD hardening: narrow embedded panels, browser zoom, and wrapping telemetry tiles. */
+.explore-weather-hud,
+.explore-weather-hud-card,
+.explore-weather-hud-header,
+.explore-weather-hud-body {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.explore-weather-hud-header > div,
+.explore-weather-hud-header h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.explore-weather-hud-body {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.md-bento-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+}
+
+.md-bento-tile {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.md-tile-label,
+.md-tile-value,
+.md-tile-sub {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+  .explore-weather-hud-header {
+    gap: 6px !important;
+  }
+
+  .explore-weather-hud-title {
+    font-size: clamp(1.15rem, 5.8vw, 1.5rem) !important;
+  }
+
+  .explore-weather-hud-body {
+    gap: 6px !important;
+    padding-right: 2px;
+  }
+
+  .md-bento-grid {
+    gap: 6px !important;
+  }
+
+  .md-bento-tile {
+    padding: 8px !important;
+    border-radius: 9px !important;
+  }
+
+  .md-tile-label {
+    font-size: 9px !important;
+    letter-spacing: 0.045em;
+  }
+
+  .md-tile-value {
+    font-size: clamp(12px, 3.5vw, 14px) !important;
+    line-height: 1.2;
+  }
+
+  .md-tile-sub {
+    font-size: 10px !important;
   }
 }

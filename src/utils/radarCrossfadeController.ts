@@ -11,6 +11,7 @@
 
 import type { Map as MapLibreMap, RasterTileSource } from 'maplibre-gl';
 import { gsap } from '../motion/gsapRegistry';
+import { isMapStyleReady } from '../components/map/mapStyleLifecycle';
 import { RAINVIEWER_MAX_NATIVE_ZOOM } from '../services/radarService';
 
 export const MAUSAM_RADAR_BUFFER_A_SOURCE = 'mausam-global-radar-src-a';
@@ -68,8 +69,14 @@ function getSlotIds(slot: RadarBufferSlot): { sourceId: string; layerId: string 
     : { sourceId: MAUSAM_RADAR_BUFFER_B_SOURCE, layerId: MAUSAM_RADAR_BUFFER_B_LAYER };
 }
 
+function isRadarStyleReady(map: MapLibreMap): boolean {
+  // Support minimal mock maps in unit tests that omit isStyleLoaded()
+  if (typeof map.isStyleLoaded !== 'function') return true;
+  return isMapStyleReady(map);
+}
+
 function setLayerPaintSafe(map: MapLibreMap, layerId: string, opacity: number): void {
-  if (!map.getLayer(layerId)) return;
+  if (!isRadarStyleReady(map) || !map.getLayer(layerId)) return;
   try {
     map.setPaintProperty(layerId, 'raster-opacity', Math.max(0, Math.min(1, opacity)));
   } catch {
@@ -82,7 +89,7 @@ function setLayerVisibilitySafe(
   layerId: string,
   visibility: 'visible' | 'none'
 ): void {
-  if (!map.getLayer(layerId)) return;
+  if (!isRadarStyleReady(map) || !map.getLayer(layerId)) return;
   try {
     map.setLayoutProperty(layerId, 'visibility', visibility);
   } catch {
@@ -98,6 +105,7 @@ function ensureRasterBuffer(
   initialVisibility: 'visible' | 'none',
   beforeLayerId?: string
 ): boolean {
+  if (!isRadarStyleReady(map)) return false;
   const { sourceId, layerId } = getSlotIds(slot);
   const existingSource = map.getSource(sourceId) as RasterTileSource | undefined;
 
@@ -135,6 +143,7 @@ function ensureRasterBuffer(
 }
 
 function updateRasterBufferTiles(map: MapLibreMap, slot: RadarBufferSlot, tileUrl: string): void {
+  if (!isRadarStyleReady(map)) return;
   const { sourceId, layerId } = getSlotIds(slot);
   const existingSource = map.getSource(sourceId) as RasterTileSource | undefined;
   if (!existingSource) return;
@@ -209,6 +218,10 @@ export function createMapLibreRadarCrossfadeController(
     } = request;
 
     const targetOpacity = Math.max(0, Math.min(1, opacity));
+
+    if (!isRadarStyleReady(map)) {
+      return getState();
+    }
 
     // Hide both buffers cleanly when radar is inactive or frame URL is absent
     if (!wantVisible || !tileUrl) {

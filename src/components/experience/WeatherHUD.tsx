@@ -30,7 +30,7 @@ import { AnimatedCounter, MOTION_DURATION, MOTION_EASE, WeatherTransition, useMa
 import { LiveGpsStatusBar } from '../mausam/LiveGpsStatusBar';
 import { PinCodeBadge } from '../mausam/PinCodeBadge';
 import { isCoarseAccuracy } from '../../services/accurateLocationAndPin';
-import { useGooglePinCode } from '../../hooks/useGooglePinCode';
+import { useFreePinCode } from '../../hooks/useFreePinCode';
 import type { LiveLocationState } from '../../hooks/useLiveAccurateLocation';
 import type { FullMinuteWeather } from '../../hooks/useMinuteWeather';
 import type { UnifiedWeather } from '../../hooks/useGoogleWeatherWithFallback';
@@ -276,32 +276,41 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       : null;
   const isLowAccuracyFix = isCoarseAccuracy(resolvedAccuracyMeters);
 
-  const osmPostalToStrip = (
+  const candidatePostalCode = (
+    microLocation?.postcode ||
     (hasResolvedGlobal ? globalLocation!.postalCode : '') ||
     selectedLocation.pincode ||
     ''
   ).trim();
 
-  // Canonical postal resolution: Google Geocoding proxy first, then verified
-  // reverse-geocode candidate (never hardcoded, never asserted for approximate ±200km fixes).
+  // Zero-cost postal resolution: reuses existing free OpenStreetMap reverse-geocode
+  // candidate and verifies Indian 6-digit PINs via India Post (/api/pincode/verify).
   const validLat = Number.isFinite(selectedLocation.lat) ? selectedLocation.lat : null;
   const validLng = Number.isFinite(selectedLocation.lng) ? selectedLocation.lng : null;
   const {
-    googleLoc,
     pinCode: resolvedPinCode,
-    loading: isCheckingGooglePin,
+    loading: isCheckingPin,
     resolution: postalResolution,
-  } = useGooglePinCode(validLat, validLng, {
+  } = useFreePinCode(validLat, validLng, {
+    candidatePostalCode: candidatePostalCode || null,
+    hasGeocoderResponse: Boolean(microLocation) || hasResolvedGlobal,
     isApproximate: isLowAccuracyFix || Boolean(liveGps?.isIpFallback),
-    fallbackPostalCode: osmPostalToStrip || null,
-    locality: (hasResolvedGlobal ? globalLocation!.primaryArea : '') || selectedLocation.locality || selectedLocation.city,
-    district: selectedLocation.district,
-    state: (hasResolvedGlobal ? globalLocation!.region : '') || selectedLocation.state,
+    locality:
+      microLocation?.locality ||
+      microLocation?.town ||
+      (hasResolvedGlobal ? globalLocation!.primaryArea : '') ||
+      selectedLocation.locality ||
+      selectedLocation.city,
+    district: microLocation?.district || selectedLocation.district,
+    state:
+      microLocation?.state ||
+      (hasResolvedGlobal ? globalLocation!.region : '') ||
+      selectedLocation.state,
     country: (hasResolvedGlobal ? globalLocation!.country : '') || selectedLocation.country,
   });
 
-  // Strip any raw OSM/Nominatim postal code fragment from street/breadcrumb line
-  // so only Google's verified postal_code renders in PinCodeBadge.
+  // Preserve full OSM locality / district / state breadcrumbs; only strip duplicate
+  // postal fragments that are already rendered cleanly in PinCodeBadge.
   const rawStreetLine =
     (hasResolvedGlobal ? globalLocation!.breadcrumb : '') ||
     microLocation?.breadcrumb ||
@@ -315,8 +324,9 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     .map((part) => part.trim())
     .filter((part) => {
       if (!part) return false;
-      if (osmPostalToStrip && part === osmPostalToStrip) return false;
-      if (/^[1-9][0-9]{5}$/.test(part.replace(/\s+/g, ''))) return false;
+      const normalized = part.replace(/^PIN\s+/i, '').trim();
+      if (candidatePostalCode && normalized === candidatePostalCode) return false;
+      if (resolvedPinCode && normalized === resolvedPinCode) return false;
       return true;
     })
     .join(' · ');
@@ -512,15 +522,15 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                     {locationFullTitle}
                   </h2>
                 </WeatherTransition>
-                <div className="text-[9.5px] font-mono text-[var(--m-text-muted)] tabular-nums mt-0.5 leading-snug">
-                  <div className="truncate">
+                <div className="text-[9.5px] font-mono text-[var(--m-text-muted)] tabular-nums mt-0.5 leading-snug min-w-0">
+                  <div className="break-words">
                     {formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 5)}
                     {resolvedAccuracyMeters !== null ? ` · ±${resolvedAccuracyMeters}m` : ''}
                     {elevationMeters !== null ? ` · ${elevationMeters}m ASL` : ''}
                   </div>
                   {streetOrPostcodeLine && (
                     <div
-                      className="text-[var(--m-text-secondary)] leading-tight mt-0.5 truncate"
+                      className="text-[var(--m-text-secondary)] leading-tight mt-0.5 break-words line-clamp-2"
                       title={streetOrPostcodeLine}
                     >
                       {streetOrPostcodeLine}
@@ -533,7 +543,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                       postOfficeMatch={postalResolution.postOfficeMatch}
                       source={postalResolution.source}
                       status={postalResolution.status}
-                      isChecking={isCheckingGooglePin}
+                      isChecking={isCheckingPin}
                     />
                   </div>
                 </div>
@@ -944,7 +954,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                     key={item.tab}
                     type="button"
                     onClick={() => onInspectInAnalyze(item.tab)}
-                    className="min-h-[26px] px-1.5 rounded-lg bg-[var(--m-surface-inset)]/70 border border-[var(--m-border)] text-[10px] font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer whitespace-nowrap truncate m-focus-ring"
+                    className="min-h-[28px] px-1.5 rounded-lg bg-[var(--m-surface-inset)]/70 border border-[var(--m-border)] text-[10px] font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer whitespace-nowrap truncate m-focus-ring"
                   >
                     {item.label}
                   </button>
@@ -1130,7 +1140,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   postOfficeMatch={postalResolution.postOfficeMatch}
                   source={postalResolution.source}
                   status={postalResolution.status}
-                  isChecking={isCheckingGooglePin}
+                  isChecking={isCheckingPin}
                 />
                 {displayGusts !== null && <span>Gusts {Math.round(displayGusts)} km/h</span>}
                 {displayPressure !== null && <span>{Math.round(displayPressure)} hPa</span>}

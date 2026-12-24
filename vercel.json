@@ -64,6 +64,10 @@
       "destination": "/api/system?mode=readiness"
     },
     {
+      "source": "/api/proxy/rainviewer",
+      "destination": "/api/radar?mode=metadata"
+    },
+    {
       "source": "/((?!api/.*).*)",
       "destination": "/index.html"
     }

@@ -7,6 +7,12 @@
 
 import { IMD_DOPPLER_RADAR_NETWORK, findNearestRadarStation } from '../../data/radarStations';
 import { serverCache } from './cacheService';
+import {
+  RAINVIEWER_MAX_NATIVE_ZOOM,
+  RAINVIEWER_METADATA_URL,
+  validateRainViewerMetadata,
+  type ValidatedRainViewerMetadata,
+} from '../../services/radarService';
 
 const INSAT_URLS: Record<string, string> = {
   ir1: 'https://mausam.imd.gov.in/Satellite/Converted/IR1.gif',
@@ -17,6 +23,7 @@ const INSAT_URLS: Record<string, string> = {
 
 export class RadarService {
   private static instance: RadarService;
+  private inFlightMetadataPromise: Promise<Record<string, unknown>> | null = null;
 
   public static getInstance(): RadarService {
     if (!RadarService.instance) {
@@ -25,68 +32,112 @@ export class RadarService {
     return RadarService.instance;
   }
 
-  public async getMetadata() {
+  public async getMetadata(): Promise<Record<string, unknown>> {
     const cacheKey = 'radar:metadata';
     const cached = serverCache.get(cacheKey);
     if (cached.data && !cached.isStale) {
-      return cached.data;
+      return cached.data as Record<string, unknown>;
+    }
+    if (this.inFlightMetadataPromise) {
+      return this.inFlightMetadataPromise;
     }
 
-    try {
-      const response = await fetch('https://api.rainviewer.com/public/weather-maps.json', {
-        headers: { 'User-Agent': 'Mausam-Radar-Service/3.0' },
-        signal: AbortSignal.timeout(5000),
-      });
+    const fetchTask = (async (): Promise<Record<string, unknown>> => {
+      try {
+        const response = await fetch(RAINVIEWER_METADATA_URL, {
+          headers: { 'User-Agent': 'Mausam-Radar-Service/3.0' },
+          signal: AbortSignal.timeout(5000),
+        });
 
-      if (!response.ok) {
-        if (cached.data) return cached.data;
+        if (!response.ok) {
+          if (cached.data) return { ...(cached.data as Record<string, unknown>), stale: true };
+          return {
+            status: 'UNAVAILABLE',
+            available: false,
+            message: `RainViewer upstream returned HTTP ${response.status}`,
+            version: '2.0',
+            host: '',
+            radar: { past: [], nowcast: [] },
+            satellite: { infrared: [] },
+            maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
+          };
+        }
+
+        const raw = await response.json();
+        const validated: ValidatedRainViewerMetadata | null = validateRainViewerMetadata(raw);
+        if (!validated) {
+          if (cached.data) return { ...(cached.data as Record<string, unknown>), stale: true };
+          return {
+            status: 'UNAVAILABLE',
+            available: false,
+            message: 'Upstream radar metadata failed validation',
+            version: '2.0',
+            host: '',
+            radar: { past: [], nowcast: [] },
+            satellite: { infrared: [] },
+            maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
+          };
+        }
+
+        const normalized: Record<string, unknown> = {
+          version: validated.version,
+          generated: validated.generated,
+          host: validated.host,
+          radar: {
+            past: validated.past,
+            nowcast: validated.nowcast,
+          },
+          satellite: { infrared: [] },
+          maxNativeZoom: validated.maxNativeZoom,
+          stale: validated.stale,
+        };
+        serverCache.set(cacheKey, normalized, 120, 600);
+        return normalized;
+      } catch (err: unknown) {
+        if (cached.data) return { ...(cached.data as Record<string, unknown>), stale: true };
         return {
           status: 'UNAVAILABLE',
           available: false,
-          message: `RainViewer upstream returned HTTP ${response.status}`,
+          message: 'Radar telemetry is currently unavailable from upstream provider',
           version: '2.0',
           host: '',
           radar: { past: [], nowcast: [] },
           satellite: { infrared: [] },
+          maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
+          error: err instanceof Error ? err.message : String(err),
         };
       }
+    })();
 
-      const data = await response.json();
-      serverCache.set(cacheKey, data, 120, 600);
-      return data;
-    } catch (err: any) {
-      if (cached.data) return cached.data;
-      return {
-        status: 'UNAVAILABLE',
-        available: false,
-        message: 'Radar telemetry is currently unavailable from upstream provider',
-        version: '2.0',
-        host: '',
-        radar: { past: [], nowcast: [] },
-        satellite: { infrared: [] },
-        error: err?.message,
-      };
-    }
+    this.inFlightMetadataPromise = fetchTask.finally(() => {
+      if (this.inFlightMetadataPromise === fetchTask) {
+        this.inFlightMetadataPromise = null;
+      }
+    });
+    return this.inFlightMetadataPromise;
   }
 
   public async getFrames() {
-    const meta: any = await this.getMetadata();
-    if (!meta || meta.status === 'UNAVAILABLE' || !meta.radar) {
+    const meta = await this.getMetadata();
+    const validated = validateRainViewerMetadata(meta);
+    if (!validated) {
       return {
         status: 'UNAVAILABLE',
         host: '',
         past: [],
         nowcast: [],
         count: 0,
+        maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
       };
     }
 
     return {
-      status: 'OPERATIONAL',
-      host: meta.host || 'https://tilecache.rainviewer.com',
-      past: meta.radar?.past || [],
-      nowcast: meta.radar?.nowcast || [],
-      count: (meta.radar?.past?.length || 0) + (meta.radar?.nowcast?.length || 0),
+      status: validated.stale ? 'STALE' : 'OPERATIONAL',
+      host: validated.host,
+      past: validated.past,
+      nowcast: validated.nowcast,
+      count: validated.past.length + validated.nowcast.length,
+      maxNativeZoom: validated.maxNativeZoom,
     };
   }
 

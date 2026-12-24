@@ -1,140 +1,224 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
-import googlePinHandler, {
-  clearGooglePinServerCache,
-  extractBestPostalResult,
-} from '../api/pincode/google';
-import {
-  clearGooglePinClientCache,
-  fetchGooglePinLocation,
-} from '../src/services/googlePincodeResolver';
+import express from 'express';
+import { clearPinVerificationCache } from '../src/services/accurateLocationAndPin';
+import { resolveFreePinCode } from '../src/hooks/useFreePinCode';
+import { pincodeRouter } from '../server/routes/pincodeRoutes';
 
 const originalFetch = globalThis.fetch;
-const originalKey = process.env.GOOGLE_MAPS_API_KEY;
-const originalViteKey = process.env.VITE_GOOGLE_MAPS_API_KEY;
+const originalGoogleKey = process.env.GOOGLE_MAPS_API_KEY;
+const originalLocationIqKey = process.env.LOCATIONIQ_API_KEY;
 
-function createMockRes() {
-  const headers: Record<string, string> = {};
-  let statusCode = 200;
-  let body: unknown = null;
-  return {
-    setHeader(k: string, v: string) {
-      headers[k.toLowerCase()] = v;
-    },
-    status(code: number) {
-      statusCode = code;
-      return this;
-    },
-    json(payload: unknown) {
-      body = payload;
-      return this;
-    },
-    getStatus: () => statusCode,
-    getBody: () => body,
-    getHeader: (k: string) => headers[k.toLowerCase()],
+const ROOT = path.resolve(process.cwd());
+const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+function mockIndiaPost(offices: Array<{ Name: string; District: string; State: string; Block?: string; Division?: string }>) {
+  return async (input: string | URL | Request) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    assert.ok(!url.includes('maps.googleapis.com'), 'PIN verification must never call maps.googleapis.com');
+    assert.ok(!url.includes('locationiq.com'), 'PIN verification must never call LocationIQ');
+    return new Response(
+      JSON.stringify([{ Status: offices.length ? 'Success' : 'Error', PostOffice: offices }]),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
   };
 }
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
-  if (originalKey === undefined) delete process.env.GOOGLE_MAPS_API_KEY;
-  else process.env.GOOGLE_MAPS_API_KEY = originalKey;
-  if (originalViteKey === undefined) delete process.env.VITE_GOOGLE_MAPS_API_KEY;
-  else process.env.VITE_GOOGLE_MAPS_API_KEY = originalViteKey;
-  clearGooglePinServerCache();
-  clearGooglePinClientCache();
+  if (originalGoogleKey === undefined) delete process.env.GOOGLE_MAPS_API_KEY;
+  else process.env.GOOGLE_MAPS_API_KEY = originalGoogleKey;
+  if (originalLocationIqKey === undefined) delete process.env.LOCATIONIQ_API_KEY;
+  else process.env.LOCATIONIQ_API_KEY = originalLocationIqKey;
+  clearPinVerificationCache();
 });
 
-describe('googlePincodeResolver & /api/pincode/google', () => {
-  it('prefers street_address postal_code over broader locality postal_code', () => {
-    const extracted = extractBestPostalResult([
-      {
-        types: ['locality', 'political'],
-        formatted_address: 'Kolkata, West Bengal, India',
-        address_components: [
-          { long_name: '700001', short_name: '700001', types: ['postal_code'] },
-          { long_name: 'Kolkata', short_name: 'Kolkata', types: ['locality'] },
-          { long_name: 'West Bengal', short_name: 'WB', types: ['administrative_area_level_1'] },
-          { long_name: 'India', short_name: 'IN', types: ['country'] },
-        ],
-      },
-      {
-        types: ['street_address'],
-        formatted_address: 'Diamond Harbour Rd, Thakurpukur, Kolkata 700063, India',
-        address_components: [
-          { long_name: '700063', short_name: '700063', types: ['postal_code'] },
-          { long_name: 'Thakurpukur', short_name: 'Thakurpukur', types: ['sublocality_level_1'] },
-          { long_name: 'Kolkata', short_name: 'Kolkata', types: ['locality'] },
-          { long_name: 'South 24 Parganas', short_name: 'South 24 Parganas', types: ['administrative_area_level_2'] },
-          { long_name: 'West Bengal', short_name: 'WB', types: ['administrative_area_level_1'] },
-          { long_name: 'India', short_name: 'IN', types: ['country'] },
-        ],
-      },
-    ]);
-
-    assert.equal(extracted?.postalCode, '700063');
-    assert.equal(extracted?.primaryArea, 'Thakurpukur');
-    assert.equal(extracted?.district, 'South 24 Parganas');
-    assert.equal(extracted?.countryCode, 'in');
-    assert.equal(extracted?.source, 'GOOGLE_GEOCODE');
-  });
-
-  it('returns 503 when server API key is missing without leaking fallback PIN', async () => {
+describe('zero-cost OSM + India Post PIN resolution', () => {
+  it('verifies a valid Indian PIN in West Bengal with zero API keys configured', async () => {
     delete process.env.GOOGLE_MAPS_API_KEY;
-    delete process.env.VITE_GOOGLE_MAPS_API_KEY;
+    delete process.env.LOCATIONIQ_API_KEY;
 
-    const res = createMockRes();
-    await googlePinHandler({ method: 'GET', query: { lat: '22.4793', lon: '88.3106' } }, res);
-    assert.equal(res.getStatus(), 503);
+    globalThis.fetch = mockIndiaPost([
+      { Name: 'Konnagar', District: 'Hooghly', State: 'West Bengal' },
+    ]) as typeof fetch;
+
+    const result = await resolveFreePinCode({
+      candidatePostalCode: '712235',
+      hasGeocoderResponse: true,
+      locality: 'Konnagar',
+      district: 'Hooghly',
+      state: 'West Bengal',
+      country: 'India',
+    });
+
+    assert.equal(result.status, 'resolved');
+    assert.equal(result.pinCode, '712235');
+    assert.equal(result.verified, true);
+    assert.equal(result.source, 'INDIA_POST');
+    assert.equal(result.postOfficeMatch, 'Konnagar');
   });
 
-  it('validates lat/lon bounds strictly and rejects invalid coordinates with 400', async () => {
-    process.env.GOOGLE_MAPS_API_KEY = 'test-key-placeholder';
-    const res = createMockRes();
-    await googlePinHandler({ method: 'GET', query: { lat: '999', lon: '88.3106' } }, res);
-    assert.equal(res.getStatus(), 400);
+  it('rejects a PIN whose India Post state mismatches the coordinate context', async () => {
+    globalThis.fetch = mockIndiaPost([
+      { Name: 'Connaught Place', District: 'New Delhi', State: 'Delhi' },
+    ]) as typeof fetch;
+
+    const result = await resolveFreePinCode({
+      candidatePostalCode: '110001',
+      hasGeocoderResponse: true,
+      locality: 'Konnagar',
+      district: 'Hooghly',
+      state: 'West Bengal',
+      country: 'India',
+    });
+
+    assert.equal(result.status, 'not-covered');
+    assert.equal(result.pinCode, null);
+    assert.equal(result.verified, false);
   });
 
-  it('maps OVER_QUERY_LIMIT to HTTP 429 with QUOTA_EXCEEDED code', async () => {
-    process.env.GOOGLE_MAPS_API_KEY = 'test-key-placeholder';
-    globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ status: 'OVER_QUERY_LIMIT', results: [] }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      })) as typeof fetch;
-
-    const res = createMockRes();
-    await googlePinHandler({ method: 'GET', query: { lat: '22.4793', lon: '88.3106' } }, res);
-    assert.equal(res.getStatus(), 429);
-    assert.equal((res.getBody() as { code?: string })?.code, 'QUOTA_EXCEEDED');
-  });
-
-  it('caches rounded 5-decimal coordinates on the client resolver', async () => {
-    let calls = 0;
+  it('never fabricates a PIN when OSM returns no postcode', async () => {
+    let fetchCalled = false;
     globalThis.fetch = (async () => {
-      calls += 1;
-      return new Response(
-        JSON.stringify({
-          lat: 22.4793,
-          lon: 88.3106,
-          postalCode: '700063',
-          primaryArea: 'Thakurpukur',
-          locality: 'Kolkata',
-          district: 'South 24 Parganas',
-          state: 'West Bengal',
-          country: 'India',
-          countryCode: 'in',
-          formattedAddress: 'Thakurpukur, Kolkata 700063',
-          source: 'GOOGLE_GEOCODE',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      fetchCalled = true;
+      throw new Error('should not fetch');
     }) as typeof fetch;
 
-    const first = await fetchGooglePinLocation(22.479301, 88.310602);
-    const second = await fetchGooglePinLocation(22.479304, 88.310604);
-    assert.equal(first?.postalCode, '700063');
-    assert.equal(second?.postalCode, '700063');
-    assert.equal(calls, 1);
+    const noPostcodeWithGeo = await resolveFreePinCode({
+      candidatePostalCode: null,
+      hasGeocoderResponse: true,
+    });
+    assert.equal(noPostcodeWithGeo.pinCode, null);
+    assert.equal(noPostcodeWithGeo.verified, false);
+    assert.equal(noPostcodeWithGeo.status, 'not-covered');
+
+    const noPostcodeNoGeo = await resolveFreePinCode({
+      candidatePostalCode: '',
+      hasGeocoderResponse: false,
+    });
+    assert.equal(noPostcodeNoGeo.pinCode, null);
+    assert.equal(noPostcodeNoGeo.status, 'unavailable');
+    assert.equal(fetchCalled, false);
+  });
+
+  it('suppresses street-level PIN lookup for coarse/approximate locations', async () => {
+    const result = await resolveFreePinCode({
+      candidatePostalCode: '712235',
+      hasGeocoderResponse: true,
+      isApproximate: true,
+      state: 'West Bengal',
+      country: 'India',
+    });
+    assert.equal(result.status, 'approximate');
+    assert.equal(result.pinCode, null);
+    assert.equal(result.verified, false);
+  });
+
+  it('handles India Post timeout/failure without falsely marking PIN verified', async () => {
+    globalThis.fetch = (async () => {
+      throw new Error('ETIMEDOUT');
+    }) as typeof fetch;
+
+    const result = await resolveFreePinCode({
+      candidatePostalCode: '712235',
+      hasGeocoderResponse: true,
+      locality: 'Konnagar',
+      district: 'Hooghly',
+      state: 'West Bengal',
+      country: 'India',
+    });
+
+    assert.equal(result.verified, false);
+    assert.equal(result.source, 'OSM_NOMINATIM');
+    assert.equal(result.pinCode, '712235');
+  });
+
+  it('aborts obsolete India Post verification when coordinates change rapidly', async () => {
+    const controller = new AbortController();
+    globalThis.fetch = (async (_input: string | URL | Request, init?: RequestInit) => {
+      return await new Promise<Response>((_resolve, reject) => {
+        const sig = init?.signal;
+        if (sig?.aborted) {
+          reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+          return;
+        }
+        sig?.addEventListener('abort', () => {
+          reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+        });
+      });
+    }) as typeof fetch;
+
+    const pending = resolveFreePinCode(
+      {
+        candidatePostalCode: '700001',
+        hasGeocoderResponse: true,
+        locality: 'Kolkata',
+        state: 'West Bengal',
+        country: 'India',
+      },
+      controller.signal
+    );
+
+    controller.abort();
+    await assert.rejects(pending, (err: unknown) => (err as Error)?.name === 'AbortError');
+  });
+
+  it('contains zero Google quota banner, LocationIQ, or maps.googleapis.com calls in PIN UI path', () => {
+    const hud = read('src/components/experience/WeatherHUD.tsx');
+    const badge = read('src/components/mausam/PinCodeBadge.tsx');
+    const hook = read('src/hooks/useFreePinCode.ts');
+    const app = read('src/App.tsx');
+    const envExample = read('.env.example');
+
+    assert.ok(!hud.includes('useGooglePinCode'));
+    assert.ok(!hud.includes('maps.googleapis.com'));
+    assert.ok(!badge.includes('LOCATIONIQ'));
+    assert.ok(!badge.includes('GOOGLE_GEOCODE'));
+    assert.ok(badge.includes('PIN: Not available'));
+    assert.ok(!hook.includes('LOCATIONIQ'));
+    assert.ok(!hook.includes('gmp-quota-exceeded'));
+    assert.ok(!app.includes('gmp-quota-exceeded'));
+    assert.ok(!app.includes('gmpQuotaExceeded'));
+    assert.ok(!/^GOOGLE_MAPS_API_KEY=/m.test(envExample));
+    assert.ok(!/^LOCATIONIQ_API_KEY=/m.test(envExample));
+  });
+
+  it('/api/pincode/verify returns JSON (never HTML fallback)', async () => {
+    const mockUpstream = mockIndiaPost([
+      { Name: 'Konnagar', District: 'Hooghly', State: 'West Bengal' },
+    ]);
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith('https://api.postalpincode.in/')) {
+        return mockUpstream(input);
+      }
+      return originalFetch(input, init);
+    }) as typeof fetch;
+
+    const testApp = express();
+    testApp.use('/api/pincode', pincodeRouter);
+
+    const server = await new Promise<ReturnType<typeof testApp.listen>>((resolve) => {
+      const s = testApp.listen(0, '127.0.0.1', () => resolve(s));
+    });
+
+    try {
+      const addr = server.address();
+      assert.ok(addr && typeof addr === 'object');
+      const res = await fetch(
+        `http://127.0.0.1:${addr.port}/api/pincode/verify?pincode=712235&locality=Konnagar&district=Hooghly&state=West%20Bengal`
+      );
+      assert.equal(res.status, 200);
+      assert.ok((res.headers.get('content-type') || '').includes('application/json'));
+      const body = (await res.json()) as { ok?: boolean; verified?: boolean; pin?: string; postOfficeMatch?: string };
+      assert.equal(body.ok, true);
+      assert.equal(body.verified, true);
+      assert.equal(body.pin, '712235');
+      assert.equal(body.postOfficeMatch, 'Konnagar');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });
