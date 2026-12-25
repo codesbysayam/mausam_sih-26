@@ -50,12 +50,57 @@ export function subscribeOfflineCacheState(listener: Listener): () => void {
   };
 }
 
-const OFFLINE_CACHE_NAMES = [
-  'mausam-meteorology-api-v1',
-  'mausam-radar-frames-v1',
+export const OFFLINE_CACHE_NAMES = [
+  'mausam-warnings-api-v2',
+  'mausam-meteorology-api-v2',
+  'mausam-radar-frames-v2',
   'mausam-radar-tiles-v1',
   'mausam-mosdac-satellite-v1',
+  'mausam-open-meteo-v2',
 ] as const;
+
+export interface CacheFreshnessMetadata {
+  fromOfflineCache: boolean;
+  cachedAt: string | null;
+  cacheTier: string | null;
+  ageSeconds: number | null;
+  isStale: boolean;
+}
+
+export function readResponseFreshnessMetadata(
+  response: Pick<Response, 'headers'>,
+  nowMs: number = Date.now()
+): CacheFreshnessMetadata {
+  const cachedAt = response.headers.get('X-Mausam-Cached-At');
+  const cacheTier = response.headers.get('X-Mausam-Cache-Tier');
+  const maxAgeRaw = response.headers.get('X-Mausam-Max-Age-Seconds');
+
+  if (!cachedAt) {
+    return {
+      fromOfflineCache: false,
+      cachedAt: null,
+      cacheTier: null,
+      ageSeconds: null,
+      isStale: false,
+    };
+  }
+
+  const parsedMs = Date.parse(cachedAt);
+  const ageSeconds = Number.isFinite(parsedMs) ? Math.max(0, Math.round((nowMs - parsedMs) / 1000)) : null;
+  const maxAgeSeconds = maxAgeRaw ? Number(maxAgeRaw) : Number.NaN;
+  const isStale =
+    ageSeconds !== null && Number.isFinite(maxAgeSeconds) && maxAgeSeconds > 0
+      ? ageSeconds > maxAgeSeconds
+      : false;
+
+  return {
+    fromOfflineCache: true,
+    cachedAt,
+    cacheTier,
+    ageSeconds,
+    isStale,
+  };
+}
 
 export async function refreshCachedMeteorologyCount(): Promise<number> {
   if (typeof window === 'undefined' || !('caches' in window)) return 0;

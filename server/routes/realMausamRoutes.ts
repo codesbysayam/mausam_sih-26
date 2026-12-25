@@ -65,7 +65,7 @@ realMausamRouter.get('/air-quality', async (req: Request, res: Response) => {
 
     const response = await fetch(airUrl, {
       signal: AbortSignal.timeout(7500),
-      headers: { 'User-Agent': 'aistudio-build' },
+      headers: { 'User-Agent': 'MAUSAM-Observatory/1.0' },
     });
     if (!response.ok) {
       return res.status(502).json({
@@ -215,7 +215,7 @@ realMausamRouter.get('/air-quality/history', async (req: Request, res: Response)
     try {
       response = await fetch(airHistoryUrl, {
         signal: AbortSignal.timeout(8000),
-        headers: { 'User-Agent': 'aistudio-build' },
+        headers: { 'User-Agent': 'MAUSAM-Observatory/1.0' },
       });
     } catch (fetchErr: any) {
       return res.status(fetchErr?.name === 'AbortError' ? 504 : 502).json({
@@ -985,7 +985,7 @@ realMausamRouter.get('/station/nearest', async (req: Request, res: Response) => 
     const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,visibility&timezone=auto`;
     const response = await fetch(weatherUrl, {
       signal: AbortSignal.timeout(7500),
-      headers: { 'User-Agent': 'aistudio-build' },
+      headers: { 'User-Agent': 'MAUSAM-Observatory/1.0' },
     });
 
     if (!response.ok) {
@@ -1064,7 +1064,7 @@ realMausamRouter.get('/weather/hourly', async (req: Request, res: Response) => {
     const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,precipitation_probability,precipitation,rain,weather_code,pressure_msl,wind_speed_10m,wind_direction_10m,uv_index&timezone=auto&forecast_days=2`;
     const response = await fetch(weatherUrl, {
       signal: AbortSignal.timeout(7500),
-      headers: { 'User-Agent': 'aistudio-build' },
+      headers: { 'User-Agent': 'MAUSAM-Observatory/1.0' },
     });
 
     if (!response.ok) {
@@ -1129,7 +1129,7 @@ realMausamRouter.get('/weather/daily', async (req: Request, res: Response) => {
     const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=${daysCount}`;
     const response = await fetch(weatherUrl, {
       signal: AbortSignal.timeout(7500),
-      headers: { 'User-Agent': 'aistudio-build' },
+      headers: { 'User-Agent': 'MAUSAM-Observatory/1.0' },
     });
 
     if (!response.ok) {
@@ -1162,11 +1162,11 @@ realMausamRouter.get('/mausam-bundle', async (req: Request, res: Response) => {
     const [weatherRes, airRes] = await Promise.allSettled([
       fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,precipitation_probability,precipitation,rain,weather_code,pressure_msl,wind_speed_10m,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=7`, {
         signal: AbortSignal.timeout(8000),
-        headers: { 'User-Agent': 'aistudio-build' },
+        headers: { 'User-Agent': 'MAUSAM-Observatory/1.0' },
       }),
       fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&current=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,dust,grass_pollen,birch_pollen,alder_pollen&timezone=auto`, {
         signal: AbortSignal.timeout(6000),
-        headers: { 'User-Agent': 'aistudio-build' },
+        headers: { 'User-Agent': 'MAUSAM-Observatory/1.0' },
       })
     ]);
 

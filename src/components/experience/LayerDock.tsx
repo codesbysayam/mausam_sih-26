@@ -606,7 +606,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                     type="button"
                     onClick={() => setStationScope('global')}
                     aria-pressed={stationScope === 'global'}
-                    className={`min-h-[28px] rounded-md text-[10px] font-mono font-semibold cursor-pointer ${
+                    className={`min-h-[28px] rounded-md text-[10px] font-mono font-semibold transition-colors cursor-pointer m-focus-ring ${
                       stationScope === 'global'
                         ? 'bg-[var(--m-accent-soft)] text-[var(--m-text-primary)] border border-[var(--m-accent)]/40'
                         : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
@@ -618,7 +618,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                     type="button"
                     onClick={() => setStationScope('india')}
                     aria-pressed={stationScope === 'india'}
-                    className={`min-h-[28px] rounded-md text-[10px] font-mono font-semibold cursor-pointer ${
+                    className={`min-h-[28px] rounded-md text-[10px] font-mono font-semibold transition-colors cursor-pointer m-focus-ring ${
                       stationScope === 'india'
                         ? 'bg-[var(--m-accent-soft)] text-[var(--m-text-primary)] border border-[var(--m-accent)]/40'
                         : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
@@ -628,46 +628,82 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                   </button>
                 </div>
 
-                <input
-                  type="text"
-                  value={stationFilter}
-                  onChange={(e) => setStationFilter(e.target.value)}
-                  placeholder={
-                    stationScope === 'global'
-                      ? 'Filter city, country, continent…'
-                      : 'Filter Indian state or station…'
-                  }
-                  aria-label="Filter observatory stations"
-                  className="w-full bg-[var(--m-surface-inset)] border border-[var(--m-border)] rounded-lg px-2.5 min-h-[34px] text-xs text-[var(--m-text-primary)] placeholder:text-[var(--m-text-muted)] focus:outline-none focus:border-[var(--m-accent)]"
-                />
+                <div className="relative flex items-center min-w-0">
+                  <input
+                    type="text"
+                    value={stationFilter}
+                    onChange={(e) => setStationFilter(e.target.value)}
+                    placeholder={
+                      stationScope === 'global'
+                        ? 'Filter city, country, continent…'
+                        : 'Filter Indian state or station…'
+                    }
+                    aria-label="Filter observatory stations"
+                    className="w-full min-w-0 max-w-full bg-[var(--m-surface-inset)] border border-[var(--m-border)] rounded-lg pl-2.5 pr-7 min-h-[34px] text-xs text-[var(--m-text-primary)] placeholder:text-[var(--m-text-muted)] focus:outline-none focus:border-[var(--m-accent)] m-focus-ring"
+                  />
+                  {stationFilter.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setStationFilter('')}
+                      aria-label="Clear station filter"
+                      className="absolute right-1.5 w-5 h-5 rounded flex items-center justify-center text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] text-xs cursor-pointer m-focus-ring"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
 
                 {stationScope === 'global' ? (
-                  <div
-                    role="list"
-                    aria-label="Global Weather Observatory Hubs"
-                    className="explore-layer-stations-scroll scrollbar-thin flex flex-col gap-1"
-                  >
-                    {filteredGlobalHubs.map((hub) => (
+                  filteredGlobalHubs.length === 0 ? (
+                    <div role="status" className="px-2.5 py-4 text-center flex flex-col items-center gap-2 text-xs text-[var(--m-text-muted)]">
+                      <span>No matching global hubs for &ldquo;{stationFilter.trim()}&rdquo;.</span>
                       <button
-                        key={hub.id}
                         type="button"
-                        role="listitem"
-                        onClick={() => handleSelectGlobalHub(hub)}
-                        className="w-full text-left px-2.5 py-1.5 rounded-lg bg-[var(--m-surface-inset)]/60 hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] hover:border-[var(--m-border-strong)] flex items-center justify-between gap-2 transition-colors cursor-pointer m-focus-ring"
+                        onClick={() => setStationFilter('')}
+                        className="px-2.5 min-h-[28px] rounded-md border border-[var(--m-border)] text-[11px] font-medium text-[var(--m-accent)] hover:bg-[var(--m-surface-2)] cursor-pointer m-focus-ring"
                       >
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[var(--m-text-primary)] truncate">
-                            {hub.city}
-                          </div>
-                          <div className="text-[10px] text-[var(--m-text-muted)] truncate">
-                            {hub.country} · {hub.continent}
-                          </div>
-                        </div>
-                        <span className="text-[10px] font-mono text-[var(--m-accent)] shrink-0">
-                          {hub.iso2}
-                        </span>
+                        Clear filter
                       </button>
-                    ))}
+                    </div>
+                  ) : (
+                    <div
+                      role="list"
+                      aria-label="Global Weather Observatory Hubs"
+                      className="explore-layer-stations-scroll scrollbar-thin flex flex-col gap-1"
+                    >
+                      {filteredGlobalHubs.map((hub) => (
+                        <button
+                          key={hub.id}
+                          type="button"
+                          role="listitem"
+                          onClick={() => handleSelectGlobalHub(hub)}
+                          className="w-full text-left px-2.5 py-1.5 rounded-lg bg-[var(--m-surface-inset)]/60 hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] hover:border-[var(--m-border-strong)] flex items-center justify-between gap-2 transition-colors cursor-pointer m-focus-ring"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-[var(--m-text-primary)] truncate">
+                              {hub.city}
+                            </div>
+                            <div className="text-[10px] text-[var(--m-text-muted)] truncate">
+                              {hub.country} · {hub.continent}
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-mono text-[var(--m-accent)] shrink-0">
+                            {hub.iso2}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )
+                ) : filteredStations.length === 0 ? (
+                  <div role="status" className="px-2.5 py-4 text-center flex flex-col items-center gap-2 text-xs text-[var(--m-text-muted)]">
+                    <span>No matching Indian stations for &ldquo;{stationFilter.trim()}&rdquo;.</span>
+                    <button
+                      type="button"
+                      onClick={() => setStationFilter('')}
+                      className="px-2.5 min-h-[28px] rounded-md border border-[var(--m-border)] text-[11px] font-medium text-[var(--m-accent)] hover:bg-[var(--m-surface-2)] cursor-pointer m-focus-ring"
+                    >
+                      Clear filter
+                    </button>
                   </div>
                 ) : (
                   <div

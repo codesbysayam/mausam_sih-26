@@ -240,7 +240,7 @@ export class AuthoritativeService {
       const airUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,european_aqi,us_aqi,dust&timezone=auto`;
       const res = await fetch(airUrl, {
         signal: AbortSignal.timeout(6000),
-        headers: { 'User-Agent': 'aistudio-build' },
+        headers: { 'User-Agent': 'MAUSAM-Observatory/1.0' },
       });
       if (res.ok) {
         const json = await res.json();
@@ -376,7 +376,7 @@ export class AuthoritativeService {
       const pollenUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lng}&current=alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen&timezone=auto`;
       const res = await fetch(pollenUrl, {
         signal: AbortSignal.timeout(6000),
-        headers: { 'User-Agent': 'aistudio-build' },
+        headers: { 'User-Agent': 'MAUSAM-Observatory/1.0' },
       });
       if (res.ok) {
         const json = await res.json();
@@ -449,7 +449,7 @@ export class AuthoritativeService {
       const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lng}&current=wave_height,wave_period,wave_direction,sea_surface_temperature&timezone=auto`;
       const res = await fetch(marineUrl, {
         signal: AbortSignal.timeout(6000),
-        headers: { 'User-Agent': 'aistudio-build' },
+        headers: { 'User-Agent': 'MAUSAM-Observatory/1.0' },
       });
       if (res.ok) {
         const json = await res.json();
@@ -582,7 +582,7 @@ export class AuthoritativeService {
     const [weatherResult, aqi, pollen, tides, marine, alerts] = await Promise.all([
       fetch(weatherUrl, {
         signal: AbortSignal.timeout(7000),
-        headers: { 'User-Agent': 'aistudio-build' },
+        headers: { 'User-Agent': 'MAUSAM-Observatory/1.0' },
       })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),

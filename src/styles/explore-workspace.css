@@ -941,3 +941,91 @@
   min-width: 0;
   overflow-x: clip;
 }
+
+/* --------------------------------------------------------------------------
+ * MAUSAM micro-polish: keyboard access, touch feedback, and small-screen
+ * overflow safety. These rules intentionally avoid changing the grid geometry.
+ * -------------------------------------------------------------------------- */
+
+#mausam-explore-workspace button,
+#mausam-explore-workspace [role="button"],
+.explore-brand-bar button,
+.explore-brand-bar input {
+  -webkit-tap-highlight-color: transparent;
+}
+
+#mausam-explore-workspace button:focus-visible,
+#mausam-explore-workspace [role="button"]:focus-visible,
+.explore-brand-bar button:focus-visible,
+.explore-brand-bar input:focus-visible {
+  outline: 2px solid rgba(96, 165, 250, 0.95);
+  outline-offset: 2px;
+}
+
+.explore-brand-bar input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.explore-brand-bar .explore-search-wrapper {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.explore-brand-bar .explore-search-wrapper [role="listbox"] {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.explore-brand-bar .explore-search-wrapper [role="option"] {
+  overflow: hidden;
+}
+
+.explore-brand-bar .explore-mode-switcher {
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.explore-layer-rail button,
+.explore-weather-hud button,
+.explore-forecast-timeline button {
+  touch-action: manipulation;
+}
+
+.explore-layer-rail button:disabled,
+.explore-weather-hud button:disabled,
+.explore-forecast-timeline button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.explore-weather-hud-title,
+.explore-weather-hud-header,
+.explore-weather-hud-body,
+.explore-layer-rail,
+.explore-layer-rail-scroll,
+.explore-forecast-timeline {
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #mausam-explore-workspace button:not(:disabled),
+  .explore-brand-bar button:not(:disabled) {
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease,
+      box-shadow 140ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mausam-explore-workspace *,
+  .explore-brand-bar * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+

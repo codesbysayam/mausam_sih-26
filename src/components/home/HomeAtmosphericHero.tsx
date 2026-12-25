@@ -32,7 +32,6 @@ import { MetricValue } from '../common/MetricValue';
 import { getMetricStatus } from '../../types/dataProvenance';
 import { formatLocationTitle } from '../../utils/locationFormatter';
 import {
-  AmbientBackground,
   AnimatedCounter,
   HumidityRingGauge,
   MagneticButton,
@@ -44,11 +43,7 @@ import {
   WindCompassNeedle,
   useMausamMotion,
 } from '../../motion';
-import { ContourBackground, FocusFrame } from '../motion';
-
-const LazyAtmosphericOrbitalCanvas = React.lazy(
-  () => import('../motion/AtmosphericOrbitalCanvas')
-);
+import { FocusFrame } from '../motion';
 
 interface HomeAtmosphericHeroProps {
   weather: CurrentWeather;
@@ -77,7 +72,7 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
 }) => {
   const [locationError, setLocationError] = useState<string | null>(null);
   const [isPrecipExpanded, setIsPrecipExpanded] = useState(false);
-  const { allowThreeJsAmbient, reducedMotion } = useMausamMotion();
+  const { reducedMotion } = useMausamMotion();
 
   const precipTrendData = useMemo(() => {
     return hourly
@@ -282,20 +277,6 @@ export const HomeAtmosphericHero: React.FC<HomeAtmosphericHeroProps> = ({
       }`}
       onClick={handleToggleExpand}
     >
-      <AmbientBackground condition={weather.condition} isDay={weather.isDay !== false} />
-      <ContourBackground variant="hero" />
-
-      {allowThreeJsAmbient && !reducedMotion && (
-        <React.Suspense fallback={null}>
-          <div
-            aria-hidden="true"
-            className="hidden xl:block pointer-events-none absolute -right-6 -top-8 w-44 h-44 opacity-55 z-0"
-          >
-            <LazyAtmosphericOrbitalCanvas className="w-full h-full" />
-          </div>
-        </React.Suspense>
-      )}
-
       <div className="relative z-10">
       {/* Header bar with authentic provenance */}
       <MausamReveal

@@ -227,7 +227,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               disabled={safeIdx === 0 && !isTimelinePlaying}
               title="Reset to first frame"
               aria-label="Reset to first frame"
-              className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-md text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 transition-colors cursor-pointer m-focus-ring"
+              className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-md text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer m-focus-ring"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
@@ -240,7 +240,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               }}
               disabled={!canPlay}
               aria-label="Previous time step"
-              className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-md text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 transition-colors cursor-pointer m-focus-ring"
+              className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-md text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer m-focus-ring"
             >
               <SkipBack className="w-3.5 h-3.5" />
             </button>
@@ -261,7 +261,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               aria-label={
                 isTimelinePlaying ? 'Pause atmospheric playback' : 'Play atmospheric playback'
               }
-              className={`ms-kinetic-trigger w-9 h-8 sm:w-8 sm:h-7 rounded-md flex items-center justify-center hover:opacity-95 disabled:opacity-40 transition-opacity cursor-pointer m-focus-ring ${
+              className={`ms-kinetic-trigger w-9 h-8 sm:w-8 sm:h-7 rounded-md flex items-center justify-center hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity cursor-pointer m-focus-ring ${
                 isTimelinePlaying
                   ? 'bg-[#F59E0B] text-[#05080F]'
                   : 'bg-[#2563EB] text-[#F8FAFC] obs-glow-active'
@@ -282,7 +282,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               }}
               disabled={!canPlay}
               aria-label="Next time step"
-              className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-md text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 transition-colors cursor-pointer m-focus-ring"
+              className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-md text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer m-focus-ring"
             >
               <SkipForward className="w-3.5 h-3.5" />
             </button>
@@ -319,7 +319,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
                     type="button"
                     onClick={() => setPlaybackSpeed(spd)}
                     aria-pressed={isSelected}
-                    className={`relative px-1.5 min-h-[24px] sm:min-h-[22px] rounded-[4px] text-[10px] font-mono font-semibold tabular-nums cursor-pointer transition-colors whitespace-nowrap z-0 ${
+                    className={`relative px-1.5 min-h-[24px] sm:min-h-[22px] rounded-[4px] text-[10px] font-mono font-semibold tabular-nums cursor-pointer transition-colors whitespace-nowrap z-0 m-focus-ring ${
                       isSelected
                         ? 'text-[var(--m-on-accent)]'
                         : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
@@ -412,7 +412,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
             onChange={(e) => setForecastModel(e.target.value as ForecastModelId)}
             aria-label="Forecast model"
             title={`Active forecast model: ${activeModelMeta.label}`}
-            className="min-h-[24px] px-1.5 rounded-md bg-[#060A14] border border-[#94A3B8]/20 text-[10px] font-mono font-medium text-[#F8FAFC] hover:border-[#3B82F6]/50 focus:outline-none focus:border-[#3B82F6] cursor-pointer shrink-0"
+            className="min-h-[24px] px-1.5 rounded-md bg-[#060A14] border border-[#94A3B8]/20 text-[10px] font-mono font-medium text-[#F8FAFC] hover:border-[#3B82F6]/50 focus:outline-none focus:border-[#3B82F6] cursor-pointer shrink-0 m-focus-ring"
           >
             {FORECAST_MODEL_OPTIONS.map((opt) => (
               <option key={opt.id} value={opt.id} className="bg-[#0C1220] text-[#F8FAFC]">

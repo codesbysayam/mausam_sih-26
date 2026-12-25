@@ -182,3 +182,15 @@ MAUSAM employs a **hybrid full-stack isomorphic architecture**. It runs natively
   - `/api/system` -> `api/system.ts`
   - `/api/ai` -> `api/ai.ts`
 - Static frontend SPA served directly from root output directory with single-page application fallback rewriting.
+
+---
+
+## 7. Guardrails & Ownership Links
+
+- **Engineering Guardrails & Baseline Metrics**: [`docs/ENGINEERING_GUARDRAILS.md`](./ENGINEERING_GUARDRAILS.md)
+- **Feature Flag Registry**: [`docs/FEATURES.md`](./FEATURES.md)
+- **Testing & Verification Matrix**: [`docs/TESTING.md`](./TESTING.md)
+- **Release & Rollback Procedure**: [`docs/RELEASE_AND_ROLLBACK.md`](./RELEASE_AND_ROLLBACK.md)
+- **Contributor PR Checklist**: [`CONTRIBUTING.md`](../CONTRIBUTING.md)
+- **Shared PIN Verifier** (Express + Vercel serverless): `shared/pincodeVerifier.ts`
+

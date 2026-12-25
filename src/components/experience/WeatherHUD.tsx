@@ -523,7 +523,12 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   </h2>
                 </WeatherTransition>
                 <div className="text-[9.5px] font-mono text-[var(--m-text-muted)] tabular-nums mt-0.5 leading-snug min-w-0">
-                  <div className="break-words">
+                  <div
+                    className="break-words"
+                    title={`${formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 5)}${
+                      resolvedAccuracyMeters !== null ? ` · ±${resolvedAccuracyMeters}m` : ''
+                    }${elevationMeters !== null ? ` · ${elevationMeters}m ASL` : ''}`}
+                  >
                     {formatCoordinatePair(selectedLocation.lat, selectedLocation.lng, 5)}
                     {resolvedAccuracyMeters !== null ? ` · ±${resolvedAccuracyMeters}m` : ''}
                     {elevationMeters !== null ? ` · ${elevationMeters}m ASL` : ''}
@@ -755,6 +760,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   </span>
                   <button
                     type="button"
+                    aria-expanded={showFullMinuteDetails}
                     onClick={() => setShowFullMinuteDetails((v) => !v)}
                     className="text-[9.5px] font-mono text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] cursor-pointer m-focus-ring rounded px-1"
                   >

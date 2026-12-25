@@ -21,8 +21,15 @@ import {
   GATEWAY_TIMEOUT_MS,
 } from '../services/multiSourceService';
 import { MausamDataHealth } from '../components/common/MausamDataHealth';
-import { WeatherConditionTestBench } from '../components/dev/WeatherConditionTestBench';
 import { formatTimestampIST } from '../services/providers/providerStatus';
+
+const DevWeatherConditionTestBench = import.meta.env.DEV
+  ? React.lazy(() =>
+      import('../components/dev/WeatherConditionTestBench').then((m) => ({
+        default: m.WeatherConditionTestBench,
+      }))
+    )
+  : null;
 import {
   PageHeader,
   DataPanel,
@@ -623,10 +630,14 @@ export const ApiDebugPage: React.FC = () => {
         onRefreshAll={fetchGatewayDiagnostics}
       />
 
-      {/* 7. Interactive Weather Condition & Animation System Test Bench */}
-      <WeatherConditionTestBench />
+      {/* 7. Developer-only Test Bench & Probe Suite (strictly hidden in production builds) */}
+      {import.meta.env.DEV && DevWeatherConditionTestBench && (
+        <React.Suspense fallback={null}>
+          <DevWeatherConditionTestBench />
+        </React.Suspense>
+      )}
 
-      {/* 8. Live Deployed Gateway Endpoint Validation Runner */}
+      {import.meta.env.DEV && (
       <DataPanel className="p-0 overflow-hidden tabular-nums">
         <div className="p-4 sm:p-5 bg-[var(--m-surface-2)] border-b border-[var(--m-border)]">
           <SectionHeading
@@ -695,6 +706,7 @@ export const ApiDebugPage: React.FC = () => {
           })}
         </div>
       </DataPanel>
+      )}
     </div>
   );
 };

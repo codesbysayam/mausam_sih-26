@@ -84,6 +84,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          importScripts: ['/sw-freshness.js'],
           cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2}'],
@@ -98,11 +99,12 @@ export default defineConfig(() => {
             /\.(js|mjs|css|map|json|png|jpe?g|webp|svg|ico|woff2?|pbf|webmanifest)$/i,
           ],
           runtimeCaching: [
-            // CRITICAL: Never cache live telemetry diagnostics, health, or interactive AI/TTS routes
+            // CRITICAL: Never cache live telemetry diagnostics, health, postal verification, or interactive AI/TTS routes
             {
               urlPattern: ({ url }) =>
                 url.pathname.startsWith('/api/system') ||
                 url.pathname.startsWith('/api/health') ||
+                url.pathname.startsWith('/api/pincode') ||
                 url.pathname.startsWith('/api/tts') ||
                 url.pathname.startsWith('/api/ask-mausam') ||
                 url.pathname.startsWith('/api/mausam/chat') ||
@@ -110,7 +112,36 @@ export default defineConfig(() => {
                 url.pathname.startsWith('/api/ai/'),
               handler: 'NetworkOnly',
             },
-            // Dedicated Doppler radar frame manifests & RainViewer API (NetworkFirst with quick offline fallback)
+            // High-volatility warnings & cyclone advisories (10 min max age, HTTP 200 only)
+            {
+              urlPattern: ({ url, request }) =>
+                request.method === 'GET' &&
+                (url.pathname.startsWith('/api/warnings') ||
+                  url.pathname.startsWith('/api/cyclone')),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'mausam-warnings-api-v2',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 60,
+                  maxAgeSeconds: 60 * 10,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+                plugins: [
+                  {
+                    cacheWillUpdate: async ({ response }: { response: Response }) => {
+                      const stamp = (self as unknown as {
+                        mausamStampResponse?: (r: Response, t: string, s: number) => Promise<Response | null>;
+                      }).mausamStampResponse;
+                      return stamp ? stamp(response, 'warnings', 60 * 10) : response;
+                    },
+                  },
+                ],
+              },
+            },
+            // Doppler radar frame manifests & RainViewer JSON metadata (30 min max age)
             {
               urlPattern: ({ url, request }) =>
                 request.method === 'GET' &&
@@ -122,15 +153,25 @@ export default defineConfig(() => {
                       url.searchParams.get('mode') === 'stations'))),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'mausam-radar-frames-v1',
+                cacheName: 'mausam-radar-frames-v2',
                 networkTimeoutSeconds: 4,
                 expiration: {
                   maxEntries: 120,
-                  maxAgeSeconds: 60 * 60 * 24,
+                  maxAgeSeconds: 60 * 30,
                 },
                 cacheableResponse: {
                   statuses: [0, 200],
                 },
+                plugins: [
+                  {
+                    cacheWillUpdate: async ({ response }: { response: Response }) => {
+                      const stamp = (self as unknown as {
+                        mausamStampResponse?: (r: Response, t: string, s: number) => Promise<Response | null>;
+                      }).mausamStampResponse;
+                      return stamp ? stamp(response, 'radar-frames', 60 * 30) : response;
+                    },
+                  },
+                ],
               },
             },
             // Doppler radar image tiles (CacheFirst so viewed radar loops play smoothly offline)
@@ -172,14 +213,12 @@ export default defineConfig(() => {
                 },
               },
             },
-            // Read-only meteorological data: NetworkFirst with 5s timeout & 24h offline fallback cache
+            // Read-only meteorological data: NetworkFirst with 5s timeout & 2h bounded fallback cache (HTTP 200 only)
             {
               urlPattern: ({ url, request }) =>
                 request.method === 'GET' &&
                 (url.pathname.startsWith('/api/weather') ||
-                  url.pathname.startsWith('/api/warnings') ||
                   url.pathname.startsWith('/api/radar') ||
-                  url.pathname.startsWith('/api/cyclone') ||
                   url.pathname.startsWith('/api/agromet') ||
                   url.pathname.startsWith('/api/weather-news') ||
                   url.pathname.startsWith('/api/air-quality') ||
@@ -190,31 +229,51 @@ export default defineConfig(() => {
                   url.pathname.startsWith('/api/proxy/air-quality')),
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'mausam-meteorology-api-v1',
+                cacheName: 'mausam-meteorology-api-v2',
                 networkTimeoutSeconds: 5,
                 expiration: {
                   maxEntries: 150,
-                  maxAgeSeconds: 60 * 60 * 24,
+                  maxAgeSeconds: 60 * 60 * 2,
                 },
                 cacheableResponse: {
-                  statuses: [0, 200],
+                  statuses: [200],
                 },
+                plugins: [
+                  {
+                    cacheWillUpdate: async ({ response }: { response: Response }) => {
+                      const stamp = (self as unknown as {
+                        mausamStampResponse?: (r: Response, t: string, s: number) => Promise<Response | null>;
+                      }).mausamStampResponse;
+                      return stamp ? stamp(response, 'weather', 60 * 60 * 2) : response;
+                    },
+                  },
+                ],
               },
             },
-            // Direct Open-Meteo fallback endpoints
+            // Direct Open-Meteo fallback endpoints (2h max age)
             {
               urlPattern: /^https:\/\/(api|air-quality-api)\.open-meteo\.com\/v1\//i,
               handler: 'NetworkFirst',
               options: {
-                cacheName: 'mausam-open-meteo-v1',
+                cacheName: 'mausam-open-meteo-v2',
                 networkTimeoutSeconds: 5,
                 expiration: {
                   maxEntries: 60,
-                  maxAgeSeconds: 60 * 60 * 24,
+                  maxAgeSeconds: 60 * 60 * 2,
                 },
                 cacheableResponse: {
-                  statuses: [0, 200],
+                  statuses: [200],
                 },
+                plugins: [
+                  {
+                    cacheWillUpdate: async ({ response }: { response: Response }) => {
+                      const stamp = (self as unknown as {
+                        mausamStampResponse?: (r: Response, t: string, s: number) => Promise<Response | null>;
+                      }).mausamStampResponse;
+                      return stamp ? stamp(response, 'open-meteo', 60 * 60 * 2) : response;
+                    },
+                  },
+                ],
               },
             },
             // OpenStreetMap base map tiles for offline cartography continuity

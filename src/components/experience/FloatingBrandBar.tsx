@@ -78,7 +78,6 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
     setSurfaceTheme,
     displayProfile,
     setDisplayProfile,
-    togglePresentationMode,
     rendererMode,
     setRendererMode,
     mapProjection,
@@ -102,6 +101,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [remoteSearchResults, setRemoteSearchResults] = useState<LocationRecord[]>([]);
   const [isSearchingGlobal, setIsSearchingGlobal] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsAnchor, setSettingsAnchor] = useState<{ top: number; left: number } | null>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -147,21 +147,25 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
     if (!isSearchOpen || q.length < 2) {
       setRemoteSearchResults([]);
       setIsSearchingGlobal(false);
+      setSearchError(null);
       return;
     }
 
     let cancelled = false;
     const controller = new AbortController();
     setIsSearchingGlobal(true);
+    setSearchError(null);
 
     const timer = window.setTimeout(async () => {
       try {
         const merged = await searchGlobalLocationsAsync(q, controller.signal);
         if (!cancelled) {
           setRemoteSearchResults(merged.slice(0, 10));
+          setSearchError(null);
         }
-      } catch {
-        // Keep local matches silently on abort or offline network
+      } catch (err) {
+        if (cancelled || (err instanceof Error && err.name === 'AbortError')) return;
+        setSearchError('Global place search is temporarily unavailable. Showing local matches.');
       } finally {
         if (!cancelled) setIsSearchingGlobal(false);
       }
@@ -221,7 +225,12 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsSearchOpen(false);
-        setIsSettingsOpen(false);
+        setIsSettingsOpen((wasOpen) => {
+          if (wasOpen) {
+            window.requestAnimationFrame(() => settingsTriggerRef.current?.focus());
+          }
+          return false;
+        });
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -367,7 +376,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
         className={
           isExplore
             ? 'explore-obs-grid w-full'
-            : 'mausam-page min-h-[64px] py-2 flex flex-wrap items-center justify-between gap-2.5'
+            : 'mausam-page min-h-[60px] py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2'
         }
       >
         {/* Top-Left Zone: Brand Card (+ Mobile Menu) and Action Pills Row */}
@@ -467,11 +476,32 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                   }
                 }}
                 placeholder={`${locationPlaceholder} · Search world…`}
+                role="combobox"
+                aria-controls="inline-search-listbox"
+                aria-activedescendant={
+                  isSearchOpen && searchResults[highlightedIndex]
+                    ? `inline-search-option-${searchResults[highlightedIndex].id}`
+                    : undefined
+                }
                 aria-label="Search any country, state, district, city, town, village, airport, hospital, landmark, or coordinates worldwide"
                 aria-expanded={isSearchOpen}
                 aria-autocomplete="list"
-                className="w-full bg-transparent text-xs font-medium text-[var(--m-text-primary)] placeholder:text-[var(--m-text-secondary)] focus:outline-none truncate"
+                className="w-full min-w-0 bg-transparent text-xs font-medium text-[var(--m-text-primary)] placeholder:text-[var(--m-text-secondary)] focus:outline-none truncate"
               />
+              {searchQuery.length > 0 && !isSearchingGlobal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setRemoteSearchResults([]);
+                    setSearchError(null);
+                  }}
+                  aria-label="Clear search query"
+                  className="w-5 h-5 rounded-full flex items-center justify-center text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] cursor-pointer shrink-0 m-focus-ring"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
               {isSearchingGlobal && (
                 <Loader2 className="w-3.5 h-3.5 text-[var(--m-accent)] animate-spin shrink-0" />
               )}
@@ -518,11 +548,23 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                       Directory →
                     </button>
                   </div>
-                  <div role="listbox" className="max-h-72 overflow-y-auto py-1 scrollbar-thin">
+                  <div
+                    id="inline-search-listbox"
+                    role="listbox"
+                    aria-label="Search location suggestions"
+                    className="max-h-72 overflow-y-auto overscroll-contain py-1 scrollbar-thin"
+                  >
+                    {searchError && (
+                      <div role="status" className="px-3 py-1.5 text-[11px] text-[var(--m-watch)] border-b border-[var(--m-border)]">
+                        {searchError}
+                      </div>
+                    )}
                     {searchResults.length === 0 ? (
                       <div className="px-3 py-3 text-xs text-[var(--m-text-muted)]">
                         {isSearchingGlobal
                           ? 'Searching OpenStreetMap & global geocoder…'
+                          : searchError
+                          ? 'Could not reach the search provider. Try again shortly.'
                           : 'No matching place found. Try a city, village, airport, hospital, landmark, or coordinates.'}
                       </div>
                     ) : (
@@ -539,6 +581,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                         return (
                           <button
                             key={loc.id}
+                            id={`inline-search-option-${loc.id}`}
                             type="button"
                             role="option"
                             aria-selected={isActive}
@@ -662,6 +705,8 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                       {isSettingsOpen && settingsAnchor && (
                         <motion.div
                           ref={settingsPopoverRef}
+                          role="dialog"
+                          aria-label="Display and Accessibility Settings"
                           initial={{ opacity: 0, y: -6, scale: 0.97 }}
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           exit={{ opacity: 0, y: -4, scale: 0.97 }}
@@ -672,7 +717,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                             left: `${settingsAnchor.left}px`,
                             zIndex: 'var(--z-popover)',
                           }}
-                          className="w-[min(300px,calc(100vw-24px))] max-h-[calc(100dvh-96px)] overflow-y-auto spatial-hud-surface-elevated rounded-[12px] p-3.5 flex flex-col gap-3 text-xs border border-[#60A5FA]/35 bg-[#0C1220]/96 backdrop-blur-xl shadow-2xl pointer-events-auto"
+                          className="w-[min(300px,calc(100vw-24px))] max-h-[calc(100dvh-96px)] overflow-y-auto overscroll-contain spatial-hud-surface-elevated rounded-[12px] p-3.5 flex flex-col gap-3 text-xs border border-[#60A5FA]/35 bg-[#0C1220]/96 backdrop-blur-xl shadow-2xl pointer-events-auto"
                         >
                           <div className="flex items-center justify-between border-b border-[var(--m-border)] pb-2">
                             <span className="font-semibold text-[var(--m-text-primary)]">
@@ -748,6 +793,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                             <button
                               key={qt}
                               type="button"
+                              aria-pressed={qualityTier === qt}
                               onClick={() => setQualityTier(qt)}
                               className={`min-h-[32px] rounded text-[11px] capitalize font-medium border cursor-pointer m-focus-ring ${
                                 qualityTier === qt
@@ -843,11 +889,32 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                     }
                   }}
                   placeholder={`${locationPlaceholder} · Search world…`}
+                  role="combobox"
+                  aria-controls="explore-search-listbox"
+                  aria-activedescendant={
+                    isSearchOpen && searchResults[highlightedIndex]
+                      ? `explore-search-option-${searchResults[highlightedIndex].id}`
+                      : undefined
+                  }
                   aria-label="Search any country, state, district, city, town, village, airport, hospital, landmark, or coordinates worldwide"
                   aria-expanded={isSearchOpen}
                   aria-autocomplete="list"
-                  className="w-full bg-transparent text-xs font-medium text-[var(--m-text-primary)] placeholder:text-[var(--m-text-secondary)] focus:outline-none truncate"
+                  className="w-full min-w-0 bg-transparent text-xs font-medium text-[var(--m-text-primary)] placeholder:text-[var(--m-text-secondary)] focus:outline-none truncate"
                 />
+                {searchQuery.length > 0 && !isSearchingGlobal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setRemoteSearchResults([]);
+                      setSearchError(null);
+                    }}
+                    aria-label="Clear search query"
+                    className="w-5 h-5 rounded-full flex items-center justify-center text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] cursor-pointer shrink-0 m-focus-ring"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
                 {isSearchingGlobal && (
                   <Loader2 className="w-3.5 h-3.5 text-[#60A5FA] animate-spin shrink-0" />
                 )}
@@ -894,11 +961,23 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                         Directory →
                       </button>
                     </div>
-                    <div role="listbox" className="max-h-72 overflow-y-auto py-1 scrollbar-thin">
+                    <div
+                      id="explore-search-listbox"
+                      role="listbox"
+                      aria-label="Global location suggestions"
+                      className="max-h-72 overflow-y-auto overscroll-contain py-1 scrollbar-thin"
+                    >
+                      {searchError && (
+                        <div role="status" className="px-3 py-1.5 text-[11px] text-[var(--m-watch)] border-b border-[var(--m-border)]">
+                          {searchError}
+                        </div>
+                      )}
                       {searchResults.length === 0 ? (
                         <div className="px-3 py-3 text-xs text-[var(--m-text-muted)]">
                           {isSearchingGlobal
                             ? 'Searching OpenStreetMap & global geocoder…'
+                            : searchError
+                            ? 'Could not reach the search provider. Try again shortly.'
                             : 'No matching place found. Try a city, village, airport, landmark, or coordinates.'}
                         </div>
                       ) : (
@@ -915,6 +994,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                           return (
                             <button
                               key={loc.id}
+                              id={`explore-search-option-${loc.id}`}
                               type="button"
                               role="option"
                               aria-selected={isActive}
@@ -998,7 +1078,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
         {/* Top-Right Zone: Segmented Mode Switcher: Explore / Analyze / Classic */}
         <div
           ref={rightZoneRef}
-          className={isExplore ? 'explore-zone-right pointer-events-auto flex justify-end' : 'contents'}
+          className={isExplore ? 'explore-zone-right pointer-events-auto flex justify-end' : 'pointer-events-auto flex items-center shrink-0'}
         >
         <nav
           aria-label="MAUSAM Experience Mode"
@@ -1045,26 +1125,13 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
         </nav>
         </div>
 
-        {/* Right Cluster (Analyze / Classic modes only): Warnings Status, Ask MAUSAM, Settings & Help */}
+        {/* Right Cluster (Analyze / Classic modes only): Warnings Status, Ask MAUSAM & Settings */}
         {!isExplore && (
-        <div className="explore-actions-cluster pointer-events-auto flex items-center gap-1.5">
-          {isExplore && (
-            <button
-              type="button"
-              onClick={recenterWorld}
-              title="Reset Global World Map view (Shortcut: R)"
-              aria-label="Reset Global World Map view"
-              className="spatial-hud-surface rounded-full min-h-[36px] px-3 hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-[#60A5FA]" />
-              <span>World</span>
-            </button>
-          )}
-
+        <div className="explore-actions-cluster pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 min-w-0">
           <button
             type="button"
             onClick={() => setIsAlertDrawerOpen(true)}
-            className={`explore-alert-btn ${isExplore ? 'rounded-full min-h-[36px]' : 'rounded-[11px] min-h-[40px]'} px-3 inline-flex items-center gap-1.5 text-xs font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 ${alertSummary.tone} ${
+            className={`explore-alert-btn rounded-[11px] min-h-[40px] px-3 inline-flex items-center gap-1.5 text-xs font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 ${alertSummary.tone} ${
               alertSummary.hasSevere ? 'motion-safe:animate-pulse' : ''
             }`}
             title="Open SACHET / IMD Hazard Alerts"
@@ -1100,49 +1167,23 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
             type="button"
             id="header-ask-mausam-button"
             onClick={onOpenAskMausam}
-            className={`${
-              isExplore
-                ? 'spatial-hud-surface text-[#F8FAFC] rounded-full min-h-[36px]'
-                : 'bg-[var(--m-surface-1)] border border-[var(--m-border-strong)] text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] rounded-[11px] min-h-[40px]'
-            } px-3 inline-flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer m-focus-ring shrink-0`}
+            className="bg-[var(--m-surface-1)] border border-[var(--m-border-strong)] text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)] rounded-[11px] min-h-[40px] px-3 inline-flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer m-focus-ring shrink-0"
             title="Open Ask MAUSAM Brief"
           >
             <span className="text-[#60A5FA] whitespace-nowrap">Ask MAUSAM</span>
           </button>
 
-          <PWAInstallButton isExplore={isExplore} />
+          <PWAInstallButton isExplore={false} />
 
-          {/* Quick Projector / Presentation Mode Trigger on Laptop+ */}
-          <button
-            type="button"
-            id="header-presentation-mode-button"
-            onClick={togglePresentationMode}
-            aria-pressed={displayProfile === 'projector'}
-            title="Toggle Projector Presentation Mode"
-            className={`hidden lg:inline-flex items-center gap-1.5 ${isExplore ? 'rounded-full min-h-[36px]' : 'rounded-[11px] min-h-[40px]'} px-3 text-xs font-semibold border transition-colors cursor-pointer m-focus-ring shrink-0 whitespace-nowrap ${
-              displayProfile === 'projector'
-                ? 'bg-[#2563EB] text-[#F8FAFC] border-[#3B82F6] obs-glow-active'
-                : isExplore
-                ? 'spatial-hud-surface text-[#94A3B8] hover:text-[#F8FAFC]'
-                : 'bg-[var(--m-surface-1)] border-[var(--m-border)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:bg-[var(--m-surface-2)]'
-            }`}
-          >
-            <Presentation className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Present</span>
-          </button>
-
-          {/* Render & Accessibility Settings Popover */}
-          <div ref={settingsRef} className="relative">
+          {/* Render & Accessibility Settings Popover (includes Projector / Smart TV modes) */}
+          <div ref={settingsRef} className="relative shrink-0">
             <button
+              ref={settingsTriggerRef}
               type="button"
               onClick={() => setIsSettingsOpen((v) => !v)}
               aria-expanded={isSettingsOpen}
               aria-label="Visual quality, theme, screen display mode, 2D map fallback, and language settings"
-              className={`${
-                isExplore
-                  ? 'spatial-hud-surface rounded-full min-h-[36px] min-w-[36px]'
-                  : 'bg-[var(--m-surface-1)] border border-[var(--m-border)] hover:border-[var(--m-border-strong)] hover:bg-[var(--m-surface-2)] rounded-[11px] min-h-[44px] min-w-[44px] sm:min-h-[40px] sm:min-w-[40px]'
-              } flex items-center justify-center text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring`}
+              className="bg-[var(--m-surface-1)] border border-[var(--m-border)] hover:border-[var(--m-border-strong)] hover:bg-[var(--m-surface-2)] rounded-[11px] min-h-[40px] min-w-[40px] flex items-center justify-center text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
             >
               <SlidersHorizontal className="w-4 h-4" />
             </button>
@@ -1150,11 +1191,14 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
             <AnimatePresence>
               {isSettingsOpen && (
                 <motion.div
+                  ref={settingsPopoverRef}
+                  role="dialog"
+                  aria-label="Display and Accessibility Settings"
                   initial={{ opacity: 0, y: -6, scale: 0.97 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -4, scale: 0.97 }}
                   transition={{ duration: MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
-                  className="absolute right-0 top-12 w-[min(300px,calc(100vw-16px))] max-h-[calc(100dvh-84px)] overflow-y-auto spatial-hud-surface-elevated rounded-[11px] p-3.5 z-50 flex flex-col gap-3 text-xs"
+                  className="absolute right-0 top-12 w-[min(300px,calc(100vw-16px))] max-h-[calc(100dvh-84px)] overflow-y-auto overscroll-contain spatial-hud-surface-elevated rounded-[11px] p-3.5 z-50 flex flex-col gap-3 text-xs"
                 >
                   <div className="flex items-center justify-between border-b border-[var(--m-border)] pb-2">
                     <span className="font-semibold text-[var(--m-text-primary)]">
@@ -1307,6 +1351,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                         <button
                           key={qt}
                           type="button"
+                          aria-pressed={qualityTier === qt}
                           onClick={() => setQualityTier(qt)}
                           className={`min-h-[36px] sm:min-h-[32px] rounded text-[11px] capitalize font-medium border cursor-pointer m-focus-ring ${
                             qualityTier === qt
@@ -1356,18 +1401,6 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
               )}
             </AnimatePresence>
           </div>
-
-          {isExplore && (
-            <button
-              type="button"
-              onClick={openControlsGuide}
-              title="Observatory controls & guided tours (Shortcut: ?)"
-              aria-label="Open controls guide and guided tours"
-              className="spatial-hud-surface rounded-full min-h-[36px] min-w-[36px] flex items-center justify-center text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
-            >
-              <HelpCircle className="w-4 h-4" />
-            </button>
-          )}
         </div>
         )}
       </div>

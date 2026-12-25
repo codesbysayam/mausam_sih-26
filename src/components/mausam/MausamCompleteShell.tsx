@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import '../../styles/mausam-complete-ui.css';
+// mausam-complete-ui.css is loaded once globally in src/main.tsx
 
 export type WeatherLayerId = 'surface' | 'wind' | 'rain' | 'radar' | 'clouds' | 'mosdac';
 

@@ -213,7 +213,7 @@ async function fetchJsonWithTimeout(url: string, timeoutMs = 8000): Promise<any>
       signal: controller.signal,
       headers: {
         Accept: 'application/json',
-        'User-Agent': 'aistudio-build',
+        'User-Agent': 'MAUSAM-Observatory/1.0',
       },
     });
     if (!res.ok) {

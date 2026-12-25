@@ -1,3 +1,13 @@
+/*
+ * MAUSAM Stylesheet Cascade Order (authoritative global entry)
+ * Layer 1 — Tailwind v4 utility layer & theme tokens
+ * Layer 2 — Base & design tokens (mausam.css, mausam-tokens.css)
+ * Layer 3 — Shared UI & observatory shells (mausam-ui.css, mausam-observatory.css, motion.css)
+ * Layer 4 — Responsive layout & viewport hardening
+ * Layer 5 — Design system & map engines (global-map.css, MapLibre, Leaflet, map-system.css)
+ * Note: src/main.tsx appends mausam-force-ui.css, mausam-overhaul.css,
+ * mausam-complete-ui.css, and explore-workspace.css after this file.
+ */
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 @theme {
@@ -6,15 +16,19 @@
   --font-serif: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
+/* Layer 2: Base & Tokens */
 @import "./styles/mausam.css";
 @import "./styles/mausam-tokens.css";
+/* Layer 3: Shared UI & Observatory */
 @import "./styles/mausam-ui.css";
 @import "./styles/mausam-observatory.css";
 @import "./styles/motion.css";
+/* Layer 4: Responsive & Multi-device Hardening */
 @import "./styles/responsive-observatory.css";
 @import "./styles/viewport-hardening.css";
 @import "./styles/multi-device.css";
 @import "./styles/mausam-responsive-all-devices.css";
+/* Layer 5: Design System & Map Engines */
 @import "./styles/mausam-design-system.css";
 @import "./styles/global-map.css";
 @import "maplibre-gl/dist/maplibre-gl.css";
