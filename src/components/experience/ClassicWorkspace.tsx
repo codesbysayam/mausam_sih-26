@@ -483,12 +483,12 @@ export const ClassicWorkspace: React.FC<ClassicWorkspaceProps> = ({
                 </ul>
               )}
 
-              <div className="pt-3 border-t border-[var(--m-border)] flex items-center justify-between gap-2 text-[11px] font-mono text-[var(--m-text-muted)]">
-                <span>Region: {selectedLocation.state || 'India'}</span>
+              <div className="pt-3 border-t border-[var(--m-border)] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--m-text-muted)]">
+                <span className="min-w-0 break-words">Region: {selectedLocation.state || 'India'}</span>
                 <button
                   type="button"
                   onClick={() => onNavigateToAnalyze('warnings')}
-                  className="text-[var(--m-accent)] font-semibold hover:underline cursor-pointer"
+                  className="text-[var(--m-accent)] font-semibold hover:underline cursor-pointer whitespace-nowrap"
                 >
                   Inspect district bulletins
                 </button>
@@ -531,7 +531,13 @@ export const ClassicWorkspace: React.FC<ClassicWorkspaceProps> = ({
                 : 'Daily outlook not reported by source.'}
             </div>
           ) : (
-            <div className="mausam-table-wrapper">
+            <div
+              className="mausam-table-wrapper"
+              data-scroll-region="table"
+              role="region"
+              aria-label="7-day weather forecast table"
+              tabIndex={0}
+            >
               <table className="mausam-table">
                 <thead>
                   <tr>

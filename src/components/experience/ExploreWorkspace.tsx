@@ -423,6 +423,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         {/* Unobstructed Primary Atmospheric Observatory Map Stage */}
         <div
           ref={mapStageRef}
+          data-testid="map-stage"
           data-stage-width={stageSize?.width ?? undefined}
           data-stage-height={stageSize?.height ?? undefined}
           className="explore-map-stage"

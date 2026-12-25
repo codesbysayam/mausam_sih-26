@@ -6,7 +6,8 @@
  * Layer 4 — Responsive layout & viewport hardening
  * Layer 5 — Design system & map engines (global-map.css, MapLibre, Leaflet, map-system.css)
  * Note: src/main.tsx appends mausam-force-ui.css, mausam-overhaul.css,
- * mausam-complete-ui.css, and explore-workspace.css after this file.
+ * mausam-complete-ui.css, explore-workspace.css, and
+ * mausam-viewport-compatibility.css after this file.
  */
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));

@@ -120,7 +120,7 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
           )}
           <nav
             aria-label="Primary Meteorological Sections"
-            className="flex items-center flex-wrap gap-1 min-w-0 flex-1"
+            className="flex items-center flex-nowrap md:flex-wrap gap-1 min-w-0 flex-1 overflow-x-auto md:overflow-visible overscroll-x-contain pb-0.5 md:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {ANALYZE_TABS.map((t) => {
               const isActive = effectiveTab === t.id;
@@ -151,11 +151,11 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
           </nav>
 
           {/* Compact Provider Status & Spatial Map Trigger */}
-          <div className="hidden sm:flex items-center flex-wrap gap-2.5 shrink-0 ml-auto pl-3 border-l border-[var(--m-border)]">
+          <div className="hidden sm:flex items-center flex-wrap gap-2.5 min-w-0 max-w-full ml-auto lg:pl-3 lg:border-l lg:border-[var(--m-border)]">
             <button
               type="button"
               onClick={() => onNavigateTab('debug')}
-              className="flex items-center flex-wrap gap-2 text-[11px] font-mono text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer"
+              className="flex items-center flex-wrap gap-2 text-[11px] font-mono text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] transition-colors cursor-pointer min-w-0"
               title="Inspect live provider status and telemetry provenance"
             >
               {(['WEATHER', 'RADAR', 'SACHET'] as const).map((pid) => {

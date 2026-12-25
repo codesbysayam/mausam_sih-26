@@ -6,7 +6,7 @@
 // and React 19 concurrent-safe single-timer stepping.
 // ====================================================================
 
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Play, Pause, SkipBack, SkipForward, RotateCcw, Repeat } from 'lucide-react';
 import type { CurrentWeather, HourlyForecastItem } from '../../types';
 import type { RadarApiResponse } from '../../services/radarService';
@@ -59,6 +59,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
     setUseUtcClock,
   } = useExperience();
   const { reducedMotion } = useMausamMotion();
+  const [isScrubbing, setIsScrubbing] = useState(false);
 
   const series = useMemo(
     () => buildTimelineSeries(activeLayer, hourly, radarData, current),
@@ -193,8 +194,13 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
         source: series.source,
       };
 
-  const progressPercent =
-    totalSlots > 1 ? Math.round((safeIdx / (totalSlots - 1)) * 1000) / 10 : 100;
+  const progressRatio = totalSlots > 1 ? safeIdx / (totalSlots - 1) : 1;
+  const progressPercent = Math.round(progressRatio * 1000) / 10;
+  const scrubberTransition = reducedMotion
+    ? { duration: 0 }
+    : isScrubbing
+    ? { type: 'tween' as const, duration: 0.08, ease: 'linear' as const }
+    : { type: 'spring' as const, stiffness: 360, damping: 34, mass: 0.7 };
 
   if (totalSlots === 0) {
     return (
@@ -381,20 +387,47 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
             </span>
           )}
 
-          <input
-            type="range"
-            min={0}
-            max={Math.max(0, totalSlots - 1)}
-            value={safeIdx}
-            disabled={!canPlay}
-            onChange={(e) => {
-              setIsTimelinePlaying(false);
-              setTimelineIndex(Number(e.target.value));
-            }}
-            aria-label="Scrub atmospheric timeline"
-            style={{ '--slider-progress': `${progressPercent}%` } as React.CSSProperties}
-            className="explore-timeline-slider flex-1 min-w-0 cursor-pointer disabled:opacity-50 m-focus-ring"
-          />
+          <div
+            className="explore-timeline-scrubber flex-1 min-w-0"
+            data-scrubbing={isScrubbing ? 'true' : 'false'}
+            data-disabled={!canPlay ? 'true' : 'false'}
+          >
+            <div className="explore-timeline-scrubber-track" aria-hidden="true">
+              <motion.div
+                className="explore-timeline-scrubber-fill"
+                initial={false}
+                animate={{ scaleX: progressRatio }}
+                transition={scrubberTransition}
+              />
+            </div>
+            <motion.div
+              aria-hidden="true"
+              className="explore-timeline-scrubber-thumb"
+              initial={false}
+              animate={{ left: `${progressPercent}%` }}
+              transition={scrubberTransition}
+            />
+            <input
+              type="range"
+              min={0}
+              max={Math.max(0, totalSlots - 1)}
+              value={safeIdx}
+              disabled={!canPlay}
+              data-timeline-scrubber="true"
+              onPointerDown={() => setIsScrubbing(true)}
+              onPointerUp={() => setIsScrubbing(false)}
+              onPointerCancel={() => setIsScrubbing(false)}
+              onBlur={() => setIsScrubbing(false)}
+              onChange={(e) => {
+                setIsTimelinePlaying(false);
+                setTimelineIndex(Number(e.target.value));
+              }}
+              aria-label="Scrub atmospheric timeline"
+              aria-valuetext={`${activeLabel.time} (${activeLabel.kind})`}
+              style={{ '--slider-progress': `${progressPercent}%` } as React.CSSProperties}
+              className="explore-timeline-slider w-full cursor-pointer disabled:opacity-50 m-focus-ring"
+            />
+          </div>
 
           {totalSlots > 1 && lastFrame && (
             <span className="text-[10px] font-mono tabular-nums text-[var(--m-text-muted)] shrink-0 whitespace-nowrap hidden sm:inline">

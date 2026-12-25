@@ -184,6 +184,60 @@
 }
 
 /* Custom Sleek Observatory Range Scrubber for ForecastTimeline */
+.explore-timeline-scrubber {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 22px;
+  touch-action: pan-x;
+}
+
+.explore-timeline-scrubber-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.explore-timeline-scrubber-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb 0%, #3b82f6 65%, #60a5fa 100%);
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.explore-timeline-scrubber-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #3b82f6;
+  border: 2px solid #05080f;
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.6), 0 0 12px rgba(37, 99, 235, 0.55);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: box-shadow 140ms ease, width 140ms ease, height 140ms ease;
+  will-change: left, transform;
+}
+
+.explore-timeline-scrubber:hover .explore-timeline-scrubber-thumb,
+.explore-timeline-scrubber[data-scrubbing="true"] .explore-timeline-scrubber-thumb {
+  width: 14px;
+  height: 14px;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.28), 0 0 16px rgba(37, 99, 235, 0.7);
+}
+
+.explore-timeline-scrubber[data-disabled="true"] .explore-timeline-scrubber-thumb,
+.explore-timeline-scrubber[data-disabled="true"] .explore-timeline-scrubber-fill {
+  opacity: 0.45;
+}
+
 .explore-timeline-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -197,6 +251,38 @@
     rgba(148, 163, 184, 0.22) 100%
   );
   outline: none;
+}
+
+/* When layered inside .explore-timeline-scrubber, keep native input interactive & accessible while visual fill/thumb animate smoothly */
+.explore-timeline-scrubber .explore-timeline-slider {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: transparent;
+  z-index: 2;
+}
+
+.explore-timeline-scrubber .explore-timeline-slider::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.explore-timeline-scrubber .explore-timeline-slider::-moz-range-track,
+.explore-timeline-scrubber .explore-timeline-slider::-moz-range-progress {
+  background: transparent;
+}
+
+.explore-timeline-scrubber .explore-timeline-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .explore-timeline-slider::-webkit-slider-thumb {
@@ -236,6 +322,13 @@
   border: 2px solid #05080f;
   box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.6), 0 0 12px rgba(37, 99, 235, 0.55);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .explore-timeline-scrubber-thumb,
+  .explore-timeline-scrubber-fill {
+    transition: none !important;
+  }
 }
 
 /* Royal-Blue & Amber Observatory Marker Styling */

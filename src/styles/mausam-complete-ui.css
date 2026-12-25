@@ -242,7 +242,7 @@ optgroup {
 /* Main Unified Shell Layout (used by MausamCompleteShell) */
 .mc-shell {
   position: relative;
-  width: 100vw;
+  width: 100%;
   height: 100dvh;
   overflow: hidden;
   background: var(--bg-void);

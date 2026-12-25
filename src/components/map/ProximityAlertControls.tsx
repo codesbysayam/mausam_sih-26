@@ -104,6 +104,7 @@ export const ProximityAlertControls: React.FC<ProximityAlertControlsProps> = ({
               transition={{ duration: MOTION_DURATION.FAST, ease: MOTION_EASE.ENTRANCE }}
               className="mt-2 w-[min(310px,calc(100vw-32px))] bg-[#101820]/96 border border-[#354653] rounded-xl p-3.5 shadow-2xl text-[#F5F3ED] flex flex-col gap-3"
               role="dialog"
+              data-popover="true"
               aria-label="Radar Proximity Alert Settings"
             >
               <div className="flex items-center justify-between border-b border-white/10 pb-2">
@@ -115,7 +116,7 @@ export const ProximityAlertControls: React.FC<ProximityAlertControlsProps> = ({
                   type="button"
                   onClick={() => setIsOpen(false)}
                   aria-label="Close proximity alert settings"
-                  className="w-7 h-7 rounded-md flex items-center justify-center text-[#A6B0B9] hover:text-white hover:bg-white/10 cursor-pointer"
+                  className="min-w-[36px] min-h-[36px] rounded-md flex items-center justify-center text-[#A6B0B9] hover:text-white hover:bg-white/10 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>

@@ -27,7 +27,13 @@ export function DataTable<T>({
   return (
     <div className="mausam-table-container w-full min-w-0">
       {/* Desktop / Tablet View: Tabular Layout */}
-      <div className="hidden md:block overflow-x-auto w-full">
+      <div
+        className="hidden md:block overflow-x-auto w-full"
+        data-scroll-region="table"
+        role="region"
+        aria-label="Data table"
+        tabIndex={0}
+      >
         <table className="mausam-table">
           <thead>
             <tr>

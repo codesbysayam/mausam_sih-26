@@ -706,6 +706,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                         <motion.div
                           ref={settingsPopoverRef}
                           role="dialog"
+                          data-popover="true"
                           aria-label="Display and Accessibility Settings"
                           initial={{ opacity: 0, y: -6, scale: 0.97 }}
                           animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -1193,6 +1194,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 <motion.div
                   ref={settingsPopoverRef}
                   role="dialog"
+                  data-popover="true"
                   aria-label="Display and Accessibility Settings"
                   initial={{ opacity: 0, y: -6, scale: 0.97 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
