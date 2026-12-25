@@ -1049,8 +1049,8 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 aria-pressed={rendererMode === '3d' && mapProjection === 'globe'}
                 className={`min-h-[28px] px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap transition-colors ${
                   rendererMode === '3d' && mapProjection === 'globe'
-                    ? 'bg-[#2563EB] text-[#F8FAFC] obs-glow-active'
-                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                    ? 'bg-[var(--mausam-accent-strong)] text-[var(--mausam-on-accent)]'
+                    : 'text-[var(--mausam-text-secondary)] hover:text-[var(--mausam-text)]'
                 }`}
               >
                 <Globe2 className="w-3.5 h-3.5" />
@@ -1065,8 +1065,8 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 aria-pressed={rendererMode === '3d' && mapProjection === 'mercator'}
                 className={`min-h-[28px] px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer m-focus-ring whitespace-nowrap transition-colors ${
                   rendererMode === '3d' && mapProjection === 'mercator'
-                    ? 'bg-[#2563EB] text-[#F8FAFC] obs-glow-active'
-                    : 'text-[#94A3B8] hover:text-[#F8FAFC]'
+                    ? 'bg-[var(--mausam-accent-strong)] text-[var(--mausam-on-accent)]'
+                    : 'text-[var(--mausam-text-secondary)] hover:text-[var(--mausam-text)]'
                 }`}
               >
                 <MapIcon className="w-3.5 h-3.5" />
@@ -1115,7 +1115,7 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                     transition={MOTION_SPRING.INDICATOR}
                     aria-hidden="true"
                     className={`absolute inset-0 rounded-full z-0 ${
-                      isExplore ? 'bg-[#2563EB] obs-glow-active' : 'bg-[var(--m-accent)]'
+                      isExplore ? 'bg-[var(--mausam-accent-strong)]' : 'bg-[var(--mausam-accent)]'
                     }`}
                   />
                 )}

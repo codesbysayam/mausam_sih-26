@@ -290,7 +290,8 @@ export class ImdProvider implements CycloneProvider {
   }
 
   /**
-   * Fetches active systems without fabricating static HTML scrapes
+   * Fetches active systems without fabricating static HTML scrapes.
+   * Remains empty until a structured JSON/XML disturbance feed parser is configured.
    */
   public async fetchSystems(signal?: AbortSignal): Promise<WeatherSystemEvent[]> {
     try {
@@ -298,13 +299,13 @@ export class ImdProvider implements CycloneProvider {
         method: 'GET',
         headers: {
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'User-Agent': 'Mausam-Atmospheric-Platform/3.0 (IMD Validator)',
+          'User-Agent': 'MAUSAM-Atmospheric-Intelligence/1.0 (+https://mausamgovt.vercel.app)',
         },
         signal,
       });
 
       this.validateHttpStatus(res.status, res.statusText);
-      // No structured JSON disturbance feed returned on public HTML portal
+      // Public HTML portal does not expose a verified structured disturbance feed.
       return [];
     } catch (err: any) {
       if (err.name === 'AbortError') throw err;
@@ -314,29 +315,25 @@ export class ImdProvider implements CycloneProvider {
   }
 
   /**
-   * Fetches latest official cyclone bulletin
+   * Fetches latest official cyclone bulletin.
+   * Returns null when the RSMC homepage returns HTML without a verified parseable bulletin.
    */
   public async fetchLatestBulletin(signal?: AbortSignal): Promise<any | null> {
     try {
       const res = await fetch(this.rsmcUrl, {
         method: 'GET',
         headers: {
-          Accept: 'text/html,*/*',
-          'User-Agent': 'Mausam-Atmospheric-Platform/3.0',
+          Accept: 'application/json, application/xml, text/xml, text/html;q=0.5, */*;q=0.1',
+          'User-Agent': 'MAUSAM-Atmospheric-Intelligence/1.0 (+https://mausamgovt.vercel.app)',
         },
         signal,
       });
 
       this.validateHttpStatus(res.status, res.statusText);
 
-      return {
-        bulletinNo: 'SEA-AREA-BULLETIN-01',
-        issuedAt: new Date().toISOString(),
-        seaAreaStatus: 'NO STORM WARNING',
-        hasActiveStormWarning: false,
-        summary: 'NO STORM WARNING for Indian coasts. Moderate to rough sea conditions over Northeast Bay of Bengal.',
-        verifiedBy: 'Regional Specialized Meteorological Centre (RSMC) New Delhi',
-      };
+      // Do not treat an accessible RSMC HTML homepage as proof of a verified cyclone bulletin
+      // or fabricate a "NO STORM WARNING" status.
+      return null;
     } catch (err: any) {
       if (err.name === 'AbortError') throw err;
       return null;

@@ -37,7 +37,11 @@ export class ImdPublicProvider implements CycloneProvider {
     return true; // Always usable for public governmental surveillance
   }
 
-  private async fetchWithTimeout(url: string, timeoutMs = 6000, signal?: AbortSignal): Promise<{ ok: boolean; status: number; text: string }> {
+  private async fetchWithTimeout(
+    url: string,
+    timeoutMs = 6000,
+    signal?: AbortSignal
+  ): Promise<{ ok: boolean; status: number; text: string; contentType: string | null; error?: string }> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -50,16 +54,38 @@ export class ImdPublicProvider implements CycloneProvider {
       const res = await fetch(url, {
         method: 'GET',
         headers: {
-          Accept: 'text/html,application/xhtml+xml,application/xml,text/xml,*/*',
-          'User-Agent': 'Mozilla/5.0 (compatible; MausamBot/3.0; +https://mausam.imd.gov.in)',
+          Accept: 'application/rss+xml, application/xml, text/xml, text/html;q=0.5, */*;q=0.1',
+          'User-Agent': 'MAUSAM-Atmospheric-Intelligence/1.0 (+https://mausamgovt.vercel.app)',
         },
         signal: controller.signal,
       });
 
+      const contentType = res.headers?.get?.('content-type') || null;
       const text = await res.text();
-      return { ok: res.ok, status: res.status, text };
-    } catch {
-      return { ok: false, status: 0, text: '' };
+      return {
+        ok: res.ok,
+        status: res.status,
+        text,
+        contentType,
+        error: res.ok ? undefined : `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`,
+      };
+    } catch (err: unknown) {
+      const isAbort =
+        (err instanceof Error && err.name === 'AbortError') ||
+        (typeof DOMException !== 'undefined' &&
+          err instanceof DOMException &&
+          err.name === 'AbortError');
+      return {
+        ok: false,
+        status: 0,
+        text: '',
+        contentType: null,
+        error: isAbort
+          ? `Request timed out after ${timeoutMs}ms`
+          : err instanceof Error
+          ? err.message
+          : 'Network error',
+      };
     } finally {
       clearTimeout(timeout);
       if (signal) {
@@ -76,27 +102,28 @@ export class ImdPublicProvider implements CycloneProvider {
   public async fetchLatestBulletin(signal?: AbortSignal): Promise<PublicBulletinMeta | null> {
     const rsmcRes = await this.fetchWithTimeout(this.rsmcUrl, 5000, signal);
     if (!rsmcRes.ok) return null;
-    const nowIso = new Date().toISOString();
-    const validUntil = new Date(Date.now() + 6 * 3600 * 1000).toISOString();
-    return {
-      bulletinId: `IMD-RSMC-SEA-${nowIso.slice(0, 10)}`,
-      source: 'IMD RSMC New Delhi',
-      issuedAt: nowIso,
-      validUntil,
-      headline: 'NO STORM WARNING FOR INDIAN COASTS',
-      text: 'Routine synoptic surveillance active over Bay of Bengal and Arabian Sea. Refer to official RSMC New Delhi bulletins for updates.',
-      hasActiveStormWarning: false,
-    };
+    // Do not treat an accessible RSMC HTML homepage as proof of a verified cyclone bulletin
+    // or fabricate a "NO STORM WARNING" status.
+    return null;
   }
 
   public async fetchWarnings(signal?: AbortSignal): Promise<unknown> {
     const sachetRes = await this.fetchWithTimeout(this.sachetRssUrl, 5000, signal);
-    const parsedCount = sachetRes.ok ? (sachetRes.text.match(/<item\b/gi) || []).length : 0;
+    const contentType = (sachetRes.contentType || '').toLowerCase();
+    const isXmlFeed =
+      sachetRes.ok &&
+      !contentType.includes('text/html') &&
+      /<(?:rss|feed)\b/i.test(sachetRes.text) &&
+      /<\/(?:rss|feed)\s*>/i.test(sachetRes.text);
+    const parsedCount = isXmlFeed ? (sachetRes.text.match(/<item\b/gi) || []).length : 0;
     return {
       source: 'NDMA SACHET & IMD CAP',
       fetchedAt: new Date().toISOString(),
       rawAlertsCount: parsedCount,
-      status: sachetRes.ok ? 'LIVE' : 'UNAVAILABLE',
+      status: isXmlFeed ? 'LIVE' : 'UNAVAILABLE',
+      error: isXmlFeed
+        ? null
+        : sachetRes.error || 'SACHET endpoint did not return a valid RSS/XML document.',
     };
   }
 }

@@ -22,8 +22,10 @@
   "dependencies": {
     "@svg-maps/india": "^2.0.0",
     "@tailwindcss/vite": "^4.1.14",
+    "@types/pdf-parse": "^1.1.5",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^5.0.4",
+    "cheerio": "^1.2.0",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "gsap": "^3.15.1",
@@ -32,6 +34,7 @@
     "lucide-react": "^0.546.0",
     "maplibre-gl": "^6.19.0",
     "motion": "^12.23.24",
+    "pdf-parse": "^2.4.5",
     "pg": "^8.23.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",

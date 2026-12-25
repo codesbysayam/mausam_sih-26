@@ -130,7 +130,7 @@ export const FirstVisitGuide: React.FC = () => {
               aria-modal="true"
               aria-labelledby="mausam-controls-guide-title"
               tabIndex={-1}
-              className="mausam-dialog-panel spatial-hud-surface-elevated border border-[var(--m-border-strong)] bg-[#090D1A]/96 text-[var(--m-text-primary)] shadow-2xl"
+              className="mausam-dialog-panel rounded-[18px] border border-[var(--mausam-border)] bg-[var(--mausam-surface-2)] text-[var(--mausam-text)] shadow-[var(--mausam-shadow-dialog)]"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Fixed Dialog Header */}
@@ -267,21 +267,21 @@ export const FirstVisitGuide: React.FC = () => {
               </div>
 
               {/* Sticky/Reachable Dialog Footer */}
-              <div className="mausam-dialog-footer px-4 sm:px-5 py-3 border-t border-[var(--m-border)] bg-[#070B14]/88 items-center justify-between gap-2 shrink-0">
+              <div className="mausam-dialog-footer px-4 sm:px-5 py-3 border-t border-[var(--mausam-border)] bg-[var(--mausam-surface-1)] items-center justify-between gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     dismissControlsGuide();
                     setMode('classic');
                   }}
-                  className="text-xs text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] underline cursor-pointer min-h-[40px] sm:min-h-[34px] m-focus-ring rounded px-1"
+                  className="text-xs text-[var(--mausam-text-muted)] hover:text-[var(--mausam-text)] underline cursor-pointer min-h-[40px] sm:min-h-[34px] m-focus-ring rounded px-1"
                 >
                   Switch to Classic Accessible View
                 </button>
                 <button
                   type="button"
                   onClick={dismissControlsGuide}
-                  className="px-4 min-h-[42px] sm:min-h-[36px] rounded-[8px] bg-[#2563EB] hover:bg-[#3B82F6] text-[#F8FAFC] text-xs font-bold transition-colors cursor-pointer m-focus-ring"
+                  className="px-4 min-h-[42px] sm:min-h-[36px] rounded-[10px] bg-[var(--mausam-accent-strong)] hover:bg-[var(--mausam-accent-hover)] text-[var(--mausam-on-accent)] text-xs font-bold transition-colors cursor-pointer m-focus-ring"
                 >
                   Resume Exploring
                 </button>

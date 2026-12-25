@@ -1,6 +1,17 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { cycloneLiveDataService } from '../services/CycloneLiveDataService';
-import type { CyclonePayload } from '../types/cyclone';
+import type { CycloneGatewayHealthResponse, CyclonePayload } from '../types/cyclone';
+
+function summarizeProviderError(payload: CyclonePayload): string {
+  const ph = payload.providerHealth;
+  const messages = [ph?.imdCyclone?.error, ph?.imdWarnings?.error, ph?.sachet?.error].filter(
+    (m): m is string => typeof m === 'string' && m.trim().length > 0
+  );
+  if (messages.length > 0) {
+    return Array.from(new Set(messages)).join(' · ');
+  }
+  return 'Cyclone live feed unavailable. Verified synoptic status could not be confirmed.';
+}
 
 /**
  * Shared React hook delegating exclusively to the canonical CycloneLiveDataService.
@@ -16,6 +27,7 @@ export function useCyclone() {
   );
   const [fetchedAt, setFetchedAt] = useState<string | null>(cached?.lastSync || null);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [gatewayHealth, setGatewayHealth] = useState<CycloneGatewayHealthResponse | null>(null);
 
   const mountedRef = useRef(true);
 
@@ -26,10 +38,7 @@ export function useCyclone() {
     setStale(status === 'CACHED');
 
     if (status === 'UNAVAILABLE' || status === 'ERROR') {
-      setError(
-        payload.providerHealth?.imdCyclone?.error ||
-          'Cyclone live feed unavailable. Verified synoptic status could not be confirmed.'
-      );
+      setError(summarizeProviderError(payload));
     } else {
       setError(null);
     }
@@ -44,7 +53,7 @@ export function useCyclone() {
         applyPayload(payload);
       } catch (err: any) {
         if (!mountedRef.current) return;
-        setError(err?.message || 'Error connecting to IMD RSMC Cyclone center');
+        setError(err?.message || 'Error connecting to MAUSAM cyclone API gateway');
       } finally {
         if (mountedRef.current) {
           setLoading(false);
@@ -54,6 +63,14 @@ export function useCyclone() {
     },
     [applyPayload]
   );
+
+  const checkGatewayHealth = useCallback(async () => {
+    const health = await cycloneLiveDataService.fetchGatewayHealth();
+    if (mountedRef.current) {
+      setGatewayHealth(health);
+    }
+    return health;
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -78,6 +95,8 @@ export function useCyclone() {
     stale,
     fetchedAt,
     isRefreshing,
+    gatewayHealth,
+    checkGatewayHealth,
     refresh: () => fetchData(true),
   };
 }

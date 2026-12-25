@@ -75,7 +75,7 @@ export const CycloneHeader: React.FC<CycloneHeaderProps> = ({
           hour12: false,
           timeZone: 'Asia/Kolkata',
         }) + ' IST'
-      : 'Feed Unreachable';
+      : 'Unverified';
 
   const renderProviderChip = (health: CycloneProviderHealth, label: string) => {
     const prov = mapProviderToProvenance(health.status);

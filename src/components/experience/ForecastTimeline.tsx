@@ -267,10 +267,10 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
               aria-label={
                 isTimelinePlaying ? 'Pause atmospheric playback' : 'Play atmospheric playback'
               }
-              className={`ms-kinetic-trigger w-9 h-8 sm:w-8 sm:h-7 rounded-md flex items-center justify-center hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity cursor-pointer m-focus-ring ${
+              className={`ms-kinetic-trigger w-9 h-8 sm:w-8 sm:h-7 rounded-md flex items-center justify-center hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer m-focus-ring ${
                 isTimelinePlaying
-                  ? 'bg-[#F59E0B] text-[#05080F]'
-                  : 'bg-[#2563EB] text-[#F8FAFC] obs-glow-active'
+                  ? 'bg-[var(--mausam-warning)] text-[#070b14]'
+                  : 'bg-[var(--mausam-accent-strong)] hover:bg-[var(--mausam-accent-hover)] text-[var(--mausam-on-accent)]'
               }`}
             >
               {isTimelinePlaying ? (
@@ -336,7 +336,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
                         layoutId={reducedMotion ? undefined : 'mausam-timeline-speed-pill'}
                         transition={MOTION_SPRING.INDICATOR}
                         aria-hidden="true"
-                        className="absolute inset-0 rounded-[4px] bg-[#2563EB] obs-glow-active -z-10"
+                        className="absolute inset-0 rounded-[4px] bg-[var(--mausam-accent-strong)] -z-10"
                       />
                     )}
                     {spd}×
@@ -351,12 +351,12 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
             <span
               className={`px-1.5 py-0.5 rounded-[5px] text-[9px] font-mono font-semibold tracking-[0.05em] shrink-0 border whitespace-nowrap ${
                 activeLabel.kind === 'OBSERVED'
-                  ? 'bg-[#3B82F6]/16 text-[#93C5FD] border-[#3B82F6]/40'
+                  ? 'bg-[var(--mausam-accent-soft)] text-[var(--mausam-accent)] border-[var(--mausam-border-active)]'
                   : activeLabel.kind === 'NOWCAST'
-                  ? 'bg-[#F59E0B]/16 text-[#FCD34D] border-[#F59E0B]/40'
+                  ? 'bg-[var(--mausam-warning-soft)] text-[var(--mausam-warning)] border-[var(--mausam-warning)]/40'
                   : activeLabel.kind === 'UNAVAILABLE'
-                  ? 'bg-[#070B14] text-[#64748B] border-[var(--m-border)]'
-                  : 'bg-[#3B82F6]/16 text-[#93C5FD] border-[#3B82F6]/35'
+                  ? 'bg-[var(--mausam-surface-inset)] text-[var(--mausam-text-muted)] border-[var(--mausam-border)]'
+                  : 'bg-[var(--mausam-accent-soft)] text-[var(--mausam-accent)] border-[var(--mausam-border-active)]'
               }`}
             >
               {activeLabel.kind}
@@ -382,7 +382,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
         {/* Row 2: Aligned Start/End Anchors, Custom Scrubber Track, Model Switcher & UTC Toggle */}
         <div className="flex items-center gap-x-2 gap-y-1 flex-wrap sm:flex-nowrap min-w-0">
           {totalSlots > 1 && firstFrame && (
-            <span className="text-[10px] font-mono font-semibold tabular-nums text-[#60A5FA] shrink-0 whitespace-nowrap">
+            <span className="text-[10px] font-mono font-semibold tabular-nums text-[var(--mausam-accent)] shrink-0 whitespace-nowrap">
               {formatFrameClock(firstFrame)}
             </span>
           )}
@@ -445,10 +445,10 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
             onChange={(e) => setForecastModel(e.target.value as ForecastModelId)}
             aria-label="Forecast model"
             title={`Active forecast model: ${activeModelMeta.label}`}
-            className="min-h-[24px] px-1.5 rounded-md bg-[#060A14] border border-[#94A3B8]/20 text-[10px] font-mono font-medium text-[#F8FAFC] hover:border-[#3B82F6]/50 focus:outline-none focus:border-[#3B82F6] cursor-pointer shrink-0 m-focus-ring"
+            className="min-h-[24px] px-1.5 rounded-md bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[10px] font-mono font-medium text-[var(--mausam-text)] hover:border-[var(--mausam-border-active)] focus:outline-none focus:border-[var(--mausam-accent)] cursor-pointer shrink-0 m-focus-ring"
           >
             {FORECAST_MODEL_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id} className="bg-[#0C1220] text-[#F8FAFC]">
+              <option key={opt.id} value={opt.id} className="bg-[var(--mausam-surface-1)] text-[var(--mausam-text)]">
                 {opt.shortLabel}
               </option>
             ))}
@@ -461,8 +461,8 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
             title={useUtcClock ? 'Showing UTC time — click for local time' : 'Showing local time — click for UTC'}
             className={`min-h-[24px] px-1.5 rounded-md border text-[9.5px] font-mono font-semibold tracking-wider shrink-0 cursor-pointer transition-colors m-focus-ring ${
               useUtcClock
-                ? 'bg-[#2563EB]/25 text-[#93C5FD] border-[#3B82F6]/50'
-                : 'bg-[#060A14] text-[#A6B0C3] border-[#94A3B8]/20 hover:text-[#F8FAFC]'
+                ? 'bg-[var(--mausam-accent-soft)] text-[var(--mausam-accent)] border-[var(--mausam-border-active)]'
+                : 'bg-[var(--mausam-surface-inset)] text-[var(--mausam-text-secondary)] border-[var(--mausam-border)] hover:text-[var(--mausam-text)]'
             }`}
           >
             {useUtcClock ? 'UTC' : 'LOC'}

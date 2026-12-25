@@ -495,7 +495,7 @@
 
   .explore-brand-bar[data-experience='explore'] .explore-obs-grid {
     display: grid !important;
-    grid-template-columns: minmax(0, auto) minmax(220px, 1fr) minmax(0, auto) !important;
+    grid-template-columns: max-content minmax(0, 1fr) max-content !important;
     grid-template-areas:
       'left center right'
       'actions actions actions' !important;
@@ -507,28 +507,33 @@
 
   .explore-brand-bar[data-experience='explore'] .explore-zone-left {
     grid-area: left;
+    flex: 0 0 auto;
     flex-direction: row !important;
     align-items: center !important;
     gap: 6px !important;
     min-width: 0;
-    overflow: hidden;
+    overflow: visible;
+    white-space: nowrap;
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-zone-center {
     grid-area: center;
     display: flex !important;
     flex-direction: row !important;
+    flex-wrap: nowrap !important;
     align-items: center !important;
     justify-content: center !important;
     gap: 6px !important;
     width: 100%;
     min-width: 0;
+    max-width: 100%;
+    overflow: visible;
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-search-wrapper {
-    flex: 1 1 180px !important;
+    flex: 1 1 0% !important;
     max-width: 440px !important;
-    min-width: 140px !important;
+    min-width: 120px !important;
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-search-wrapper > div {
@@ -536,7 +541,10 @@
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-projection-group {
-    flex: 0 0 auto;
+    flex: 0 0 auto !important;
+    display: inline-flex;
+    flex-wrap: nowrap;
+    white-space: nowrap;
     padding: 2px;
   }
 
@@ -545,6 +553,8 @@
     padding-left: 0.65rem;
     padding-right: 0.65rem;
     font-size: 11px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-zone-actions {
@@ -578,9 +588,18 @@
 
   .explore-brand-bar[data-experience='explore'] .explore-zone-right {
     grid-area: right;
+    flex: 0 0 auto;
     justify-content: flex-end !important;
     min-width: 0;
-    overflow: hidden;
+    overflow: visible;
+    white-space: nowrap;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-mode-switcher {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 
   .explore-brand-bar[data-experience='explore'] .explore-mode-switcher button {
@@ -588,6 +607,8 @@
     padding-left: 0.75rem !important;
     padding-right: 0.75rem !important;
     font-size: 11.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .explore-brand-bar[data-experience='explore'] .obs-brand-sub-label {
@@ -804,11 +825,32 @@
   }
 }
 
-/* Compact Laptop / 4:3 Desktop (900px–1199px): tighter side rails protect central globe */
+/* Compact Laptop / 4:3 Desktop (900px–1199px): tighter side rails & header controls protect central globe and prevent overlap */
 @media (min-width: 900px) and (max-width: 1199px) and (min-height: 541px) {
   :root {
     --explore-left-rail-w: clamp(192px, 19.5vw, 224px);
     --explore-right-hud-w: clamp(220px, 22vw, 258px);
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-obs-grid {
+    gap: 6px 8px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-search-wrapper {
+    min-width: 110px !important;
+    max-width: 360px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-projection-group button {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    font-size: 10.5px;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-mode-switcher button {
+    padding-left: 0.6rem !important;
+    padding-right: 0.6rem !important;
+    font-size: 11px;
   }
 }
 
@@ -817,6 +859,14 @@
   :root {
     --explore-left-rail-w: clamp(216px, 17.5vw, 246px);
     --explore-right-hud-w: clamp(248px, 20vw, 286px);
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-obs-grid {
+    gap: 8px 12px !important;
+  }
+
+  .explore-brand-bar[data-experience='explore'] .explore-search-wrapper {
+    max-width: 460px !important;
   }
 }
 

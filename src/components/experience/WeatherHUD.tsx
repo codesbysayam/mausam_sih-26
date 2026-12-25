@@ -628,9 +628,9 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             )}
 
             {/* Primary Temperature & Condition */}
-            <div className="flex items-baseline justify-between gap-2 pb-1 border-b border-[var(--border-subtle)]">
+            <div className="flex items-baseline justify-between gap-2 pb-1 border-b border-[var(--mausam-border)]">
               <div
-                className="md-display text-[28px] font-bold text-[#F8FAFC] tabular-nums leading-none"
+                className="md-display text-[28px] font-bold text-[var(--mausam-text)] tabular-nums leading-none"
                 style={{ fontFamily: 'var(--font-display)' }}
               >
                 {hasValidTemp ? (
@@ -640,12 +640,12 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 )}
               </div>
               <div className="text-right min-w-0">
-                <div className="text-[11.5px] font-medium text-[#E2E8F0] truncate">
+                <div className="text-[11.5px] font-medium text-[var(--mausam-text)] truncate">
                   {displayCond}
                   {displayFeelsLike !== null ? (
-                    <span className="text-[var(--ink-secondary)]">
+                    <span className="text-[var(--mausam-text-secondary)]">
                       {' · Feels '}
-                      <strong className="md-mono font-semibold text-[#F8FAFC]">
+                      <strong className="md-mono font-semibold text-[var(--mausam-text)]">
                         {Math.round(displayFeelsLike)}°
                       </strong>
                     </span>
@@ -753,16 +753,16 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
 
             {/* Next 60-Min Micro-Forecast Strip (15-min intervals from Open-Meteo) */}
             {minuteWeather && minuteWeather.next15MinSteps.length > 0 && (
-              <div className="pt-2 border-t border-[var(--m-border)]">
+              <div className="pt-2 border-t border-[var(--mausam-border)]">
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-[9.5px] font-mono uppercase tracking-wider text-[#60A5FA]">
+                  <span className="text-[9.5px] font-mono uppercase tracking-wider text-[var(--mausam-accent)]">
                     Next 60-Min (15m Steps)
                   </span>
                   <button
                     type="button"
                     aria-expanded={showFullMinuteDetails}
                     onClick={() => setShowFullMinuteDetails((v) => !v)}
-                    className="text-[9.5px] font-mono text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] cursor-pointer m-focus-ring rounded px-1"
+                    className="text-[9.5px] font-mono text-[var(--mausam-text-secondary)] hover:text-[var(--mausam-text)] cursor-pointer m-focus-ring rounded px-1"
                   >
                     {showFullMinuteDetails ? 'Hide details ▲' : 'Full AQI & Sky ▼'}
                   </button>
@@ -771,13 +771,13 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   {minuteWeather.next15MinSteps.map((step, idx) => (
                     <div
                       key={`${step.time}-${idx}`}
-                      className="rounded-md bg-[#070B14]/85 border border-[var(--m-border)] px-1 py-1 text-center"
+                      className="rounded-md bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] px-1 py-1 text-center"
                     >
-                      <div className="text-[#94A3B8]">{idx === 0 ? 'Now' : step.time}</div>
-                      <div className="text-[#F8FAFC] font-semibold">
+                      <div className="text-[var(--mausam-text-muted)]">{idx === 0 ? 'Now' : step.time}</div>
+                      <div className="text-[var(--mausam-text)] font-semibold">
                         {Math.round(step.tempC)}°
                       </div>
-                      <div className="text-[9px] text-[#60A5FA]">
+                      <div className="text-[9px] text-[var(--mausam-accent)]">
                         {step.precipMm.toFixed(1)}mm
                       </div>
                     </div>
@@ -785,77 +785,77 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 </div>
 
                 {showFullMinuteDetails && (
-                  <div className="mt-1.5 rounded-lg bg-[#070B14]/85 border border-[var(--m-border)] p-2 flex flex-col gap-1.5 text-[9.5px] font-mono tabular-nums">
+                  <div className="mt-1.5 rounded-lg bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] p-2 flex flex-col gap-1.5 text-[9.5px] font-mono tabular-nums">
                     <div className="grid grid-cols-3 gap-x-2 gap-y-1">
                       <div>
-                        <span className="text-[#64748B] block">DEW PT</span>
-                        <span className="text-[#F8FAFC] font-semibold">
+                        <span className="text-[var(--mausam-text-muted)] block">DEW PT</span>
+                        <span className="text-[var(--mausam-text)] font-semibold">
                           {minuteWeather.dewPointC !== null ? `${minuteWeather.dewPointC.toFixed(1)}°C` : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#64748B] block">SFC PRESS</span>
-                        <span className="text-[#F8FAFC] font-semibold">
+                        <span className="text-[var(--mausam-text-muted)] block">SFC PRESS</span>
+                        <span className="text-[var(--mausam-text)] font-semibold">
                           {minuteWeather.surfacePressureHpa !== null
                             ? `${Math.round(minuteWeather.surfacePressureHpa)} hPa`
                             : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#64748B] block">SOLAR</span>
-                        <span className="text-[#F8FAFC] font-semibold">
+                        <span className="text-[var(--mausam-text-muted)] block">SOLAR</span>
+                        <span className="text-[var(--mausam-text)] font-semibold">
                           {minuteWeather.solarRadiationWm2 !== null
                             ? `${Math.round(minuteWeather.solarRadiationWm2)} W/m²`
                             : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#64748B] block">RAIN / SHW</span>
-                        <span className="text-[#F8FAFC] font-semibold">
+                        <span className="text-[var(--mausam-text-muted)] block">RAIN / SHW</span>
+                        <span className="text-[var(--mausam-text)] font-semibold">
                           {minuteWeather.rainMm.toFixed(1)}/{minuteWeather.showersMm.toFixed(1)}mm
                         </span>
                       </div>
                       <div className="col-span-2">
-                        <span className="text-[#64748B] block">CLOUDS L / M / H</span>
-                        <span className="text-[#F8FAFC] font-semibold">
+                        <span className="text-[var(--mausam-text-muted)] block">CLOUDS L / M / H</span>
+                        <span className="text-[var(--mausam-text)] font-semibold">
                           {minuteWeather.cloudLowPct ?? '—'}% / {minuteWeather.cloudMidPct ?? '—'}% / {minuteWeather.cloudHighPct ?? '—'}%
                         </span>
                       </div>
                     </div>
-                    <div className="pt-1 border-t border-[var(--m-border)] grid grid-cols-3 gap-x-2 gap-y-1">
+                    <div className="pt-1 border-t border-[var(--mausam-border)] grid grid-cols-3 gap-x-2 gap-y-1">
                       <div>
-                        <span className="text-[#64748B] block">PM2.5</span>
-                        <span className="text-[#F8FAFC] font-semibold">
+                        <span className="text-[var(--mausam-text-muted)] block">PM2.5</span>
+                        <span className="text-[var(--mausam-text)] font-semibold">
                           {minuteWeather.pm25 !== null ? minuteWeather.pm25.toFixed(1) : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#64748B] block">PM10</span>
-                        <span className="text-[#F8FAFC] font-semibold">
+                        <span className="text-[var(--mausam-text-muted)] block">PM10</span>
+                        <span className="text-[var(--mausam-text)] font-semibold">
                           {minuteWeather.pm10 !== null ? minuteWeather.pm10.toFixed(1) : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#64748B] block">NO₂</span>
-                        <span className="text-[#F8FAFC] font-semibold">
+                        <span className="text-[var(--mausam-text-muted)] block">NO₂</span>
+                        <span className="text-[var(--mausam-text)] font-semibold">
                           {minuteWeather.no2 !== null ? minuteWeather.no2.toFixed(1) : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#64748B] block">O₃</span>
-                        <span className="text-[#F8FAFC] font-semibold">
+                        <span className="text-[var(--mausam-text-muted)] block">O₃</span>
+                        <span className="text-[var(--mausam-text)] font-semibold">
                           {minuteWeather.o3 !== null ? minuteWeather.o3.toFixed(1) : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#64748B] block">SO₂</span>
-                        <span className="text-[#F8FAFC] font-semibold">
+                        <span className="text-[var(--mausam-text-muted)] block">SO₂</span>
+                        <span className="text-[var(--mausam-text)] font-semibold">
                           {minuteWeather.so2 !== null ? minuteWeather.so2.toFixed(1) : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#64748B] block">CO</span>
-                        <span className="text-[#F8FAFC] font-semibold">
+                        <span className="text-[var(--mausam-text-muted)] block">CO</span>
+                        <span className="text-[var(--mausam-text)] font-semibold">
                           {minuteWeather.co !== null ? Math.round(minuteWeather.co) : '—'}
                         </span>
                       </div>
@@ -866,25 +866,25 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             )}
 
             {/* Compact Astronomical Ephemeris Row: Sunrise · Zenith · Sunset */}
-            <div className="pt-2 border-t border-[var(--m-border)] grid grid-cols-3 gap-1 text-[10px] font-mono tabular-nums">
+            <div className="pt-2 border-t border-[var(--mausam-border)] grid grid-cols-3 gap-1 text-[10px] font-mono tabular-nums">
               <div>
-                <span className="text-[var(--m-text-muted)] block uppercase">Sunrise</span>
-                <strong className="text-[var(--m-text-primary)]">{solarEphemeris.sunriseStr}</strong>
+                <span className="text-[var(--mausam-text-muted)] block uppercase">Sunrise</span>
+                <strong className="text-[var(--mausam-text)]">{solarEphemeris.sunriseStr}</strong>
               </div>
               <div className="text-center">
-                <span className="text-[var(--m-watch)] block uppercase">Zenith</span>
-                <strong className="text-[var(--m-text-primary)]">
+                <span className="text-[var(--mausam-warning)] block uppercase">Zenith</span>
+                <strong className="text-[var(--mausam-text)]">
                   {solarEphemeris.solarNoonStr}
                 </strong>
               </div>
               <div className="text-right">
-                <span className="text-[var(--m-text-muted)] block uppercase">Sunset</span>
-                <strong className="text-[var(--m-text-primary)]">{solarEphemeris.sunsetStr}</strong>
+                <span className="text-[var(--mausam-text-muted)] block uppercase">Sunset</span>
+                <strong className="text-[var(--mausam-text)]">{solarEphemeris.sunsetStr}</strong>
               </div>
             </div>
 
             {/* Provenance line */}
-            <div className="text-[10px] text-[var(--m-text-muted)] leading-snug pt-2 border-t border-[var(--m-border)] flex flex-wrap items-center justify-between gap-1.5">
+            <div className="text-[10px] text-[var(--mausam-text-muted)] leading-snug pt-2 border-t border-[var(--mausam-border)] flex flex-wrap items-center justify-between gap-1.5">
               <span
                 className="break-words min-w-0"
                 title={
@@ -900,8 +900,8 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
               <span
                 className={`inline-flex items-center gap-1.5 font-mono shrink-0 font-semibold text-[9px] px-1.5 py-0.5 rounded border ${
                   obsStatus === 'GOOGLE WEATHER'
-                    ? 'bg-[#1E3A5F]/60 border-[#3B82F6]/45 text-[#93C5FD]'
-                    : 'bg-[#0F172A]/80 border-[var(--m-border)]'
+                    ? 'bg-[var(--mausam-accent-soft)] border-[var(--mausam-border-active)] text-[var(--mausam-accent)]'
+                    : 'bg-[var(--mausam-surface-inset)] border-[var(--mausam-border)]'
                 } ${statusColorClass}`}
                 title={
                   obsStatus === 'OPEN-METEO FALLBACK'
@@ -915,24 +915,21 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   obsStatus === 'OBSERVED' ||
                   obsStatus === 'OPEN-METEO FALLBACK') && (
                   <span
-                    className="relative inline-flex h-2 w-2 items-center justify-center shrink-0"
+                    className="inline-flex h-1.5 w-1.5 rounded-full bg-current shrink-0"
                     aria-hidden="true"
-                  >
-                    <span className="absolute inline-flex h-full w-full rounded-full bg-[#60A5FA]/65 motion-safe:animate-ping" />
-                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#60A5FA]" />
-                  </span>
+                  />
                 )}
                 <span>{obsStatus}</span>
               </span>
             </div>
 
             {/* Quick Bridge Actions */}
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1.5">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => onInspectInAnalyze(targetAnalyzeTab)}
-                  className="flex-1 min-h-[34px] px-3 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-xs font-semibold text-[#F8FAFC] obs-glow-active flex items-center justify-center gap-1 transition-colors cursor-pointer m-focus-ring"
+                  className="flex-1 min-h-[34px] px-3 rounded-[10px] bg-[var(--mausam-accent-strong)] hover:bg-[var(--mausam-accent-hover)] text-xs font-semibold text-[var(--mausam-on-accent)] flex items-center justify-center gap-1 transition-colors cursor-pointer m-focus-ring"
                 >
                   <span>Analyze</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
@@ -940,7 +937,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAskMausam}
-                  className="min-h-[34px] px-3 rounded-full bg-[#070B14] border border-[var(--m-border)] text-xs font-medium text-[#94A3B8] hover:text-[#F8FAFC] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer m-focus-ring"
+                  className="min-h-[34px] px-3 rounded-[10px] bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-xs font-medium text-[var(--mausam-text-secondary)] hover:text-[var(--mausam-text)] hover:border-[var(--mausam-border-strong)] transition-colors cursor-pointer m-focus-ring"
                 >
                   Brief
                 </button>
@@ -960,7 +957,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                     key={item.tab}
                     type="button"
                     onClick={() => onInspectInAnalyze(item.tab)}
-                    className="min-h-[28px] px-1.5 rounded-lg bg-[var(--m-surface-inset)]/70 border border-[var(--m-border)] text-[10px] font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] hover:border-[var(--m-border-strong)] transition-colors cursor-pointer whitespace-nowrap truncate m-focus-ring"
+                    className="min-h-[28px] px-1.5 rounded-lg bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[10px] font-medium text-[var(--mausam-text-secondary)] hover:text-[var(--mausam-text)] hover:bg-[var(--mausam-surface-2)] hover:border-[var(--mausam-border-strong)] transition-colors cursor-pointer whitespace-nowrap truncate m-focus-ring"
                   >
                     {item.label}
                   </button>
@@ -1084,7 +1081,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             <button
               type="button"
               onClick={() => onInspectInAnalyze(targetAnalyzeTab)}
-              className="px-3.5 min-h-[38px] rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-xs font-semibold text-[#F8FAFC] obs-glow-active cursor-pointer m-focus-ring transition-colors"
+              className="px-3.5 min-h-[38px] rounded-[10px] bg-[var(--mausam-accent-strong)] hover:bg-[var(--mausam-accent-hover)] text-xs font-semibold text-[var(--mausam-on-accent)] cursor-pointer m-focus-ring transition-colors"
             >
               Analyze
             </button>
@@ -1301,37 +1298,37 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
               </div>
 
               {minuteWeather && minuteWeather.next15MinSteps.length > 0 && (
-                <div className="pt-2 border-t border-[var(--m-border)]">
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-[#60A5FA] mb-1">
+                <div className="pt-2 border-t border-[var(--mausam-border)]">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--mausam-accent)] mb-1">
                     Next 60-Min (15m Steps)
                   </div>
                   <div className="grid grid-cols-4 gap-1.5 text-[10px] font-mono tabular-nums">
                     {minuteWeather.next15MinSteps.map((step, idx) => (
                       <div
                         key={`m-${step.time}-${idx}`}
-                        className="rounded-lg bg-[#070B14] border border-[var(--m-border)] px-1 py-1.5 text-center"
+                        className="rounded-lg bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] px-1 py-1.5 text-center"
                       >
-                        <div className="text-[#94A3B8]">{idx === 0 ? 'Now' : step.time}</div>
-                        <div className="text-[#F8FAFC] font-semibold">{Math.round(step.tempC)}°</div>
-                        <div className="text-[9.5px] text-[#60A5FA]">{step.precipMm.toFixed(1)}mm</div>
+                        <div className="text-[var(--mausam-text-muted)]">{idx === 0 ? 'Now' : step.time}</div>
+                        <div className="text-[var(--mausam-text)] font-semibold">{Math.round(step.tempC)}°</div>
+                        <div className="text-[9.5px] text-[var(--mausam-accent)]">{step.precipMm.toFixed(1)}mm</div>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              <div className="pt-2 border-t border-[var(--m-border)] grid grid-cols-3 gap-1 text-[10.5px] font-mono tabular-nums">
+              <div className="pt-2 border-t border-[var(--mausam-border)] grid grid-cols-3 gap-1 text-[10.5px] font-mono tabular-nums">
                 <div>
-                  <span className="text-[var(--m-text-muted)] block uppercase">Sunrise</span>
-                  <strong className="text-[#F8FAFC]">{solarEphemeris.sunriseStr}</strong>
+                  <span className="text-[var(--mausam-text-muted)] block uppercase">Sunrise</span>
+                  <strong className="text-[var(--mausam-text)]">{solarEphemeris.sunriseStr}</strong>
                 </div>
                 <div className="text-center">
-                  <span className="text-[var(--m-watch)] block uppercase">Zenith</span>
-                  <strong className="text-[#F8FAFC]">{solarEphemeris.solarNoonStr}</strong>
+                  <span className="text-[var(--mausam-warning)] block uppercase">Zenith</span>
+                  <strong className="text-[var(--mausam-text)]">{solarEphemeris.solarNoonStr}</strong>
                 </div>
                 <div className="text-right">
-                  <span className="text-[var(--m-text-muted)] block uppercase">Sunset</span>
-                  <strong className="text-[#F8FAFC]">{solarEphemeris.sunsetStr}</strong>
+                  <span className="text-[var(--mausam-text-muted)] block uppercase">Sunset</span>
+                  <strong className="text-[var(--mausam-text)]">{solarEphemeris.sunsetStr}</strong>
                 </div>
               </div>
 
@@ -1342,7 +1339,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                     onExternalMobileClose?.();
                     onInspectInAnalyze(targetAnalyzeTab);
                   }}
-                  className="flex-1 min-h-[42px] px-4 rounded-full bg-[#2563EB] hover:bg-[#3B82F6] text-xs font-semibold text-[#F8FAFC] obs-glow-active flex items-center justify-center gap-1.5 cursor-pointer m-focus-ring"
+                  className="flex-1 min-h-[42px] px-4 rounded-[10px] bg-[var(--mausam-accent-strong)] hover:bg-[var(--mausam-accent-hover)] text-xs font-semibold text-[var(--mausam-on-accent)] flex items-center justify-center gap-1.5 cursor-pointer m-focus-ring"
                 >
                   <span>Analyze</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1353,7 +1350,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                     onExternalMobileClose?.();
                     onOpenAskMausam();
                   }}
-                  className="min-h-[42px] px-4 rounded-full bg-[#070B14] border border-[var(--m-border)] text-xs font-semibold text-[#F8FAFC] cursor-pointer m-focus-ring"
+                  className="min-h-[42px] px-4 rounded-[10px] bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-xs font-semibold text-[var(--mausam-text)] hover:bg-[var(--mausam-surface-2)] cursor-pointer m-focus-ring"
                 >
                   Brief
                 </button>

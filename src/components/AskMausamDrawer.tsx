@@ -149,7 +149,7 @@ export const AskMausamDrawer: React.FC<AskMausamDrawerProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ duration: MOTION_DURATION.STANDARD, ease: MOTION_EASE.CINEMATIC }}
-            className="relative w-full max-w-2xl bg-[var(--m-surface-inset)] h-[100dvh] shadow-2xl flex flex-col z-10 border-l border-[var(--m-border)]"
+            className="relative w-full max-w-2xl bg-[var(--mausam-surface-2)] h-[100dvh] shadow-[var(--mausam-shadow-dialog)] flex flex-col z-10 border-l border-[var(--mausam-border)]"
           >
             <AskMausamPanel
               currentLocation={memoizedLocation}

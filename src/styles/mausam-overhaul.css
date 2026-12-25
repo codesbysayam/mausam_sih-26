@@ -7,65 +7,22 @@
    observatory visual language.
    ========================================================================== */
 
+/* Token ownership moved to src/styles/mausam-tokens.css.
+ * Local motion/radius helpers only. */
 :root {
-  --font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-
-  /* Overhaul Color System (Strictly Zero Green / Emerald / Lime / Mint / Teal) */
-  --bg-void: #050811;
-  --bg-canvas: #090d1a;
-  --surface-glass: rgba(13, 19, 34, 0.88);
-  --surface-card: rgba(20, 29, 50, 0.94);
-  --surface-interactive: rgba(30, 42, 70, 0.96);
-  --border-hairline: rgba(148, 163, 184, 0.16);
-  --border-active: rgba(59, 130, 246, 0.55);
-
-  --ink-primary: #f8fafc;
-  --ink-secondary: #a6b0c3;
-  --ink-muted: #6b768d;
-
-  --cobalt: #2563eb;
-  --cobalt-bright: #3b82f6;
-  --cobalt-soft: rgba(59, 130, 246, 0.16);
-  --amber: #f97316;
-  --amber-gold: #fbbf24;
-  --amber-soft: rgba(249, 115, 22, 0.16);
-
-  /* Synchronize legacy design tokens across Analyze, Classic, Docs, and Modals */
-  --m-canvas: var(--bg-void);
-  --m-surface-1: var(--bg-canvas);
-  --m-surface-2: var(--surface-card);
-  --m-surface-inset: rgba(7, 11, 22, 0.92);
-  --m-border: var(--border-hairline);
-  --m-border-strong: rgba(148, 163, 184, 0.28);
-  --m-text-primary: var(--ink-primary);
-  --m-text-secondary: var(--ink-secondary);
-  --m-text-muted: var(--ink-muted);
-  --m-accent: var(--cobalt-bright);
-  --m-accent-soft: var(--cobalt-soft);
-  --m-ok: #60a5fa;
-  --m-ok-soft: rgba(59, 130, 246, 0.16);
-  --m-alert: var(--amber);
-  --m-alert-soft: var(--amber-soft);
-  --m-watch: var(--amber-gold);
-  --m-watch-soft: rgba(251, 191, 36, 0.14);
-
-  /* Motion Physics */
-  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: var(--mausam-ease, cubic-bezier(0.22, 1, 0.36, 1));
   --ease-tactile: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --dur-fast: 150ms;
-  --dur-panel: 320ms;
-  --dur-reveal: 480ms;
+  --dur-fast: var(--mausam-dur-fast, 150ms);
+  --dur-panel: var(--mausam-dur-panel, 220ms);
+  --dur-reveal: 280ms;
 
-  /* Geometry & Depth */
-  --radius-xl: 18px;
-  --radius-lg: 14px;
-  --radius-md: 10px;
-  --radius-pill: 999px;
+  --radius-xl: var(--mausam-radius-dialog, 18px);
+  --radius-lg: var(--mausam-radius-panel, 14px);
+  --radius-md: var(--mausam-radius-control, 10px);
+  --radius-pill: var(--mausam-radius-pill, 999px);
 
-  --shadow-elevated: 0 16px 38px rgba(2, 6, 17, 0.68);
-  --ring-focus: 0 0 0 2px var(--bg-void), 0 0 0 4px var(--cobalt-bright);
+  --shadow-elevated: var(--mausam-shadow-panel, 0 10px 28px rgba(2, 6, 16, 0.42));
+  --ring-focus: var(--mausam-focus-ring, 0 0 0 2px var(--mausam-canvas), 0 0 0 4px var(--mausam-accent));
 }
 
 *,
@@ -82,11 +39,9 @@ body,
   width: 100%;
   min-height: 100dvh;
   overflow-x: clip;
-  background:
-    radial-gradient(circle at 18% 10%, rgba(59, 130, 246, 0.12), transparent 45%),
-    radial-gradient(circle at 85% 15%, rgba(249, 115, 22, 0.09), transparent 40%),
-    var(--bg-void);
-  color: var(--ink-primary);
+  background-color: var(--mausam-canvas);
+  background-image: none;
+  color: var(--mausam-text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -117,25 +72,15 @@ h3,
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* Smooth GPU-Only Panel & Card Animations */
+/* Smooth GPU-Only Panel Entrance */
 @keyframes mo-rise-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.99);
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-}
-
-@keyframes mo-float-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.35);
-  }
-  50% {
-    box-shadow: 0 0 0 6px rgba(59, 130, 246, 0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -143,32 +88,28 @@ h3,
   animation: mo-rise-in var(--dur-reveal) var(--ease-out-expo) both;
 }
 
-/* Elevated Glass Observatory Surface */
+/* Restrained Solid/Near-Solid Observatory Surface */
 .mo-surface {
-  background: var(--surface-glass);
-  backdrop-filter: blur(18px) saturate(130%);
-  -webkit-backdrop-filter: blur(18px) saturate(130%);
-  border: 1px solid var(--border-hairline);
+  background: var(--mausam-surface-1);
+  border: 1px solid var(--mausam-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-elevated);
   transition:
-    transform var(--dur-panel) var(--ease-out-expo),
     border-color var(--dur-fast) ease,
     background-color var(--dur-fast) ease;
-  will-change: transform;
 }
 
 .mo-surface:hover {
-  border-color: rgba(148, 163, 184, 0.28);
+  border-color: var(--mausam-border-strong);
 }
 
-/* Tactile Pill / Button System */
+/* Tactile Control Button System */
 .mo-btn {
   appearance: none;
-  border: 1px solid var(--border-hairline);
-  background: var(--surface-card);
-  color: var(--ink-primary);
-  border-radius: var(--radius-pill);
+  border: 1px solid var(--mausam-border);
+  background: var(--mausam-surface-2);
+  color: var(--mausam-text);
+  border-radius: var(--radius-md);
   padding: 8px 14px;
   font-size: 12.5px;
   font-weight: 500;
@@ -179,20 +120,18 @@ h3,
   justify-content: center;
   gap: 6px;
   transition:
-    transform var(--dur-fast) var(--ease-tactile),
     background-color var(--dur-fast) ease,
     border-color var(--dur-fast) ease,
     color var(--dur-fast) ease;
 }
 
 .mo-btn:hover {
-  background: var(--surface-interactive);
-  border-color: rgba(248, 250, 252, 0.28);
-  transform: translate3d(0, -1px, 0);
+  background: var(--mausam-surface-hover);
+  border-color: var(--mausam-border-strong);
 }
 
 .mo-btn:active {
-  transform: translate3d(0, 0, 0) scale(0.96);
+  transform: scale(0.98);
 }
 
 .mo-btn:focus-visible,
@@ -205,67 +144,63 @@ textarea:focus-visible {
 }
 
 .mo-btn--primary {
-  background: linear-gradient(135deg, var(--cobalt-bright), var(--cobalt));
-  border-color: rgba(147, 197, 253, 0.45);
-  color: #ffffff;
+  background: var(--mausam-accent-strong);
+  border-color: var(--mausam-accent);
+  color: var(--mausam-on-accent);
   font-weight: 600;
-  animation: mo-float-glow 2.8s var(--ease-out-expo) infinite;
+}
+
+.mo-btn--primary:hover {
+  background: var(--mausam-accent-hover);
 }
 
 .mo-btn--amber {
-  background: var(--amber-soft);
-  border-color: rgba(249, 115, 22, 0.45);
-  color: #fdba74;
+  background: var(--mausam-warning-soft);
+  border-color: rgba(243, 173, 85, 0.45);
+  color: var(--mausam-warning);
   font-weight: 600;
 }
 
-/* Global Polish on Existing Observatory Surfaces & Buttons */
+/* Global Polish on Existing Observatory Surfaces */
 #root .spatial-hud-surface {
-  background: var(--surface-glass);
-  border-color: var(--border-hairline);
+  background: var(--mausam-surface-1);
+  border-color: var(--mausam-border);
   transition:
     border-color var(--dur-fast) ease,
-    transform var(--dur-fast) var(--ease-tactile),
     background-color var(--dur-fast) ease;
 }
 
 #root .spatial-hud-surface:hover {
-  border-color: rgba(148, 163, 184, 0.28);
+  border-color: var(--mausam-border-strong);
 }
 
 #root .mausam-card,
 #root .md-bento-tile {
-  border-color: var(--border-hairline);
+  border-color: var(--mausam-border);
   transition:
-    transform var(--dur-panel) var(--ease-out-expo),
     border-color var(--dur-fast) ease,
     background-color var(--dur-fast) ease;
 }
 
 #root .mausam-card:hover,
 #root .md-bento-tile:hover {
-  border-color: var(--border-active);
-  transform: translate3d(0, -1px, 0);
+  border-color: var(--mausam-border-strong);
 }
 
 #root .ms-force-app .explore-weather-hud-card {
-  background: linear-gradient(
-    180deg,
-    rgba(13, 19, 34, 0.92) 0%,
-    rgba(5, 8, 17, 0.95) 100%
-  ) !important;
-  border: 1px solid var(--border-hairline) !important;
-  border-radius: var(--radius-xl) !important;
+  background: var(--mausam-surface-1) !important;
+  border: 1px solid var(--mausam-border) !important;
+  border-radius: var(--radius-lg) !important;
   box-shadow: var(--shadow-elevated) !important;
   animation: mo-rise-in var(--dur-reveal) var(--ease-out-expo) both;
 }
 
 #root .ms-force-app .explore-layer-rail > div {
-  animation: mo-rise-in var(--dur-reveal) var(--ease-out-expo) 60ms both;
+  animation: mo-rise-in var(--dur-reveal) var(--ease-out-expo) 40ms both;
 }
 
 #root .ms-force-app .explore-forecast-timeline > div {
-  animation: mo-rise-in var(--dur-reveal) var(--ease-out-expo) 120ms both;
+  animation: mo-rise-in var(--dur-reveal) var(--ease-out-expo) 80ms both;
 }
 
 #root .ms-force-app .explore-mode-switcher button,

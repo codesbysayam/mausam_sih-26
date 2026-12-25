@@ -11,8 +11,10 @@ import {
   Orbit,
   Ship,
   Info,
+  ExternalLink,
 } from 'lucide-react';
 import {
+  CycloneGatewayHealthResponse,
   CyclonePayload,
   WeatherSystemEvent,
 } from '../types/cyclone';
@@ -42,6 +44,18 @@ export const CycloneTrackerPage: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [selectedSystemId, setSelectedSystemId] = useState<string | null>(null);
   const [marineWarning, setMarineWarning] = useState<MarineWarningInfo | null>(null);
+  const [gatewayHealth, setGatewayHealth] = useState<CycloneGatewayHealthResponse | null>(null);
+  const [isCheckingHealth, setIsCheckingHealth] = useState<boolean>(false);
+
+  const handleCheckHealth = useCallback(async () => {
+    setIsCheckingHealth(true);
+    try {
+      const health = await cycloneLiveDataService.fetchGatewayHealth();
+      setGatewayHealth(health);
+    } finally {
+      setIsCheckingHealth(false);
+    }
+  }, []);
 
   const loadData = useCallback(async (force = false) => {
     if (force) setIsRefreshing(true);
@@ -91,13 +105,58 @@ export const CycloneTrackerPage: React.FC = () => {
 
   const providerHealth = payload?.providerHealth || cycloneLiveDataService.getProviderHealth();
   const feedStatus = payload?.dataStatus || payload?.dataState;
+  const archiveHealth = gatewayHealth?.providers?.imdArchive || providerHealth.imdArchive;
   const allProvidersUnavailable =
     feedStatus === 'UNAVAILABLE' ||
     feedStatus === 'ERROR' ||
     ((providerHealth.imdCyclone.status === 'UNAVAILABLE' || providerHealth.imdCyclone.status === 'ERROR') &&
       (providerHealth.imdWarnings.status === 'UNAVAILABLE' || providerHealth.imdWarnings.status === 'ERROR') &&
-      (providerHealth.sachet.status === 'UNAVAILABLE' || providerHealth.sachet.status === 'ERROR'));
+      (providerHealth.sachet.status === 'UNAVAILABLE' || providerHealth.sachet.status === 'ERROR') &&
+      (!archiveHealth || archiveHealth.status === 'UNAVAILABLE' || archiveHealth.status === 'ERROR'));
   const isCachedFeed = feedStatus === 'CACHED' && !allProvidersUnavailable;
+  const cycloneBulletinVerified =
+    payload?.verifiedCycloneStatus === 'LIVE' ||
+    providerHealth.imdCyclone.status === 'LIVE' ||
+    archiveHealth?.status === 'LIVE';
+
+  const lastVerifiedTimestamp =
+    gatewayHealth?.cacheLastVerifiedAt ||
+    gatewayHealth?.lastVerifiedSync ||
+    (isCachedFeed ? payload?.lastSync : null) ||
+    null;
+
+  const formattedLastVerified = useMemo(() => {
+    if (!lastVerifiedTimestamp) return null;
+    const parsed = new Date(lastVerifiedTimestamp);
+    if (Number.isNaN(parsed.getTime())) return lastVerifiedTimestamp;
+    return `${parsed.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Kolkata',
+    })} IST`;
+  }, [lastVerifiedTimestamp]);
+
+  const unavailableSummary = useMemo(() => {
+    const errors = [
+      providerHealth.imdCyclone.error,
+      providerHealth.imdWarnings.error,
+      providerHealth.sachet.error,
+      archiveHealth?.error,
+    ].filter((e): e is string => typeof e === 'string' && e.trim().length > 0);
+    const primary = errors[0] || '';
+    const isGatewayFailure = /api gateway|unable to reach|non-json|invalid json|rate limited|timed out/i.test(
+      primary
+    );
+    return {
+      isGatewayFailure,
+      description: formattedLastVerified
+        ? `Official cyclone data could not be verified. Last verified: ${formattedLastVerified}`
+        : 'Official cyclone data could not be verified.',
+    };
+  }, [providerHealth, archiveHealth?.error, formattedLastVerified]);
 
   const activeSystem: WeatherSystemEvent | null = useMemo(() => {
     if (!payload || payload.systems.length === 0) return null;
@@ -115,6 +174,29 @@ export const CycloneTrackerPage: React.FC = () => {
     return `Monitored disturbances (${activeList.length}): ${activeList.map((s) => s.name).join(' · ')}.`;
   }, [systems]);
 
+  const diagnosticRows = useMemo(() => {
+    const p = gatewayHealth?.providers || providerHealth;
+    return [
+      { label: 'RSMC', health: p.imdCyclone },
+      { label: 'IMD CAP', health: p.imdWarnings },
+      { label: 'SACHET', health: p.sachet },
+      {
+        label: 'IMD Archive',
+        health: p.imdArchive || {
+          name: 'IMD Archive',
+          status: 'UNAVAILABLE' as const,
+          latencyMs: null,
+          lastFetch: null,
+          httpStatus: null,
+          contentType: null,
+          finalUrl: null,
+          ageHours: null,
+          error: 'Not checked yet.',
+        },
+      },
+    ];
+  }, [gatewayHealth?.providers, providerHealth]);
+
   return (
     <div className="w-full text-[var(--m-text-primary)] pb-14 flex flex-col gap-5 max-w-7xl mx-auto">
       {/* 1. Official Header & Live Provider Diagnostics */}
@@ -130,28 +212,50 @@ export const CycloneTrackerPage: React.FC = () => {
 
       {/* 2. Synoptic Status Hero Banner */}
       {allProvidersUnavailable ? (
-        <SeverityBanner
-          state="UNAVAILABLE"
-          title="Upstream RSMC / IMD / SACHET Synoptic Gateway Unreachable"
-          description="Live marine cyclone bulletins could not be verified from upstream servers. This does not confirm an all-clear; consult official IMD bulletins or retry synchronization."
-          source={providerHealth.imdCyclone.error || 'RSMC New Delhi / IMD / NDMA SACHET'}
-          action={
-            <button
-              type="button"
-              onClick={() => loadData(true)}
-              disabled={isRefreshing}
-              className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
-            >
-              Retry Sync
-            </button>
-          }
-        />
+        <div className="flex flex-col gap-2">
+          <SeverityBanner
+            state="UNAVAILABLE"
+            title="Live cyclone feed unavailable"
+            description={unavailableSummary.description}
+            source={unavailableSummary.isGatewayFailure ? 'MAUSAM API Gateway (/api/cyclone)' : 'Official IMD / NDMA Feeds'}
+            action={
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => loadData(true)}
+                  disabled={isRefreshing}
+                  className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer disabled:opacity-50 m-focus-ring"
+                >
+                  {isRefreshing ? 'Retrying…' : 'Retry'}
+                </button>
+                <a
+                  href="https://mausam.imd.gov.in/responsive/cycloneinformation.php"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-xs font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors inline-flex items-center gap-1.5 m-focus-ring"
+                >
+                  <span>Open IMD bulletin</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <a
+                  href="https://sachet.ndma.gov.in/CapFeed"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-xs font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors inline-flex items-center gap-1.5 m-focus-ring"
+                >
+                  <span>Open NDMA SACHET alerts</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            }
+          />
+        </div>
       ) : isCachedFeed && !systemStatus.hasActiveMarineCyclone ? (
         <SeverityBanner
           state="WATCH"
-          title="Showing Cached Synoptic Bulletin (Live Refresh Pending)"
-          description={`Last verified RSMC New Delhi / IMD status (${payload?.lastSync || 'earlier sync'}) reported no active marine cyclone. Trigger a manual refresh to verify live conditions.`}
-          source="IMD RSMC New Delhi (Cached)"
+          title={`Cached · Last verified ${formattedLastVerified || 'earlier sync'}`}
+          description={`Previously verified official bulletin${formattedLastVerified ? ` (${formattedLastVerified})` : ''} reported no active marine cyclone. Live refresh is pending; verify with official IMD/SACHET sources for breaking updates.`}
+          source="IMD RSMC New Delhi / SACHET (Cached)"
           action={
             <button
               type="button"
@@ -159,16 +263,57 @@ export const CycloneTrackerPage: React.FC = () => {
               disabled={isRefreshing}
               className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
             >
-              Refresh Now
+              Retry
             </button>
+          }
+        />
+      ) : !systemStatus.hasActiveMarineCyclone && !cycloneBulletinVerified ? (
+        <SeverityBanner
+          state="UNAVAILABLE"
+          title="Live cyclone feed unavailable"
+          description={
+            formattedLastVerified
+              ? `Official cyclone bulletin could not be verified (alert feed only). Last verified: ${formattedLastVerified}`
+              : 'Official cyclone bulletin could not be verified. An empty alert feed does not confirm an all-clear.'
+          }
+          source="Official Cyclone Bulletin Unverified"
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => loadData(true)}
+                disabled={isRefreshing}
+                className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer disabled:opacity-50 m-focus-ring"
+              >
+                {isRefreshing ? 'Retrying…' : 'Retry'}
+              </button>
+              <a
+                href="https://mausam.imd.gov.in/responsive/cycloneinformation.php"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-xs font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors inline-flex items-center gap-1.5 m-focus-ring"
+              >
+                <span>Open IMD bulletin</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <a
+                href="https://sachet.ndma.gov.in/CapFeed"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-xs font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors inline-flex items-center gap-1.5 m-focus-ring"
+              >
+                <span>Open NDMA SACHET alerts</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
           }
         />
       ) : !systemStatus.hasActiveMarineCyclone ? (
         <SeverityBanner
           state="ALL_CLEAR"
-          title="No Active Cyclonic Disturbance Reported Over Indian Seas"
+          title="No active cyclone"
           description={activeSystemsSummary}
-          source="IMD RSMC New Delhi Sea Area Bulletin"
+          source="Verified live official bulletin (IMD)"
         />
       ) : (
         <SeverityBanner
@@ -178,6 +323,100 @@ export const CycloneTrackerPage: React.FC = () => {
           source={activeSystem?.bulletinNumber || 'IMD Cyclone Warning Division'}
         />
       )}
+
+      {/* Collapsible per-provider diagnostics */}
+      <details
+        className="rounded-xl bg-[var(--m-surface-1)] border border-[var(--m-border)] px-4 py-2.5 text-xs"
+        onToggle={(e) => {
+          if ((e.currentTarget as HTMLDetailsElement).open && !gatewayHealth && !isCheckingHealth) {
+            void handleCheckHealth();
+          }
+        }}
+      >
+        <summary className="cursor-pointer select-none font-mono font-semibold text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] flex items-center justify-between gap-2 m-focus-ring rounded">
+          <span>Data source diagnostics</span>
+          <span className="text-[11px] font-normal text-[var(--m-text-muted)]">
+            {gatewayHealth
+              ? gatewayHealth.apiGatewayReachable
+                ? `Cyclone: ${gatewayHealth.verifiedCycloneStatus || 'UNAVAILABLE'} · Alerts: ${gatewayHealth.verifiedAlertStatus || 'UNAVAILABLE'}`
+                : 'API gateway unreachable'
+              : 'Expand for provider diagnostics'}
+          </span>
+        </summary>
+        <div className="pt-3 mt-2.5 border-t border-[var(--m-border)] flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[var(--m-text-secondary)]">
+            <span>
+              Gateway:{' '}
+              <strong className="text-[var(--m-text-primary)]">
+                {gatewayHealth
+                  ? gatewayHealth.gatewayStatus || (gatewayHealth.apiGatewayReachable ? 'LIVE' : 'ERROR')
+                  : 'Not checked'}
+              </strong>
+              {gatewayHealth?.cacheLastVerifiedAt
+                ? ` · Last verified ${gatewayHealth.cacheLastVerifiedAt}`
+                : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleCheckHealth()}
+              disabled={isCheckingHealth}
+              className="px-2.5 py-1 rounded-md bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] border border-[var(--m-border)] text-[var(--m-text-primary)] cursor-pointer disabled:opacity-50 m-focus-ring"
+            >
+              {isCheckingHealth ? 'Checking…' : 'Check API health'}
+            </button>
+          </div>
+          {gatewayHealth?.error && (
+            <p className="text-[11px] text-[var(--m-warn)] font-mono break-words">
+              {gatewayHealth.error}
+            </p>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {diagnosticRows.map(({ label, health }) => (
+              <div key={label} className="m-panel-inset p-3 flex flex-col gap-1 font-mono text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--m-text-primary)]">{label}</span>
+                  <span className="text-[10px] text-[var(--m-text-muted)]">{health.status}</span>
+                </div>
+                <span className="text-[10px] text-[var(--m-text-muted)]">
+                  HTTP: {health.httpStatus ?? '—'}
+                  {health.notModified ? ' (304 cache)' : ''} · Age:{' '}
+                  {health.ageHours !== null && health.ageHours !== undefined
+                    ? `${health.ageHours}h`
+                    : '—'}
+                  {health.itemCount !== undefined ? ` · Items: ${health.itemCount}` : ''}
+                  {health.retryCount ? ` · Retries: ${health.retryCount}` : ''}
+                </span>
+                <span className="text-[10px] text-[var(--m-text-muted)] truncate" title={health.contentType || ''}>
+                  Type: {health.contentType || '—'}
+                </span>
+                {health.channelPubDate && (
+                  <span className="text-[10px] text-[var(--m-text-muted)] truncate" title={health.channelPubDate}>
+                    Channel date: {health.channelPubDate}
+                  </span>
+                )}
+                {health.finalUrl && (
+                  <span className="text-[10px] text-[var(--m-text-muted)] break-all">
+                    URL: {health.finalUrl}
+                  </span>
+                )}
+                {health.bodyPrefix && (
+                  <span
+                    className="text-[10px] text-[var(--m-text-muted)] break-words line-clamp-2"
+                    title={health.bodyPrefix}
+                  >
+                    Prefix: {health.bodyPrefix}
+                  </span>
+                )}
+                {health.error && (
+                  <span className="text-[10px] text-[var(--m-text-secondary)] break-words">
+                    {health.error}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </details>
 
       {/* 3. Multi-Disturbance Surveillance Selector Tabs */}
       <DataPanel className="flex flex-col gap-3">

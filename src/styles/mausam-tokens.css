@@ -1,42 +1,250 @@
+/* ============================================================================
+ * MAUSAM — Canonical Design Token System (Single Source of Truth)
+ * Owned here in src/styles/mausam-tokens.css (loaded after mausam.css).
+ * Downstream stylesheets (mausam-design-system.css, mausam-overhaul.css,
+ * mausam-complete-ui.css, mausam-force-ui.css) consume these tokens and MUST
+ * NOT redefine competing :root palette values or body radial gradients.
+ *
+ * Palette philosophy: Calm dark graphite/navy meteorological console.
+ * Strictly zero green/teal/emerald/lime/mint hues (positive/live status uses
+ * restrained cobalt/steel #60a5fa; amber #f3ad55 = caution; red #ef626b = severe).
+ * ============================================================================ */
+
 :root {
-  /* Zero green/teal/emerald/lime/mint hues — aligned to DESIGN.md */
-  --ms-bg-canvas: #04070d;
-  --ms-bg-surface: #090e1a;
-  --ms-bg-elevated: #0f172a;
-  --ms-bg-hover: #1e293b;
-  --ms-border: rgba(148, 163, 184, 0.14);
-  --ms-border-strong: rgba(148, 163, 184, 0.28);
+  color-scheme: dark;
 
-  --ms-text-primary: #f8fafc;
-  --ms-text-secondary: #a1a8b9;
-  --ms-text-muted: #64748b;
+  /* 1. Canonical Semantic Surface & Text Tokens (--mausam-*) */
+  --mausam-canvas: #070b14;
+  --mausam-surface-1: #0d1422;
+  --mausam-surface-2: #111c2d;
+  --mausam-surface-3: #17243a;
+  --mausam-surface-hover: #1d2d47;
+  --mausam-surface-inset: #0a101c;
+  --mausam-surface-overlay: rgba(13, 20, 34, 0.90);
+  --mausam-surface-sheet: #0a101c;
 
-  --ms-cobalt: #3b82f6;
-  --ms-cobalt-hover: #2563eb;
-  --ms-cobalt-bright: #60a5fa;
-  --ms-cobalt-soft: rgba(37, 99, 235, 0.16);
+  --mausam-border: rgba(148, 163, 184, 0.14);
+  --mausam-border-strong: rgba(148, 163, 184, 0.26);
+  --mausam-border-active: rgba(91, 156, 255, 0.52);
+
+  --mausam-text: #f1f5f9;
+  --mausam-text-secondary: #b4c0d4;
+  --mausam-text-muted: #8494ad;
+
+  --mausam-accent: #5b9cff;
+  --mausam-accent-hover: #3b82f6;
+  --mausam-accent-strong: #2563eb;
+  --mausam-accent-soft: rgba(91, 156, 255, 0.14);
+  --mausam-on-accent: #ffffff;
+
+  /* Positive/Normal uses steel-cobalt to preserve the strictly non-green palette */
+  --mausam-success: #60a5fa;
+  --mausam-success-soft: rgba(96, 165, 250, 0.14);
+  --mausam-warning: #f3ad55;
+  --mausam-warning-soft: rgba(243, 173, 85, 0.14);
+  --mausam-alert: #f97316;
+  --mausam-alert-soft: rgba(249, 115, 22, 0.14);
+  --mausam-danger: #ef626b;
+  --mausam-danger-soft: rgba(239, 98, 107, 0.14);
+
+  /* Radii, Shadows & Motion */
+  --mausam-radius-sm: 8px;
+  --mausam-radius-control: 10px;
+  --mausam-radius-panel: 14px;
+  --mausam-radius-dialog: 18px;
+  --mausam-radius-pill: 999px;
+
+  --mausam-shadow-panel: 0 10px 28px rgba(2, 6, 16, 0.42);
+  --mausam-shadow-dialog: 0 22px 56px rgba(2, 6, 16, 0.64);
+  --mausam-shadow-control: 0 6px 18px rgba(2, 6, 16, 0.36);
+
+  --mausam-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --mausam-dur-fast: 150ms;
+  --mausam-dur-panel: 220ms;
+  --mausam-focus-ring: 0 0 0 2px var(--mausam-canvas), 0 0 0 4px var(--mausam-accent);
+
+  /* 2. Legacy Aliases -> Canonical Tokens (keeps all existing modules synced) */
+  --mausam-void: var(--mausam-canvas);
+  --mausam-obsidian: var(--mausam-surface-inset);
+  --mausam-graphite: var(--mausam-surface-1);
+  --mausam-surface: var(--mausam-surface-2);
+  --mausam-surface-raised: var(--mausam-surface-3);
+  --mausam-surface-soft: var(--mausam-surface-hover);
+  --mausam-brass: var(--mausam-accent);
+  --mausam-brass-bright: #93c5fd;
+  --mausam-brass-muted: var(--mausam-accent-soft);
+
+  --m-bg: var(--mausam-canvas);
+  --m-bg-elevated: var(--mausam-surface-1);
+  --m-canvas: var(--mausam-canvas);
+  --m-surface-1: var(--mausam-surface-1);
+  --m-surface-2: var(--mausam-surface-2);
+  --m-surface-3: var(--mausam-surface-3);
+  --m-surface-inset: var(--mausam-surface-inset);
+  --m-border: var(--mausam-border);
+  --m-border-strong: var(--mausam-border-strong);
+  --m-text-primary: var(--mausam-text);
+  --m-text-secondary: var(--mausam-text-secondary);
+  --m-text-muted: var(--mausam-text-muted);
+  --m-accent: var(--mausam-accent);
+  --m-accent-strong: var(--mausam-accent-strong);
+  --m-accent-hover: var(--mausam-accent-hover);
+  --m-accent-soft: var(--mausam-accent-soft);
+  --m-on-accent: var(--mausam-on-accent);
+  --m-focus: var(--mausam-accent);
+  --m-info: #93c5fd;
+  --m-ok: var(--mausam-success);
+  --m-ok-soft: var(--mausam-success-soft);
+  --m-watch: var(--mausam-warning);
+  --m-watch-soft: var(--mausam-warning-soft);
+  --m-warn: var(--mausam-alert);
+  --m-warn-soft: var(--mausam-alert-soft);
+  --m-alert: var(--mausam-alert);
+  --m-alert-soft: var(--mausam-alert-soft);
+  --m-danger: var(--mausam-danger);
+  --m-danger-soft: var(--mausam-danger-soft);
+  --m-overlay: rgba(5, 8, 16, 0.78);
+
+  --bg-void: var(--mausam-canvas);
+  --bg-canvas: var(--mausam-surface-1);
+  --surface-hud: var(--mausam-surface-overlay);
+  --surface-glass: var(--mausam-surface-overlay);
+  --surface-card: var(--mausam-surface-2);
+  --surface-elevated: var(--mausam-surface-2);
+  --surface-hover: var(--mausam-surface-hover);
+  --surface-interactive: var(--mausam-surface-hover);
+  --surface-sheet: var(--mausam-surface-sheet);
+
+  --border-subtle: var(--mausam-border);
+  --border-hairline: var(--mausam-border);
+  --border-strong: var(--mausam-border-strong);
+  --border-active: var(--mausam-border-active);
+
+  --ink-primary: var(--mausam-text);
+  --ink-secondary: var(--mausam-text-secondary);
+  --ink-muted: var(--mausam-text-muted);
+
+  --cobalt: var(--mausam-accent-strong);
+  --cobalt-bright: var(--mausam-accent);
+  --cobalt-soft: var(--mausam-accent-soft);
+  --amber: var(--mausam-alert);
+  --amber-gold: var(--mausam-warning);
+  --amber-soft: var(--mausam-alert-soft);
+
+  --accent-primary: var(--mausam-accent-strong);
+  --accent-blue: var(--mausam-accent-strong);
+  --accent-bright: var(--mausam-accent);
+  --accent-blue-bright: var(--mausam-accent);
+  --accent-blue-soft: var(--mausam-accent-soft);
+  --accent-secondary: var(--mausam-alert);
+  --accent-amber: var(--mausam-alert);
+  --accent-amber-gold: var(--mausam-warning);
+  --accent-amber-soft: var(--mausam-alert-soft);
+  --accent-alert: var(--mausam-danger);
+  --accent-alert-soft: var(--mausam-danger-soft);
+
+  --ms-void: var(--mausam-canvas);
+  --ms-canvas: var(--mausam-surface-1);
+  --ms-bg-canvas: var(--mausam-canvas);
+  --ms-bg-surface: var(--mausam-surface-1);
+  --ms-bg-elevated: var(--mausam-surface-2);
+  --ms-bg-hover: var(--mausam-surface-hover);
+  --ms-glass: var(--mausam-surface-overlay);
+  --ms-glass-strong: rgba(17, 28, 45, 0.94);
+  --ms-tile: var(--mausam-surface-inset);
+  --ms-border: var(--mausam-border);
+  --ms-border-strong: var(--mausam-border-strong);
+  --ms-ink: var(--mausam-text);
+  --ms-ink-2: var(--mausam-text-secondary);
+  --ms-ink-3: var(--mausam-text-muted);
+  --ms-text-primary: var(--mausam-text);
+  --ms-text-secondary: var(--mausam-text-secondary);
+  --ms-text-muted: var(--mausam-text-muted);
+
+  --ms-cobalt: var(--mausam-accent);
+  --ms-cobalt-hover: var(--mausam-accent-hover);
+  --ms-cobalt-bright: #93c5fd;
+  --ms-cobalt-soft: var(--mausam-accent-soft);
+  --ms-blue: var(--mausam-accent-strong);
+  --ms-blue-glow: var(--mausam-accent);
+  --ms-blue-soft: var(--mausam-accent-soft);
   --ms-sky: #93c5fd;
-  --ms-amber: #f97316;
-  --ms-amber-bright: #fb923c;
-  --ms-amber-soft: rgba(249, 115, 22, 0.16);
-  --ms-gold: #f59e0b;
-  --ms-gold-soft: rgba(245, 158, 11, 0.15);
-  --ms-alert: #ef4444;
-  --ms-alert-soft: rgba(239, 68, 68, 0.16);
+  --ms-amber: var(--mausam-warning);
+  --ms-amber-bright: #f8c682;
+  --ms-amber-soft: var(--mausam-warning-soft);
+  --ms-orange: var(--mausam-alert);
+  --ms-gold: var(--mausam-warning);
+  --ms-gold-soft: var(--mausam-warning-soft);
+  --ms-alert: var(--mausam-danger);
+  --ms-alert-soft: var(--mausam-danger-soft);
+  --ms-danger: var(--mausam-danger);
 
   --ms-font-display: var(--font-display);
   --ms-font-sans: var(--font-sans);
   --ms-font-mono: var(--font-mono);
 
-  --ms-radius-sm: 8px;
-  --ms-radius-md: 12px;
-  --ms-radius-lg: 18px;
-  --ms-radius-pill: 999px;
+  --ms-radius-sm: var(--mausam-radius-sm);
+  --ms-radius-md: var(--mausam-radius-panel);
+  --ms-radius-lg: var(--mausam-radius-dialog);
+  --ms-radius-pill: var(--mausam-radius-pill);
 
-  --ms-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ms-ease: var(--mausam-ease);
   --ms-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --ms-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
-  --ms-focus: 0 0 0 2px var(--ms-bg-canvas), 0 0 0 4px var(--ms-cobalt);
+  --ms-shadow: var(--mausam-shadow-panel);
+  --ms-focus: var(--mausam-focus-ring);
+
+  --glass-bg: var(--mausam-surface-overlay);
+  --glass-bg-subtle: rgba(13, 20, 34, 0.86);
+  --glass-bg-elevated: var(--mausam-surface-2);
+  --glass-bg-card: var(--mausam-surface-1);
+  --glass-border: var(--mausam-border);
+  --glass-border-subtle: var(--mausam-border);
+  --glass-border-focus: var(--mausam-accent);
+  --glass-blur: blur(12px);
+  --glass-blur-lg: blur(14px);
+  --glass-highlight: none;
+  --glass-shadow: var(--mausam-shadow-panel);
+  --glass-shadow-sm: var(--mausam-shadow-control);
+}
+
+/* Optional Paper Light Theme Scope (no !important inversion hacks) */
+[data-theme="paper"] {
+  color-scheme: light;
+  --mausam-canvas: #f5f7fb;
+  --mausam-surface-1: #ffffff;
+  --mausam-surface-2: #eceff6;
+  --mausam-surface-3: #e2e7f0;
+  --mausam-surface-hover: #dae1ec;
+  --mausam-surface-inset: #eff2f8;
+  --mausam-surface-overlay: rgba(255, 255, 255, 0.94);
+  --mausam-surface-sheet: #ffffff;
+
+  --mausam-border: rgba(15, 23, 42, 0.12);
+  --mausam-border-strong: rgba(15, 23, 42, 0.24);
+  --mausam-border-active: rgba(37, 99, 235, 0.45);
+
+  --mausam-text: #0f172a;
+  --mausam-text-secondary: #334155;
+  --mausam-text-muted: #64748b;
+
+  --mausam-accent: #2563eb;
+  --mausam-accent-hover: #1d4ed8;
+  --mausam-accent-strong: #1d4ed8;
+  --mausam-accent-soft: rgba(37, 99, 235, 0.1);
+  --mausam-on-accent: #ffffff;
+
+  --mausam-success: #1d4ed8;
+  --mausam-success-soft: rgba(29, 78, 216, 0.1);
+  --mausam-warning: #b45309;
+  --mausam-warning-soft: rgba(245, 158, 11, 0.14);
+  --mausam-alert: #c2410c;
+  --mausam-alert-soft: rgba(249, 115, 22, 0.14);
+  --mausam-danger: #b91c1c;
+  --mausam-danger-soft: rgba(239, 68, 68, 0.12);
+
+  --mausam-shadow-panel: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --mausam-shadow-dialog: 0 18px 48px rgba(15, 23, 42, 0.16);
+  --mausam-shadow-control: 0 4px 12px rgba(15, 23, 42, 0.06);
 }
 
 *,
@@ -47,23 +255,13 @@
 
 body.mausam-body,
 body {
-  background-color: var(--ms-bg-canvas);
-  background-image:
-    radial-gradient(circle at 14% 0%, rgba(59, 130, 246, 0.1), transparent 44%),
-    radial-gradient(circle at 86% 10%, rgba(249, 115, 22, 0.08), transparent 40%);
-  background-attachment: fixed;
-  color: var(--ms-text-primary);
-  font-family: var(--ms-font-sans);
+  background-color: var(--mausam-canvas);
+  background-image: none;
+  color: var(--mausam-text);
+  font-family: var(--mausam-font-sans, var(--font-sans));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-}
-
-[data-theme="paper"] body,
-body[data-theme="paper"] {
-  background-image:
-    radial-gradient(circle at 14% 0%, rgba(59, 130, 246, 0.07), transparent 44%),
-    radial-gradient(circle at 86% 10%, rgba(249, 115, 22, 0.06), transparent 40%);
 }
 
 .ms-display,
@@ -86,7 +284,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible {
   outline: none;
-  box-shadow: var(--ms-focus);
+  box-shadow: var(--mausam-focus-ring);
 }
 
 @media (prefers-reduced-motion: reduce) {

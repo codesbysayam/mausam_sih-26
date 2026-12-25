@@ -38,7 +38,7 @@ export default defineConfig(() => {
         : []),
       VitePWA({
         registerType: 'prompt',
-        injectRegister: 'auto',
+        injectRegister: false,
         devOptions: {
           enabled: false,
         },

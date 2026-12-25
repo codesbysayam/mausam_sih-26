@@ -127,17 +127,73 @@ export interface RegionalWarningStatus {
   status: RegionalWarningState;
 }
 
+export interface OfficialBulletinRecord {
+  provider: 'IMD';
+  bulletinType: 'NATIONAL' | 'RSMC' | 'TROPICAL_OUTLOOK';
+  title: string;
+  issuedAt: string;
+  documentUrl: string;
+  fetchedAt: string;
+  extractedText: string;
+}
+
 export interface CycloneProviderHealth {
+  name?: string;
   status: SourceStatus;
   latencyMs: number | null;
   lastFetch: string | null;
   httpStatus?: number | null;
   endpoint?: string;
+  finalUrl?: string | null;
   error?: string | null;
+  contentType?: string | null;
+  freshnessStatus?: 'LIVE' | 'STALE' | 'UNAVAILABLE';
+  verifiedTimestamp?: string | null;
+  newestItemAt?: string | null;
+  issuedAt?: string | null;
+  ageHours?: number | null;
+  freshnessLimitHours?: number;
+  lastSuccessfulFetch?: string | null;
+  documentUrl?: string | null;
+  bulletinType?: 'NATIONAL' | 'RSMC' | 'TROPICAL_OUTLOOK' | null;
+  bodyPrefix?: string | null;
+  channelPubDate?: string | null;
+  itemCount?: number;
+  etag?: string | null;
+  notModified?: boolean;
+  retryCount?: number;
 }
 
 export type CycloneFeedState = 'LIVE' | 'CACHED' | 'UNAVAILABLE' | 'ERROR';
 export type CycloneDataState = CycloneFeedState;
+export type VerificationStatus = 'LIVE' | 'STALE' | 'UNAVAILABLE' | 'ERROR';
+
+export interface CycloneProviderHealthMap {
+  imdCyclone: CycloneProviderHealth;
+  imdWarnings: CycloneProviderHealth;
+  sachet: CycloneProviderHealth;
+  imdArchive?: CycloneProviderHealth;
+}
+
+export interface CycloneGatewayHealthResponse {
+  apiGatewayReachable: boolean;
+  status: CycloneFeedState;
+  gatewayStatus?: 'LIVE' | 'ERROR';
+  verifiedCycloneStatus?: VerificationStatus;
+  verifiedAlertStatus?: VerificationStatus;
+  verifiedNoActiveCyclone?: boolean;
+  cacheAvailable?: boolean;
+  cacheLastVerifiedAt?: string | null;
+  lastVerifiedSync: string | null;
+  staleCacheAvailable: boolean;
+  checkedAt: string;
+  providers: CycloneProviderHealthMap;
+  imdCyclone?: CycloneProviderHealth;
+  imdWarnings?: CycloneProviderHealth;
+  sachet?: CycloneProviderHealth;
+  imdArchive?: CycloneProviderHealth;
+  error?: string | null;
+}
 
 export interface CyclonePayload {
   systems: WeatherSystemEvent[];
@@ -150,9 +206,8 @@ export interface CyclonePayload {
   lastSync: string;
   dataStatus?: CycloneFeedState;
   dataState?: CycloneDataState;
-  providerHealth: {
-    imdCyclone: CycloneProviderHealth;
-    imdWarnings: CycloneProviderHealth;
-    sachet: CycloneProviderHealth;
-  };
+  verifiedCycloneStatus?: VerificationStatus;
+  verifiedAlertStatus?: VerificationStatus;
+  verifiedNoActiveCyclone?: boolean;
+  providerHealth: CycloneProviderHealthMap;
 }

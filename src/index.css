@@ -1,13 +1,13 @@
 /*
  * MAUSAM Stylesheet Cascade Order (authoritative global entry)
  * Layer 1 — Tailwind v4 utility layer & theme tokens
- * Layer 2 — Base & design tokens (mausam.css, mausam-tokens.css)
+ * Layer 2 — Base & canonical semantic tokens (mausam.css, mausam-tokens.css [single source of truth])
  * Layer 3 — Shared UI & observatory shells (mausam-ui.css, mausam-observatory.css, motion.css)
  * Layer 4 — Responsive layout & viewport hardening
  * Layer 5 — Design system & map engines (global-map.css, MapLibre, Leaflet, map-system.css)
  * Note: src/main.tsx appends mausam-force-ui.css, mausam-overhaul.css,
  * mausam-complete-ui.css, explore-workspace.css, and
- * mausam-viewport-compatibility.css after this file.
+ * mausam-viewport-compatibility.css after this file (no competing :root palettes).
  */
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));

@@ -5,7 +5,22 @@ import path from 'node:path';
 
 import { CycloneLiveDataService } from '../src/services/CycloneLiveDataService';
 import type { CyclonePayload, WeatherSystemEvent } from '../src/types/cyclone';
-import cycloneHandler from '../api/cyclone';
+import cycloneHandler, {
+  cycloneIngestionService,
+  evaluateBulletinText,
+  extractCapSentTimestamp,
+  extractPdfTextFromBuffer,
+  isAllowedCapXmlUrl,
+  isAllowedOfficialImdUrl,
+  normalizeOfficialIstDate,
+  parseImdArchiveHtml,
+  sanitizeBodyPrefix,
+  sanitizeErrorMessage,
+  sanitizeUrl,
+  validateRssDocument,
+} from '../api/cyclone';
+import { imdProvider } from '../src/services/cyclone/providers/imdProvider';
+import { imdPublicProvider } from '../src/services/cyclone/providers/imdPublicProvider';
 
 function createSampleSystem(): WeatherSystemEvent {
   return {
@@ -432,6 +447,847 @@ test('18, 19 & 20. Cyclone API handler, HTTP 405 method guard, no-store on unver
     assert.ok(healthIdx > 0 && cycloneIdx > 0 && cycloneWildIdx > 0 && viteIdx > 0);
     assert.ok(healthIdx < viteIdx && cycloneIdx < viteIdx && cycloneWildIdx < viteIdx, 'API routes must mount before Vite SPA fallback');
   } finally {
+    cycloneIngestionService.resetCache();
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('21. Upstream network failures preserve sanitized error details with null latency/httpStatus, and RSMC HTTP 200 HTML is never marked LIVE', async () => {
+  const originalFetch = globalThis.fetch;
+  cycloneIngestionService.resetCache();
+
+  try {
+    // 21a. All upstream fetches reject with TypeError("Failed to fetch")
+    globalThis.fetch = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+
+    const netRes = createMockRes();
+    await cycloneHandler(
+      { method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } },
+      netRes
+    );
+    const netBody = netRes.getJson();
+    assert.equal(netBody.dataStatus, 'UNAVAILABLE');
+    for (const key of ['imdCyclone', 'imdWarnings', 'sachet'] as const) {
+      assert.equal(netBody.providerHealth[key].status, 'UNAVAILABLE');
+      assert.equal(netBody.providerHealth[key].httpStatus, null);
+      assert.equal(netBody.providerHealth[key].latencyMs, null);
+      assert.equal(netBody.providerHealth[key].lastFetch, null);
+      assert.match(netBody.providerHealth[key].error || '', /failed to fetch/i);
+    }
+
+    // 21b. RSMC returns HTTP 200 HTML while RSS feeds fail -> must NOT mark LIVE
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('rsmcnewdelhi.imd.gov.in')) {
+        return new Response('<!doctype html><html><body>RSMC Home</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        });
+      }
+      return new Response('Service Unavailable', { status: 503, statusText: 'Service Unavailable' });
+    }) as typeof fetch;
+
+    const rsmcRes = createMockRes();
+    await cycloneHandler(
+      { method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } },
+      rsmcRes
+    );
+    const rsmcBody = rsmcRes.getJson();
+    assert.equal(rsmcBody.dataStatus, 'UNAVAILABLE');
+    assert.equal(rsmcBody.providerHealth.imdCyclone.status, 'UNAVAILABLE');
+    assert.equal(rsmcBody.providerHealth.imdCyclone.httpStatus, 200);
+    assert.match(
+      rsmcBody.providerHealth.imdCyclone.error || '',
+      /no current parseable cyclone bulletin/i
+    );
+    assert.match(rsmcBody.providerHealth.imdWarnings.error || '', /HTTP 503/i);
+    assert.match(rsmcBody.providerHealth.sachet.error || '', /HTTP 503/i);
+
+    // 21c. imdProvider and imdPublicProvider must return null on HTTP 200 HTML and reject HTML SACHET warnings
+    const bulletin = await imdProvider.fetchLatestBulletin();
+    assert.equal(bulletin, null, 'RSMC HTML homepage must not fabricate NO STORM WARNING bulletin');
+    const pubBulletin = await imdPublicProvider.fetchLatestBulletin();
+    assert.equal(pubBulletin, null, 'Public provider must not fabricate NO STORM WARNING from HTML homepage');
+
+    globalThis.fetch = (async () =>
+      new Response('<html><body>CAP feed preview</body></html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html; charset=UTF-8' },
+      })) as typeof fetch;
+    const pubWarnings = (await imdPublicProvider.fetchWarnings()) as { status: string; rawAlertsCount: number };
+    assert.equal(pubWarnings.status, 'UNAVAILABLE');
+    assert.equal(pubWarnings.rawAlertsCount, 0);
+  } finally {
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('22. RSS/XML validation enforces structure and freshness; SACHET fresh RSS with 0 cyclones can be LIVE', async () => {
+  const originalFetch = globalThis.fetch;
+  cycloneIngestionService.resetCache();
+
+  const nowIso = new Date().toISOString();
+  const staleIso = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+
+  const freshEmptyRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>SACHET India</title><lastBuildDate>${nowIso}</lastBuildDate></channel></rss>`;
+  const staleRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>SACHET India</title><lastBuildDate>${staleIso}</lastBuildDate></channel></rss>`;
+  const malformedRss = `<?xml version="1.0"?><rss version="2.0"><channel><item><title>Truncated`;
+
+  assert.equal(validateRssDocument(freshEmptyRss, { contentType: 'application/rss+xml' }).status, 'LIVE');
+  assert.equal(validateRssDocument(staleRss, { contentType: 'application/xml' }).status, 'STALE');
+  assert.equal(validateRssDocument(malformedRss, { contentType: 'application/xml' }).status, 'UNAVAILABLE');
+  assert.equal(
+    validateRssDocument('<!doctype html><html><body>Error</body></html>', { contentType: 'text/html' }).status,
+    'UNAVAILABLE'
+  );
+
+  try {
+    // 22a. Partial provider success: RSMC HTML + IMD CAP 503 + SACHET valid fresh RSS -> LIVE
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('rsmcnewdelhi.imd.gov.in')) {
+        return new Response('<html><body>Home</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        });
+      }
+      if (url.includes('cap-sources.s3.amazonaws.com')) {
+        return new Response('Bad Gateway', { status: 502, statusText: 'Bad Gateway' });
+      }
+      return new Response(freshEmptyRss, {
+        status: 200,
+        headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' },
+      });
+    }) as typeof fetch;
+
+    const partialRes = createMockRes();
+    await cycloneHandler(
+      { method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } },
+      partialRes
+    );
+    const partialBody = partialRes.getJson();
+    assert.equal(partialBody.dataStatus, 'LIVE');
+    assert.equal(partialBody.providerHealth.imdCyclone.status, 'UNAVAILABLE');
+    assert.equal(partialBody.providerHealth.imdWarnings.status, 'UNAVAILABLE');
+    assert.equal(partialBody.providerHealth.sachet.status, 'LIVE');
+    assert.ok(partialBody.providerHealth.sachet.verifiedTimestamp);
+
+    // 22b. ?mode=health exposes apiGatewayReachable, lastVerifiedSync, staleCacheAvailable, and providers
+    const healthRes = createMockRes();
+    await cycloneHandler(
+      { method: 'GET', url: '/api/cyclone?mode=health', query: { mode: 'health' } },
+      healthRes
+    );
+    const healthBody = healthRes.getJson();
+    assert.equal(healthRes.getStatus(), 200);
+    assert.equal(healthBody.apiGatewayReachable, true);
+    assert.equal(healthBody.lastVerifiedSync, partialBody.lastSync);
+    assert.equal(healthBody.staleCacheAvailable, true);
+    assert.equal(healthBody.providers.sachet.status, 'LIVE');
+    assert.equal(healthBody.sachet.status, 'LIVE');
+
+    // 22c. Malformed XML from SACHET must NOT be marked LIVE (falls back to stale cache when available)
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async () =>
+      new Response(malformedRss, {
+        status: 200,
+        headers: { 'Content-Type': 'application/xml' },
+      })) as typeof fetch;
+
+    const badRes = createMockRes();
+    await cycloneHandler(
+      { method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } },
+      badRes
+    );
+    assert.equal(badRes.getJson().dataStatus, 'UNAVAILABLE');
+    assert.equal(badRes.getJson().providerHealth.sachet.status, 'UNAVAILABLE');
+
+    // 22d. Stale RSS timestamp must resolve to STALE (never LIVE)
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input).includes('sachet.ndma.gov.in')) {
+        return new Response(staleRss, {
+          status: 200,
+          headers: { 'Content-Type': 'application/xml' },
+        });
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const staleRes = createMockRes();
+    await cycloneHandler(
+      { method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } },
+      staleRes
+    );
+    assert.equal(staleRes.getJson().dataStatus, 'UNAVAILABLE');
+    assert.equal(staleRes.getJson().providerHealth.sachet.status, 'STALE');
+  } finally {
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('23. Client distinguishes gateway connectivity failure, HTTP 429 Retry-After, and retains cached payload', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  console.warn = () => {};
+
+  try {
+    // 23a. HTTP 429 with Retry-After header extends cooldown
+    const svc429 = createFreshService();
+    globalThis.fetch = (async () =>
+      new Response('Too Many Requests', {
+        status: 429,
+        headers: { 'Retry-After': '600' },
+      })) as typeof fetch;
+
+    const before429 = Date.now();
+    const res429 = await svc429.fetchCycloneData(false);
+    assert.equal(res429.dataStatus, 'UNAVAILABLE');
+    assert.match(res429.providerHealth.imdCyclone.error || '', /rate limited|429/i);
+    assert.ok(svc429.cooldownUntil >= before429 + 590 * 1000, 'Retry-After 600s must be honored');
+
+    // 23b. Unreachable API gateway with verified cached payload preserves CACHED & original lastSync
+    const svcCached = createFreshService();
+    const verifiedSync = '2026-12-01T08:30:00.000Z';
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(createValidPayload([], verifiedSync, 'LIVE')), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch;
+
+    const live = await svcCached.fetchCycloneData(false);
+    assert.equal(live.dataStatus, 'LIVE');
+
+    svcCached.lastFetchTime = Date.now() - 10 * 60 * 1000;
+    globalThis.fetch = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+
+    const fallback = await svcCached.fetchCycloneData(false);
+    assert.equal(fallback.dataStatus, 'CACHED');
+    assert.equal(fallback.lastSync, verifiedSync);
+    assert.match(svcCached.lastFailureMessage, /api gateway/i);
+
+    // 23c. fetchGatewayHealth() reports apiGatewayReachable: false when gateway fetch throws
+    const healthDown = await svcCached.fetchGatewayHealth();
+    assert.equal(healthDown.apiGatewayReachable, false);
+    assert.match(healthDown.error || '', /api gateway/i);
+
+    // 23d. sanitizeErrorMessage redacts tokens, query keys, and stack traces
+    const sanitized = sanitizeErrorMessage(
+      new Error('Fetch failed Bearer secretToken123 https://x.test?api_key=abc999\n    at stack.ts:1:1')
+    );
+    assert.doesNotMatch(sanitized, /secretToken123|abc999|stack\.ts/);
+    assert.match(sanitized, /\[redacted\]/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
+});
+
+/**
+ * Generates a real, structurally valid PDF binary containing plain ASCII text
+ * so end-to-end tests exercise the actual pdf-parse library.
+ */
+function buildMinimalPdf(text: string): Uint8Array {
+  const words = text.split(/\s+/);
+  const lines: string[] = [];
+  let current = '';
+  for (const word of words) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (candidate.length > 70 && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+
+  const ops = lines
+    .map((line, i) => {
+      const escaped = line.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+      return i === 0 ? `(${escaped}) Tj` : `T* (${escaped}) Tj`;
+    })
+    .join('\n');
+
+  const stream = `BT /F1 11 Tf 14 TL 40 720 Td\n${ops}\nET`;
+  const objects = [
+    '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n',
+    '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n',
+    '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n',
+    `4 0 obj << /Length ${Buffer.byteLength(stream, 'ascii')} >> stream\n${stream}\nendstream endobj\n`,
+    '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n',
+  ];
+
+  let body = '%PDF-1.4\n';
+  const offsets: number[] = [0];
+  for (const obj of objects) {
+    offsets.push(Buffer.byteLength(body, 'ascii'));
+    body += obj;
+  }
+  const xrefPos = Buffer.byteLength(body, 'ascii');
+  body += `xref\n0 ${objects.length + 1}\n`;
+  body += '0000000000 65535 f \n';
+  for (let i = 1; i < offsets.length; i++) {
+    body += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+  }
+  body += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+  return new Uint8Array(Buffer.from(body, 'ascii'));
+}
+
+function makeArchiveHtml(rowDate: string, href: string, title: string): string {
+  return `<!doctype html><html><body><table><tr><td>${rowDate}</td><td><a href="${href}">${title}</a></td></tr></table></body></html>`;
+}
+
+function formatDateDdMmYyyyIst(ms: number): string {
+  const ist = new Date(ms + 5.5 * 3600 * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(ist.getUTCDate())}-${pad(ist.getUTCMonth() + 1)}-${ist.getUTCFullYear()} ${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())} IST`;
+}
+
+function mockResponseWithUrl(
+  body: BodyInit | null,
+  init: ResponseInit,
+  finalUrl: string
+): Response {
+  const res = new Response(body, init);
+  Object.defineProperty(res, 'url', { value: finalUrl, configurable: true });
+  return res;
+}
+
+test('24. Cyclone failover & archive recovery patch — all 14 regression checks', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  console.warn = () => {};
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const freshDateStr = formatDateDdMmYyyyIst(nowMs - 2 * 3600 * 1000);
+  const oldDateStr = formatDateDdMmYyyyIst(nowMs - 72 * 3600 * 1000);
+  const futureDateStr = formatDateDdMmYyyyIst(nowMs + 24 * 3600 * 1000);
+
+  const freshValidRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>Official CAP</title><lastBuildDate>${nowIso}</lastBuildDate>
+    <item><title>Heavy Rain Alert Odisha</title><description>Heavy rainfall warning issued for coastal Odisha.</description><pubDate>${nowIso}</pubDate><link>https://sachet.ndma.gov.in/alert/1</link></item>
+    </channel></rss>`;
+  const stale2147hIso = new Date(nowMs - 2147 * 3600 * 1000).toISOString();
+  const staleImdCapRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>IMD CAP</title><lastBuildDate>${stale2147hIso}</lastBuildDate></channel></rss>`;
+
+  const activeBulletinPdf = buildMinimalPdf(
+    'India Meteorological Department National Bulletin: Cyclonic Storm Dana lay centered over Bay of Bengal near 18.2N and 87.6E moving northwest at 14 kmph with wind speed 75-85 kmph gusting to 95 kmph central pressure 992 hPa.'
+  );
+  const noSystemOutlookPdf = buildMinimalPdf(
+    'India Meteorological Department RSMC New Delhi Tropical Weather Outlook: No cyclonic disturbance over Bay of Bengal and Arabian Sea. No active cyclone expected during next 72 hours.'
+  );
+  const unrelatedPdf = buildMinimalPdf(
+    'Annual cafeteria menu and office holiday schedule for administrative staff buildings.'
+  );
+
+  // Sanity: URL sanitization & SSRF allowlist
+  assert.equal(
+    sanitizeUrl('https://mausam.imd.gov.in/bulletin.pdf?token=secret123#frag'),
+    'https://mausam.imd.gov.in/bulletin.pdf?token=%5Bredacted%5D'
+  );
+  assert.equal(isAllowedOfficialImdUrl('https://mausam.imd.gov.in/docs/b.pdf'), true);
+  assert.equal(isAllowedOfficialImdUrl('https://rsmcnewdelhi.imd.gov.in/docs/b.pdf'), true);
+  assert.equal(isAllowedOfficialImdUrl('http://mausam.imd.gov.in/docs/b.pdf'), false);
+  assert.equal(isAllowedOfficialImdUrl('https://127.0.0.1/docs/b.pdf'), false);
+  assert.equal(isAllowedOfficialImdUrl('https://evil.example.com/b.pdf'), false);
+
+  // Direct PDF extraction test via pdf-parse
+  const parsedPdfText = await extractPdfTextFromBuffer(activeBulletinPdf);
+  assert.match(parsedPdfText, /Cyclonic Storm Dana/i);
+
+  try {
+    // (1) SACHET returns text/html -> UNAVAILABLE with exact MAUSAM_SACHET_RSS_URL message
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('sachet.ndma.gov.in')) {
+        return mockResponseWithUrl(
+          '<html><body>NDMA Portal</body></html>',
+          { status: 200, headers: { 'Content-Type': 'text/html;charset=utf-8' } },
+          url
+        );
+      }
+      if (url.includes('cap-sources.s3.amazonaws.com')) {
+        // (3) IMD CAP feed 2147h old -> STALE
+        return mockResponseWithUrl(
+          staleImdCapRss,
+          { status: 200, headers: { 'Content-Type': 'text/xml' } },
+          url
+        );
+      }
+      return new Response('Service Unavailable', { status: 503 });
+    }) as typeof fetch;
+
+    const r1 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health&force=1', query: { mode: 'health', force: '1' } }, r1);
+    const h1 = r1.getJson();
+    assert.equal(h1.gatewayStatus, 'LIVE');
+    assert.equal(h1.providers.sachet.status, 'UNAVAILABLE');
+    assert.equal(
+      h1.providers.sachet.error,
+      'Configured SACHET URL returned HTML, not a CAP/RSS feed. Check MAUSAM_SACHET_RSS_URL against the official NDMA RSS directory.'
+    );
+    assert.equal(h1.providers.imdWarnings.status, 'STALE');
+    assert.ok(h1.providers.imdWarnings.ageHours >= 2146);
+    assert.equal(h1.verifiedCycloneStatus, 'UNAVAILABLE');
+    assert.equal(h1.verifiedAlertStatus, 'STALE');
+    // (10) All providers unavailable -> no fabricated no-cyclone statement
+    assert.equal(h1.verifiedNoActiveCyclone, false);
+
+    // (2) SACHET redirects to valid RSS XML -> parses finalUrl & validates LIVE
+    // (4) IMD CAP feed current timestamp -> LIVE
+    cycloneIngestionService.resetCache();
+    const redirectedSachetUrl = 'https://sachet.ndma.gov.in/cap_public_website/rss/v2/rss_india.xml';
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('sachet.ndma.gov.in')) {
+        return mockResponseWithUrl(
+          freshValidRss,
+          { status: 200, headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' } },
+          redirectedSachetUrl
+        );
+      }
+      if (url.includes('cap-sources.s3.amazonaws.com')) {
+        return mockResponseWithUrl(
+          freshValidRss,
+          { status: 200, headers: { 'Content-Type': 'application/xml' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r2 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health&force=1', query: { mode: 'health', force: '1' } }, r2);
+    const h2 = r2.getJson();
+    assert.equal(h2.providers.sachet.status, 'LIVE');
+    assert.equal(h2.providers.sachet.finalUrl, redirectedSachetUrl);
+    assert.equal(h2.providers.imdWarnings.status, 'LIVE');
+    assert.equal(h2.verifiedAlertStatus, 'LIVE');
+    // Empty/non-cyclone CAP feed alone must NOT confirm cyclone all-clear!
+    assert.equal(h2.verifiedCycloneStatus, 'UNAVAILABLE');
+    assert.equal(h2.verifiedNoActiveCyclone, false);
+
+    // (5) IMD archive fresh valid bulletin PDF -> parsed & LIVE
+    // (12) Other providers down, IMD archive succeeds -> preserves valid data
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('cyclone_bulletin_archive.php')) {
+        return mockResponseWithUrl(
+          makeArchiveHtml(freshDateStr, '/responsive/docs/national_bulletin_dana.pdf', 'National Bulletin Dana'),
+          { status: 200, headers: { 'Content-Type': 'text/html' } },
+          url
+        );
+      }
+      if (url.includes('national_bulletin_dana.pdf')) {
+        return mockResponseWithUrl(
+          activeBulletinPdf.slice(),
+          { status: 200, headers: { 'Content-Type': 'application/pdf' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r5 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r5);
+    const b5 = r5.getJson();
+    assert.equal(b5.dataStatus, 'LIVE');
+    assert.equal(b5.verifiedCycloneStatus, 'LIVE');
+    assert.equal(b5.providerHealth.imdArchive.status, 'LIVE');
+    assert.equal(b5.providerHealth.imdArchive.documentUrl, 'https://mausam.imd.gov.in/responsive/docs/national_bulletin_dana.pdf');
+    assert.equal(b5.systems.length, 1);
+    assert.match(b5.systems[0].name, /Dana/i);
+
+    // (11) Cached payload remains CACHED with original verified timestamp during subsequent outage
+    const originalSync = b5.lastSync;
+    globalThis.fetch = (async () => new Response('Down', { status: 503 })) as typeof fetch;
+    const r11 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r11);
+    const b11 = r11.getJson();
+    assert.equal(b11.dataStatus, 'CACHED');
+    assert.equal(b11.lastSync, originalSync);
+    assert.equal(b11.systems.length, 1);
+
+    // (6) IMD archive old bulletin -> STALE WITHOUT downloading old PDF
+    cycloneIngestionService.resetCache();
+    let downloadedOldPdf = false;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('cyclone_bulletin_archive.php')) {
+        return mockResponseWithUrl(
+          makeArchiveHtml(oldDateStr, '/responsive/docs/old_bulletin.pdf', 'Old National Bulletin'),
+          { status: 200, headers: { 'Content-Type': 'text/html' } },
+          url
+        );
+      }
+      if (url.includes('old_bulletin.pdf')) {
+        downloadedOldPdf = true;
+        return new Response(activeBulletinPdf, { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const evalOld = await cycloneIngestionService.fetchImdBulletinArchive(nowIso, nowMs);
+    assert.equal(evalOld.health.status, 'STALE');
+    assert.equal(downloadedOldPdf, false, 'Must not download stale PDF older than 24h');
+
+    // (7) IMD archive link returns homepage HTML instead of PDF -> ERROR
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('cyclone_bulletin_archive.php')) {
+        return mockResponseWithUrl(
+          makeArchiveHtml(freshDateStr, '/responsive/docs/fake_pdf.pdf', 'National Bulletin'),
+          { status: 200, headers: { 'Content-Type': 'text/html' } },
+          url
+        );
+      }
+      if (url.includes('fake_pdf.pdf')) {
+        return mockResponseWithUrl(
+          '<!doctype html><html><body>Homepage</body></html>',
+          { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const evalHtmlPdf = await cycloneIngestionService.fetchImdBulletinArchive(nowIso, nowMs);
+    assert.equal(evalHtmlPdf.health.status, 'ERROR');
+    assert.match(evalHtmlPdf.health.error || '', /non-pdf/i);
+
+    // (8) PDF contains no cyclone bulletin structure -> rejected (ERROR)
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('cyclone_bulletin_archive.php')) {
+        return mockResponseWithUrl(
+          makeArchiveHtml(freshDateStr, '/responsive/docs/non_bulletin.pdf', 'National Bulletin'),
+          { status: 200, headers: { 'Content-Type': 'text/html' } },
+          url
+        );
+      }
+      if (url.includes('non_bulletin.pdf')) {
+        return mockResponseWithUrl(
+          unrelatedPdf,
+          { status: 200, headers: { 'Content-Type': 'application/pdf' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const evalBadPdf = await cycloneIngestionService.fetchImdBulletinArchive(nowIso, nowMs);
+    assert.equal(evalBadPdf.health.status, 'ERROR');
+    assert.match(evalBadPdf.health.error || '', /coherent official cyclone bulletin/i);
+
+    // (9) Valid current official outlook explicitly indicates no cyclonic disturbance -> verified no-system state
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('cyclone_bulletin_archive.php')) {
+        return mockResponseWithUrl(
+          makeArchiveHtml(freshDateStr, '/responsive/docs/two_outlook.pdf', 'Tropical Weather Outlook'),
+          { status: 200, headers: { 'Content-Type': 'text/html' } },
+          url
+        );
+      }
+      if (url.includes('two_outlook.pdf')) {
+        return mockResponseWithUrl(
+          noSystemOutlookPdf,
+          { status: 200, headers: { 'Content-Type': 'application/pdf' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r9 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health&force=1', query: { mode: 'health', force: '1' } }, r9);
+    const h9 = r9.getJson();
+    assert.equal(h9.verifiedCycloneStatus, 'LIVE');
+    assert.equal(h9.verifiedNoActiveCyclone, true);
+
+    const directEval = evaluateBulletinText(
+      'India Meteorological Department RSMC New Delhi: No active cyclonic disturbance over Bay of Bengal.',
+      {
+        title: 'RSMC Tropical Weather Outlook',
+        issuedAt: nowIso,
+        documentUrl: 'https://mausam.imd.gov.in/responsive/docs/two.pdf',
+        fetchedAt: nowIso,
+      }
+    );
+    assert.equal(directEval.valid, true);
+    assert.equal(directEval.verifiedNoActiveCyclone, true);
+
+    // (13) Future-dated issue timestamp -> rejected as invalid (both archive & RSS)
+    const futureNorm = normalizeOfficialIstDate(futureDateStr, nowMs);
+    assert.equal(futureNorm.iso, null);
+    assert.match(futureNorm.rejectedReason || '', /future-dated/i);
+
+    const futureHtml = parseImdArchiveHtml(
+      makeArchiveHtml(futureDateStr, '/responsive/docs/future.pdf', 'Future Bulletin'),
+      'https://mausam.imd.gov.in/',
+      nowMs
+    );
+    assert.equal(futureHtml.candidate, null);
+
+    const futureRssIso = new Date(nowMs + 24 * 3600 * 1000).toISOString();
+    const futureRssRes = validateRssDocument(
+      `<rss version="2.0"><channel><lastBuildDate>${futureRssIso}</lastBuildDate></channel></rss>`,
+      { contentType: 'application/xml', nowMs }
+    );
+    assert.equal(futureRssRes.status, 'UNAVAILABLE');
+    assert.match(futureRssRes.error || '', /future/i);
+
+    // (14) HTTP 429 -> honors Retry-After and prevents retry storm
+    const svc429 = createFreshService();
+    let calls429 = 0;
+    globalThis.fetch = (async () => {
+      calls429 += 1;
+      return new Response('Too Many Requests', { status: 429, headers: { 'Retry-After': '420' } });
+    }) as typeof fetch;
+
+    await svc429.fetchCycloneData(false);
+    await svc429.fetchCycloneData(false); // must be blocked by cooldown
+    assert.equal(calls429, 1, 'Second request inside Retry-After cooldown must not hit server');
+  } finally {
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
+});
+
+test('25. Item-level RSS freshness, linked CAP <sent>, ETag/304, bodyPrefix & archive retry/TTL safeguards', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  console.warn = () => {};
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const freshItemIso = new Date(nowMs - 2 * 3600 * 1000).toISOString();
+  const stale48hIso = new Date(nowMs - 48 * 3600 * 1000).toISOString();
+  const stale2148hIso = new Date(nowMs - 2148 * 3600 * 1000).toISOString();
+  const freshDateStr = formatDateDdMmYyyyIst(nowMs - 2 * 3600 * 1000);
+
+  const activeBulletinPdf = buildMinimalPdf(
+    'India Meteorological Department National Bulletin: Cyclonic Storm Dana lay centered over Bay of Bengal near 18.2N and 87.6E moving northwest at 14 kmph with wind speed 75-85 kmph gusting to 95 kmph central pressure 992 hPa.'
+  );
+
+  // Direct helper checks: CAP XML allowlist, <sent> extraction, sanitized bodyPrefix
+  assert.equal(isAllowedCapXmlUrl('https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=123'), true);
+  assert.equal(isAllowedCapXmlUrl('https://cap-sources.s3.amazonaws.com/in-imd-en/alert.xml'), true);
+  assert.equal(isAllowedCapXmlUrl('http://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=123'), false);
+  assert.equal(isAllowedCapXmlUrl('https://evil.example.com/alert.xml'), false);
+
+  assert.equal(
+    extractCapSentTimestamp(`<alert><sent>${freshItemIso}</sent></alert>`, nowMs),
+    freshItemIso
+  );
+  assert.equal(
+    extractCapSentTimestamp(`<alert><sent>${new Date(nowMs + 48 * 3600 * 1000).toISOString()}</sent></alert>`, nowMs),
+    null,
+    'Future CAP <sent> must be rejected'
+  );
+
+  const dirtyHtml = `<!doctype html><html><body>Visit https://sachet.ndma.gov.in/api?token=supersecret999&key=abc123 ${'x'.repeat(300)}</body></html>`;
+  const cleanPrefix = sanitizeBodyPrefix(dirtyHtml, 200);
+  assert.ok(cleanPrefix && cleanPrefix.length <= 200, 'bodyPrefix must be capped at 200 chars');
+  assert.doesNotMatch(cleanPrefix, /supersecret999|abc123/);
+
+  // (a) Item-level timestamp overrides channel pubDate in BOTH directions
+  const staleItemFreshChannel = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>IMD CAP</title><pubDate>${nowIso}</pubDate>
+    <item><title>Old Alert</title><description>Old rain warning.</description><pubDate>${stale48hIso}</pubDate></item>
+    </channel></rss>`;
+  const resStaleItem = validateRssDocument(staleItemFreshChannel, { contentType: 'text/xml', nowMs });
+  assert.equal(resStaleItem.status, 'STALE', 'Fresh channel pubDate must NOT mask stale items');
+  assert.equal(resStaleItem.itemCount, 1);
+  assert.equal(resStaleItem.newestItemAt, stale48hIso);
+  assert.equal(resStaleItem.channelPubDate, nowIso);
+
+  const freshItemStaleChannel = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>IMD CAP</title><pubDate>${stale2148hIso}</pubDate>
+    <item><title>Current Heavy Rain Alert</title><description>Fresh warning.</description><pubDate>${freshItemIso}</pubDate></item>
+    </channel></rss>`;
+  const resFreshItem = validateRssDocument(freshItemStaleChannel, { contentType: 'text/xml', nowMs });
+  assert.equal(resFreshItem.status, 'LIVE', 'Stale channel pubDate must NOT hide a fresh item');
+  assert.equal(resFreshItem.itemCount, 1);
+  assert.equal(resFreshItem.newestItemAt, freshItemIso);
+  assert.equal(resFreshItem.channelPubDate, stale2148hIso);
+
+  // (b) Empty RSS with stale channel metadata preserves channelPubDate & reports STALE truthfully
+  const emptyStaleRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>IMD CAP</title><pubDate>${stale2148hIso}</pubDate><lastBuildDate>${stale2148hIso}</lastBuildDate></channel></rss>`;
+  const resEmpty = validateRssDocument(emptyStaleRss, { contentType: 'text/xml', nowMs });
+  assert.equal(resEmpty.status, 'STALE');
+  assert.equal(resEmpty.itemCount, 0);
+  assert.equal(resEmpty.newestItemAt, null);
+  assert.equal(resEmpty.channelPubDate, stale2148hIso);
+  assert.match(resEmpty.error || '', /No RSS items present/i);
+
+  try {
+    // (c) Item lacks pubDate -> linked official CAP XML <sent> is fetched; untrusted host is skipped
+    cycloneIngestionService.resetCache();
+    let fetchedEvilCap = false;
+    let fetchedOfficialCap = false;
+    const rssWithLinkedCap = `<?xml version="1.0" encoding="UTF-8"?>
+      <rss version="2.0"><channel><title>IMD CAP</title><pubDate>${stale2148hIso}</pubDate>
+      <item><title>Untrusted Link</title><link>https://evil.example.com/fake.xml</link></item>
+      <item><title>Cyclone Warning Odisha</title><description>Coastal warning.</description><link>https://cap-sources.s3.amazonaws.com/in-imd-en/latest.xml</link></item>
+      </channel></rss>`;
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('evil.example.com')) {
+        fetchedEvilCap = true;
+        return new Response(`<alert><sent>${nowIso}</sent></alert>`, { status: 200 });
+      }
+      if (url.includes('in-imd-en/latest.xml')) {
+        fetchedOfficialCap = true;
+        return new Response(`<alert><sent>${freshItemIso}</sent></alert>`, {
+          status: 200,
+          headers: { 'Content-Type': 'application/xml' },
+        });
+      }
+      if (url.includes('cap-sources.s3.amazonaws.com/in-imd-en/rss.xml')) {
+        return mockResponseWithUrl(
+          rssWithLinkedCap,
+          { status: 200, headers: { 'Content-Type': 'text/xml', ETag: '"imd-v1"' } },
+          url
+        );
+      }
+      if (url.includes('sachet.ndma.gov.in')) {
+        // (e) SACHET returns HTML -> UNAVAILABLE with sanitized bodyPrefix retained
+        return mockResponseWithUrl(
+          dirtyHtml,
+          { status: 200, headers: { 'Content-Type': 'text/html;charset=UTF-8' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const rCap = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health&force=1', query: { mode: 'health', force: '1' } }, rCap);
+    const hCap = rCap.getJson();
+    assert.equal(fetchedEvilCap, false, 'Untrusted CAP XML host must never be fetched');
+    assert.equal(fetchedOfficialCap, true, 'Allowlisted CAP XML link must be fetched for missing pubDate');
+    assert.equal(hCap.providers.imdWarnings.status, 'LIVE');
+    assert.equal(hCap.providers.imdWarnings.newestItemAt, freshItemIso);
+    assert.equal(hCap.providers.imdWarnings.channelPubDate, stale2148hIso);
+    assert.equal(hCap.providers.imdWarnings.itemCount, 2);
+    assert.equal(hCap.providers.sachet.status, 'UNAVAILABLE');
+    assert.ok(hCap.providers.sachet.bodyPrefix && hCap.providers.sachet.bodyPrefix.length <= 200);
+    assert.doesNotMatch(hCap.providers.sachet.bodyPrefix, /supersecret999|abc123/);
+
+    // (d) ETag / If-None-Match + HTTP 304 reuses cached RSS items and re-checks freshness
+    let capturedIfNoneMatch: string | null = null;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('cap-sources.s3.amazonaws.com/in-imd-en/rss.xml')) {
+        const hdrs = (init?.headers || {}) as Record<string, string>;
+        capturedIfNoneMatch = hdrs['If-None-Match'] || null;
+        return mockResponseWithUrl(null, { status: 304, headers: { ETag: '"imd-v1"' } }, url);
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r304 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health&force=1', query: { mode: 'health', force: '1' } }, r304);
+    const h304 = r304.getJson();
+    assert.equal(capturedIfNoneMatch, '"imd-v1"', 'Conditional request must send If-None-Match');
+    assert.equal(h304.providers.imdWarnings.httpStatus, 304);
+    assert.equal(h304.providers.imdWarnings.notModified, true);
+    assert.equal(h304.providers.imdWarnings.status, 'LIVE');
+
+    // (f) Archive bounded retry: 503 retries once -> succeeds (retryCount: 1); 404 does NOT retry; TTL cache skips duplicate fetch
+    cycloneIngestionService.resetCache();
+    let archiveCalls = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('cyclone_bulletin_archive.php')) {
+        archiveCalls += 1;
+        if (archiveCalls === 1) {
+          return new Response('Temporary Error', { status: 503 });
+        }
+        return mockResponseWithUrl(
+          makeArchiveHtml(freshDateStr, '/responsive/docs/dana_retry.pdf', 'National Bulletin Dana'),
+          { status: 200, headers: { 'Content-Type': 'text/html', ETag: '"arch-1"' } },
+          url
+        );
+      }
+      if (url.includes('dana_retry.pdf')) {
+        return mockResponseWithUrl(
+          activeBulletinPdf.slice(),
+          { status: 200, headers: { 'Content-Type': 'application/pdf' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const archRetry = await cycloneIngestionService.fetchImdBulletinArchive(nowIso, nowMs, false);
+    assert.equal(archiveCalls, 2, 'Transient 503 must retry exactly once');
+    assert.equal(archRetry.health.status, 'LIVE');
+    assert.equal(archRetry.health.retryCount, 1);
+
+    // Subsequent non-forced call within 5-min TTL must hit archive cache without fetching
+    const archCached = await cycloneIngestionService.fetchImdBulletinArchive(nowIso, nowMs + 60_000, false);
+    assert.equal(archiveCalls, 2, 'TTL cache must prevent duplicate archive fetches');
+    assert.equal(archCached.health.status, 'LIVE');
+
+    // Forced call sends If-None-Match and honors HTTP 304
+    let archiveIfNoneMatch: string | null = null;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('cyclone_bulletin_archive.php')) {
+        const hdrs = (init?.headers || {}) as Record<string, string>;
+        archiveIfNoneMatch = hdrs['If-None-Match'] || null;
+        return mockResponseWithUrl(null, { status: 304, headers: { ETag: '"arch-1"' } }, url);
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const arch304 = await cycloneIngestionService.fetchImdBulletinArchive(nowIso, nowMs + 120_000, true);
+    assert.equal(archiveIfNoneMatch, '"arch-1"');
+    assert.equal(arch304.health.httpStatus, 304);
+    assert.equal(arch304.health.notModified, true);
+    assert.equal(arch304.health.status, 'LIVE');
+
+    // HTTP 404 must NOT retry
+    cycloneIngestionService.resetCache();
+    let calls404 = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('cyclone_bulletin_archive.php')) {
+        calls404 += 1;
+        return new Response('Not Found', { status: 404 });
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const arch404 = await cycloneIngestionService.fetchImdBulletinArchive(nowIso, nowMs, true);
+    assert.equal(calls404, 1, 'HTTP 4xx must never trigger a retry');
+    assert.equal(arch404.health.status, 'UNAVAILABLE');
+    assert.equal(arch404.health.httpStatus, 404);
+    assert.equal(arch404.health.retryCount, 0);
+  } finally {
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
   }
 });

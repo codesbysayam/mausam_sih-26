@@ -13,6 +13,7 @@
 import {
   CyclonePayload,
   CycloneFeedState,
+  CycloneGatewayHealthResponse,
   WeatherSystemEvent,
   RegionalWarningStatus,
   CycloneProviderHealth,
@@ -106,7 +107,7 @@ export class CycloneLiveDataService {
     return CycloneLiveDataService.instance;
   }
 
-  private resolveTargetUrl(forceRefresh: boolean): string {
+  private resolveTargetUrl(forceRefresh: boolean, mode: 'bundle' | 'health' = 'bundle'): string {
     const configured =
       typeof import.meta !== 'undefined' && import.meta.env
         ? import.meta.env.VITE_MAUSAM_CYCLONE_API_URL?.trim()
@@ -114,12 +115,50 @@ export class CycloneLiveDataService {
 
     const base = configured || '/api/cyclone';
     const separator = base.includes('?') ? '&' : '?';
+    if (mode === 'health') {
+      const cleaned = base.replace(/([?&])mode=[^&]*&?/i, '$1').replace(/[?&]$/, '');
+      const sep = cleaned.includes('?') ? '&' : '?';
+      return `${cleaned}${sep}mode=health`;
+    }
     const hasMode = /(?:[?&])mode=/i.test(base);
     let url = hasMode ? base : `${base}${separator}mode=bundle`;
     if (forceRefresh) {
       url += '&force=1';
     }
     return url;
+  }
+
+  private classifyClientError(error: unknown, isTimeout: boolean, isAbort: boolean): string {
+    if (isTimeout) {
+      return 'Cyclone request timed out while contacting the MAUSAM API gateway (/api/cyclone).';
+    }
+    if (isAbort) {
+      return 'Cyclone request was cancelled.';
+    }
+    if (error instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(error.message)) {
+      return 'Unable to reach the MAUSAM cyclone API gateway (/api/cyclone). This indicates a network, offline, routing, or TLS issue between the browser and the app server — not proof of an upstream outage.';
+    }
+    return error instanceof Error ? error.message : 'Unknown cyclone gateway error';
+  }
+
+  private summarizeUpstreamErrors(payload: CyclonePayload): string {
+    const details: string[] = [];
+    if (payload.providerHealth.imdCyclone?.error) {
+      details.push(`RSMC: ${payload.providerHealth.imdCyclone.error}`);
+    }
+    if (payload.providerHealth.imdWarnings?.error) {
+      details.push(`IMD CAP: ${payload.providerHealth.imdWarnings.error}`);
+    }
+    if (payload.providerHealth.sachet?.error) {
+      details.push(`SACHET: ${payload.providerHealth.sachet.error}`);
+    }
+    if (payload.providerHealth.imdArchive?.error) {
+      details.push(`IMD Archive: ${payload.providerHealth.imdArchive.error}`);
+    }
+    if (details.length > 0) {
+      return `Upstream provider outage — ${details.join(' · ')}`;
+    }
+    return 'Upstream provider outage — RSMC / IMD / SACHET feeds could not be verified.';
   }
 
   private isFailureCooldownOver(): boolean {
@@ -170,9 +209,12 @@ export class CycloneLiveDataService {
     }
     const ph = payload.providerHealth;
     if (!ph) return false;
-    return [ph.imdCyclone?.status, ph.imdWarnings?.status, ph.sachet?.status].some(
-      (s) => s === 'LIVE' || s === 'RECENT'
-    );
+    return [
+      ph.imdCyclone?.status,
+      ph.imdWarnings?.status,
+      ph.sachet?.status,
+      ph.imdArchive?.status,
+    ].some((s) => s === 'LIVE' || s === 'RECENT');
   }
 
   private getFallbackPayload(
@@ -276,19 +318,30 @@ export class CycloneLiveDataService {
         if (!response.ok) {
           if (response.status === 401 || response.status === 403) {
             failureState = 'ERROR';
+            throw new Error(`Cyclone API gateway access denied (HTTP ${response.status}).`);
           } else if (response.status === 429) {
             failureState = 'UNAVAILABLE';
             backoffMs = this.parseRetryAfterMs(response.headers.get('retry-after'));
+            throw new Error(
+              `Cyclone API gateway rate limited (HTTP 429). Retrying after cooldown.`
+            );
+          } else if (response.status >= 500) {
+            failureState = 'UNAVAILABLE';
+            throw new Error(
+              `Cyclone API gateway returned a temporary server error (HTTP ${response.status}).`
+            );
           } else {
             failureState = 'UNAVAILABLE';
+            throw new Error(`Cyclone API HTTP ${response.status}`);
           }
-          throw new Error(`Cyclone API HTTP ${response.status}`);
         }
 
         const contentType = response.headers.get('content-type') || '';
         if (!contentType.toLowerCase().includes('application/json')) {
           failureState = 'ERROR';
-          throw new Error('Cyclone endpoint returned non-JSON content');
+          throw new Error(
+            'Cyclone API gateway returned non-JSON content (possible routing or HTML error page).'
+          );
         }
 
         let raw: unknown;
@@ -296,21 +349,17 @@ export class CycloneLiveDataService {
           raw = await response.json();
         } catch {
           failureState = 'ERROR';
-          throw new Error('Cyclone endpoint returned invalid JSON');
+          throw new Error('Cyclone API gateway returned invalid JSON.');
         }
 
         if (!this.isValidPayload(raw)) {
           failureState = 'ERROR';
-          throw new Error('Cyclone endpoint returned an invalid payload');
+          throw new Error('Cyclone API gateway returned an invalid payload shape.');
         }
 
         // Distinguish gateway reachability (HTTP 200 JSON) from upstream provider verification.
         if (!this.isPayloadVerified(raw)) {
-          const upstreamError =
-            raw.providerHealth.imdCyclone?.error ||
-            raw.providerHealth.imdWarnings?.error ||
-            raw.providerHealth.sachet?.error ||
-            'Upstream RSMC / IMD / SACHET feeds are currently unreachable.';
+          const upstreamError = this.summarizeUpstreamErrors(raw);
           const now = Date.now();
           this.lastFailureTime = now;
           this.cooldownUntil = now + this.FAILURE_COOLDOWN_MS;
@@ -362,14 +411,11 @@ export class CycloneLiveDataService {
           );
         }
 
-        if (isAbort && this.cancelReason === 'timeout') {
-          this.lastFailureMessage = 'Cyclone request timed out.';
-        } else if (isAbort) {
-          this.lastFailureMessage = 'Cyclone request was cancelled.';
-        } else {
-          this.lastFailureMessage =
-            error instanceof Error ? error.message : 'Unknown cyclone gateway error';
-        }
+        this.lastFailureMessage = this.classifyClientError(
+          error,
+          isAbort && this.cancelReason === 'timeout',
+          isAbort
+        );
 
         const now = Date.now();
         this.lastFailureTime = now;
@@ -390,6 +436,109 @@ export class CycloneLiveDataService {
     })();
 
     return this.inFlightPromise;
+  }
+
+  /**
+   * On-demand diagnostic call to same-origin /api/cyclone?mode=health.
+   * Never throws and never leaks secrets or triggers retry loops.
+   */
+  public async fetchGatewayHealth(): Promise<CycloneGatewayHealthResponse> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const checkedAt = new Date().toISOString();
+
+    try {
+      const response = await fetch(this.resolveTargetUrl(false, 'health'), {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      if (!response.ok) {
+        return {
+          apiGatewayReachable: true,
+          status: response.status >= 500 ? 'ERROR' : 'UNAVAILABLE',
+          lastVerifiedSync: this.cachedPayload?.lastSync ?? null,
+          staleCacheAvailable: Boolean(this.cachedPayload),
+          checkedAt,
+          providers: this.getProviderHealth(),
+          error: `Health endpoint returned HTTP ${response.status}.`,
+        };
+      }
+
+      if (!contentType.includes('application/json')) {
+        return {
+          apiGatewayReachable: false,
+          status: 'ERROR',
+          lastVerifiedSync: this.cachedPayload?.lastSync ?? null,
+          staleCacheAvailable: Boolean(this.cachedPayload),
+          checkedAt,
+          providers: this.getProviderHealth(),
+          error: 'Health endpoint returned non-JSON content instead of diagnostics.',
+        };
+      }
+
+      const data = (await response.json()) as Partial<CycloneGatewayHealthResponse> & {
+        imdCyclone?: CycloneProviderHealth;
+        imdWarnings?: CycloneProviderHealth;
+        sachet?: CycloneProviderHealth;
+        imdArchive?: CycloneProviderHealth;
+      };
+      const providers =
+        data.providers ||
+        (data.imdCyclone && data.imdWarnings && data.sachet
+          ? {
+              imdCyclone: data.imdCyclone,
+              imdWarnings: data.imdWarnings,
+              sachet: data.sachet,
+              imdArchive: data.imdArchive,
+            }
+          : this.getProviderHealth());
+
+      return {
+        apiGatewayReachable: Boolean(data.apiGatewayReachable ?? true),
+        gatewayStatus: data.gatewayStatus || (data.apiGatewayReachable === false ? 'ERROR' : 'LIVE'),
+        status: data.status || 'UNAVAILABLE',
+        verifiedCycloneStatus: data.verifiedCycloneStatus,
+        verifiedAlertStatus: data.verifiedAlertStatus,
+        verifiedNoActiveCyclone: Boolean(data.verifiedNoActiveCyclone),
+        cacheAvailable: Boolean(data.cacheAvailable ?? data.staleCacheAvailable ?? this.cachedPayload),
+        cacheLastVerifiedAt:
+          data.cacheLastVerifiedAt ?? data.lastVerifiedSync ?? this.cachedPayload?.lastSync ?? null,
+        lastVerifiedSync: data.lastVerifiedSync ?? this.cachedPayload?.lastSync ?? null,
+        staleCacheAvailable: Boolean(data.staleCacheAvailable ?? this.cachedPayload),
+        checkedAt: data.checkedAt || checkedAt,
+        providers,
+        imdCyclone: providers.imdCyclone,
+        imdWarnings: providers.imdWarnings,
+        sachet: providers.sachet,
+        imdArchive: providers.imdArchive,
+        error: data.error ?? null,
+      };
+    } catch (error) {
+      const isTimeout =
+        (error instanceof DOMException && error.name === 'AbortError') ||
+        (error instanceof Error && error.name === 'AbortError');
+      return {
+        apiGatewayReachable: false,
+        gatewayStatus: 'ERROR',
+        status: 'UNAVAILABLE',
+        verifiedCycloneStatus: 'UNAVAILABLE',
+        verifiedAlertStatus: 'UNAVAILABLE',
+        verifiedNoActiveCyclone: false,
+        cacheAvailable: Boolean(this.cachedPayload),
+        cacheLastVerifiedAt: this.cachedPayload?.lastSync ?? null,
+        lastVerifiedSync: this.cachedPayload?.lastSync ?? null,
+        staleCacheAvailable: Boolean(this.cachedPayload),
+        checkedAt,
+        providers: this.getProviderHealth(),
+        error: this.classifyClientError(error, isTimeout, false),
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   public destroy(): void {
@@ -859,12 +1008,14 @@ export class CycloneLiveDataService {
     imdCyclone: CycloneProviderHealth;
     imdWarnings: CycloneProviderHealth;
     sachet: CycloneProviderHealth;
+    imdArchive?: CycloneProviderHealth;
   } {
     return (
       this.cachedPayload?.providerHealth || {
-        imdCyclone: { status: 'UNAVAILABLE', latencyMs: null, lastFetch: null },
-        imdWarnings: { status: 'UNAVAILABLE', latencyMs: null, lastFetch: null },
-        sachet: { status: 'UNAVAILABLE', latencyMs: null, lastFetch: null },
+        imdCyclone: { name: 'RSMC', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null },
+        imdWarnings: { name: 'IMD CAP', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null },
+        sachet: { name: 'SACHET', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null },
+        imdArchive: { name: 'IMD Archive', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null },
       }
     );
   }

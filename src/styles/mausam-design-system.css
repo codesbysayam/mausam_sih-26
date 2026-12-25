@@ -5,38 +5,8 @@
    ==================================================================== */
 
 :root {
-  /* Colors (Strictly Non-Green) */
-  --bg-void: #04070d;
-  --bg-canvas: #060a14;
-  --surface-hud: rgba(9, 14, 26, 0.88);
-  --surface-elevated: rgba(15, 23, 42, 0.94);
-  --surface-hover: rgba(30, 41, 59, 0.96);
-  --surface-sheet: rgba(7, 11, 20, 0.97);
-  --border-subtle: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.28);
-
-  --ink-primary: #f8fafc;
-  --ink-secondary: #a1a8b9;
-  --ink-muted: #64748b;
-
-  --accent-primary: #2563eb;
-  --accent-blue: #2563eb;
-  --accent-bright: #3b82f6;
-  --accent-blue-bright: #3b82f6;
-  --accent-blue-soft: rgba(37, 99, 235, 0.16);
-  --accent-secondary: #f97316;
-  --accent-amber: #f97316;
-  --accent-amber-gold: #f59e0b;
-  --accent-amber-soft: rgba(249, 115, 22, 0.16);
-  --accent-alert: #ef4444;
-  --accent-alert-soft: rgba(239, 68, 68, 0.16);
-
-  /* Typography */
-  --font-display: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-
-  /* Safe Areas & Zero-Overlap Z-Index Tiers */
+  /* Color, typography, and motion tokens are owned by src/styles/mausam-tokens.css
+   * and src/styles/typography.css. This file owns layout radii & HUD tier helpers. */
   --safe-top: max(10px, env(safe-area-inset-top, 0px));
   --safe-right: max(10px, env(safe-area-inset-right, 0px));
   --safe-bottom: max(10px, env(safe-area-inset-bottom, 0px));
@@ -48,12 +18,11 @@
   --z-sheet: 35;
   --z-modal: 50;
 
-  /* Radii & Motion */
-  --radius-card: 16px;
-  --radius-tile: 12px;
-  --radius-pill: 999px;
-  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
-  --shadow-hud: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --radius-card: var(--mausam-radius-panel, 14px);
+  --radius-tile: var(--mausam-radius-control, 10px);
+  --radius-pill: var(--mausam-radius-pill, 999px);
+  --ease-ui: var(--mausam-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  --shadow-hud: var(--mausam-shadow-panel, 0 10px 28px rgba(2, 6, 16, 0.42));
 }
 
 /* Global typography & box model — keeps vertical scrolling intact in Analyze / Classic */
@@ -100,19 +69,19 @@
 }
 
 .md-glass {
-  background: var(--surface-hud);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-hud);
-  color: var(--ink-primary);
+  background: var(--mausam-surface-overlay);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--mausam-border);
+  box-shadow: var(--mausam-shadow-panel);
+  color: var(--mausam-text);
 }
 
 .md-pill {
   appearance: none;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-hud);
-  color: var(--ink-primary);
+  border: 1px solid var(--mausam-border);
+  background: var(--mausam-surface-2);
+  color: var(--mausam-text);
   border-radius: var(--radius-pill);
   padding: 7px 12px;
   font-size: 12px;
@@ -125,29 +94,29 @@
   justify-content: center;
   gap: 6px;
   min-height: 32px;
-  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui), transform 120ms var(--ease-ui);
+  transition: background-color 140ms var(--ease-ui), border-color 140ms var(--ease-ui);
 }
 
 .md-pill:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-strong);
+  background: var(--mausam-surface-hover);
+  border-color: var(--mausam-border-strong);
 }
 
 .md-pill--active {
-  background: var(--accent-blue);
-  border-color: var(--accent-blue-bright);
-  color: #f8fafc;
+  background: var(--mausam-accent-strong);
+  border-color: var(--mausam-accent);
+  color: var(--mausam-on-accent);
   font-weight: 600;
-  box-shadow: 0 0 18px rgba(37, 99, 235, 0.35);
+  box-shadow: none;
 }
 
 .md-pill--amber {
-  border-color: var(--accent-amber);
-  color: #fdba74;
-  background: var(--accent-amber-soft);
+  border-color: rgba(243, 173, 85, 0.45);
+  color: var(--mausam-warning);
+  background: var(--mausam-warning-soft);
 }
 
-/* Apple-Weather-Style Bento Telemetry Grid */
+/* Weather Telemetry Grid */
 .md-bento-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -155,20 +124,20 @@
 }
 
 .md-bento-tile {
-  background: rgba(15, 23, 42, 0.76);
-  border: 1px solid var(--border-subtle);
+  background: var(--mausam-surface-inset);
+  border: 1px solid var(--mausam-border);
   border-radius: var(--radius-tile);
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
   gap: 3px;
   min-width: 0;
-  transition: border-color 160ms var(--ease-ui), background-color 160ms var(--ease-ui);
+  transition: border-color 140ms var(--ease-ui), background-color 140ms var(--ease-ui);
 }
 
 .md-bento-tile:hover {
-  border-color: var(--border-strong);
-  background: rgba(30, 41, 59, 0.72);
+  border-color: var(--mausam-border-strong);
+  background: var(--mausam-surface-2);
 }
 
 .md-tile-label {

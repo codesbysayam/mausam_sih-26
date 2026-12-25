@@ -6,11 +6,15 @@
 // Zero fabricated cyclones or hardcoded historical alerts.
 // ====================================================================
 
+import * as cheerio from 'cheerio';
+import { PDFParse } from 'pdf-parse';
 import {
   WeatherSystemEvent,
   RegionalWarningStatus,
   CyclonePayload,
   CycloneProviderHealth,
+  OfficialBulletinRecord,
+  VerificationStatus,
   WarningLevel,
   RegionalWarningState,
   ThreatLevel,
@@ -220,12 +224,12 @@ export function parseCycloneBulletinText(
   const fetchedAt = meta.fetchedAt || new Date().toISOString();
   const issuedAt = meta.issuedAt || fetchedAt;
 
-  // Extract storm name (e.g., "Cyclone Akvan", "Cyclonic Storm Akvan", "Storm Remal")
+  // Extract storm name (e.g., "Cyclone Akvan", "Cyclonic Storm Dana", "Storm Remal")
   let systemName = classification;
   const nameMatch =
-    combined.match(/(?:cyclone|cyclonic storm|storm)\s+[“"']?([A-Z][a-zA-Z]{2,18})[”"']?/) ||
+    combined.match(/(?:[Cc]yclone|[Cc]yclonic\s+[Ss]torm|[Ss]torm)\s+[“"']?([A-Z][a-zA-Z]{2,18})[”"']?/) ||
     combined.match(/(?:named|called)\s+[“"']?([A-Z][a-zA-Z]{2,18})[”"']?/i);
-  if (nameMatch && !/^(Warning|Alert|Watch|Track|Bulletin|Update|Over|Near|Into|From)$/i.test(nameMatch[1])) {
+  if (nameMatch && !/^(Warning|Alert|Watch|Track|Bulletin|Update|Over|Near|Into|From|Area|Surge|Threat)$/i.test(nameMatch[1])) {
     const stormName = nameMatch[1].trim();
     systemName =
       classification === 'Deep Depression' || classification === 'Depression'
@@ -488,23 +492,869 @@ function deriveRegionalWarningsFromCapItems(
   });
 }
 
+export interface RssValidationOptions {
+  contentType?: string | null;
+  maxAgeHours?: number;
+  nowMs?: number;
+  provider?: 'SACHET' | 'IMD_CAP' | 'GENERIC';
+}
+
+export interface RssValidationResult {
+  valid: boolean;
+  fresh: boolean;
+  status: 'LIVE' | 'STALE' | 'UNAVAILABLE';
+  latestTimestamp: string | null;
+  newestItemAt: string | null;
+  channelPubDate: string | null;
+  itemCount: number;
+  ageHours: number | null;
+  freshnessLimitHours: number;
+  isHtml?: boolean;
+  error: string | null;
+}
+
+export interface UpstreamFetchResult {
+  ok: boolean;
+  status: number;
+  body: string;
+  latencyMs: number | null;
+  error: string | null;
+  contentType: string | null;
+  finalUrl?: string | null;
+  etag?: string | null;
+  lastModified?: string | null;
+  bodyPrefix?: string | null;
+  notModified?: boolean;
+  retryCount?: number;
+}
+
+export interface UpstreamBinaryFetchResult {
+  ok: boolean;
+  status: number;
+  data: Uint8Array | null;
+  latencyMs: number | null;
+  error: string | null;
+  contentType: string | null;
+  finalUrl?: string | null;
+}
+
+export interface ParsedImdArchiveCandidate {
+  title: string;
+  documentUrl: string;
+  issuedAt: string;
+  bulletinType: 'NATIONAL' | 'RSMC' | 'TROPICAL_OUTLOOK';
+}
+
+export interface ImdArchiveEvaluation {
+  record: OfficialBulletinRecord | null;
+  health: CycloneProviderHealth;
+  system: WeatherSystemEvent | null;
+  verifiedNoActiveCyclone: boolean;
+}
+
+const DEFAULT_RSS_MAX_AGE_HOURS = 24;
+const FUTURE_CLOCK_SKEW_MS = 60 * 60 * 1000;
+const MAX_PDF_BYTES = 5 * 1024 * 1024;
+const ARCHIVE_TIMEOUT_MS = 15000;
+const ARCHIVE_CACHE_TTL_MS = 5 * 60 * 1000;
+const CAP_XML_FETCH_LIMIT = 3;
+const CAP_XML_TIMEOUT_MS = 5000;
+const SACHET_HTML_ERROR =
+  'Configured SACHET URL returned HTML, not a CAP/RSS feed. Check MAUSAM_SACHET_RSS_URL against the official NDMA RSS directory.';
+const ALLOWED_IMD_HOSTS = new Set(['mausam.imd.gov.in', 'rsmcnewdelhi.imd.gov.in']);
+const ALLOWED_CAP_XML_HOSTS = new Set([
+  'cap-sources.s3.amazonaws.com',
+  'sachet.ndma.gov.in',
+  'mausam.imd.gov.in',
+  'rsmcnewdelhi.imd.gov.in',
+]);
+
+export function sanitizeBodyPrefix(body: string | null | undefined, maxLen = 200): string | null {
+  if (!body || typeof body !== 'string') return null;
+  const cleaned = body
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
+    .replace(/([?&](?:api[_-]?key|token|key|secret|password|auth|sig|signature|access_token)=)[^&\s"'<>]+/gi, '$1[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return null;
+  return cleaned.length > maxLen ? cleaned.slice(0, maxLen) : cleaned;
+}
+
+export function isAllowedCapXmlUrl(urlStr: string): boolean {
+  try {
+    const parsed = new URL(urlStr);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    return ALLOWED_CAP_XML_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+export function extractCapSentTimestamp(capXml: string, nowMs = Date.now()): string | null {
+  if (!capXml || !capXml.trim()) return null;
+  const match = capXml.match(/<(?:[a-z0-9_-]+:)?sent\b[^>]*>([\s\S]*?)<\/(?:[a-z0-9_-]+:)?sent>/i);
+  if (!match) return null;
+  const raw = decodeXmlText(match[1]);
+  if (!raw) return null;
+  const parsed = Date.parse(raw);
+  if (Number.isNaN(parsed)) return null;
+  if (parsed > nowMs + FUTURE_CLOCK_SKEW_MS) return null;
+  return new Date(parsed).toISOString();
+}
+
+export function sanitizeUrl(rawUrl: string | null | undefined): string {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    parsed.username = '';
+    parsed.password = '';
+    parsed.hash = '';
+    const sensitiveParams = /^(?:api[_-]?key|token|key|secret|password|auth|sig|signature|access_token)$/i;
+    for (const key of Array.from(parsed.searchParams.keys())) {
+      if (sensitiveParams.test(key)) {
+        parsed.searchParams.set(key, '[redacted]');
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return trimmed
+      .replace(/([?&](?:api[_-]?key|token|key|secret|password|auth|sig|signature|access_token)=)[^&\s#]+/gi, '$1[redacted]')
+      .replace(/#.*$/, '');
+  }
+}
+
+export function isAllowedOfficialImdUrl(urlStr: string): boolean {
+  try {
+    const parsed = new URL(urlStr);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    return ALLOWED_IMD_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
+
+const MONTH_INDEX: Record<string, number> = {
+  jan: 0, january: 0,
+  feb: 1, february: 1,
+  mar: 2, march: 2,
+  apr: 3, april: 3,
+  may: 4,
+  jun: 5, june: 5,
+  jul: 6, july: 6,
+  aug: 7, august: 7,
+  sep: 8, sept: 8, september: 8,
+  oct: 9, october: 9,
+  nov: 10, november: 10,
+  dec: 11, december: 11,
+};
+
+/**
+ * Normalizes official IMD / IST archive timestamps while rejecting malformed,
+ * ambiguous, or future-dated timestamps (beyond small clock-skew allowance).
+ */
+export function normalizeOfficialIstDate(
+  raw: string,
+  nowMs = Date.now()
+): { iso: string | null; rejectedReason?: string } {
+  const cleaned = (raw || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) {
+    return { iso: null, rejectedReason: 'Missing bulletin issue timestamp.' };
+  }
+
+  let parsedMs: number | null = null;
+
+  // 1. ISO-8601 with explicit timezone or date-only
+  const isoMatch = cleaned.match(
+    /\b(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2}|\s*IST|\s*UTC|\s*GMT)?)?\b/i
+  );
+  if (isoMatch) {
+    const [, y, m, d, hh, mm, ss, tzRaw] = isoMatch;
+    const tz = (tzRaw || '').trim().toUpperCase();
+    if (hh && mm) {
+      const timePart = `${hh}:${mm}:${ss || '00'}`;
+      if (tz === 'Z' || tz === 'UTC' || tz === 'GMT') {
+        parsedMs = Date.parse(`${y}-${m}-${d}T${timePart}Z`);
+      } else if (tz === 'IST') {
+        parsedMs = Date.parse(`${y}-${m}-${d}T${timePart}+05:30`);
+      } else if (/^[+-]\d{2}:?\d{2}$/.test(tz)) {
+        const normTz = tz.includes(':') ? tz : `${tz.slice(0, 3)}:${tz.slice(3)}`;
+        parsedMs = Date.parse(`${y}-${m}-${d}T${timePart}${normTz}`);
+      } else {
+        // Explicit IMD archive timestamps without tz default to IST (+05:30)
+        parsedMs = Date.parse(`${y}-${m}-${d}T${timePart}+05:30`);
+      }
+    } else {
+      parsedMs = Date.parse(`${y}-${m}-${d}T00:00:00+05:30`);
+    }
+  }
+
+  // 2. DD-MM-YYYY or DD/MM/YYYY with optional HH:MM / HHMM and IST/UTC/GMT
+  if (parsedMs === null || Number.isNaN(parsedMs)) {
+    const dmyMatch = cleaned.match(
+      /\b(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:\s+(?:at\s+)?(\d{1,2}):?(\d{2})\s*(?:hrs?|hours?)?\s*(IST|UTC|GMT)?)?/i
+    );
+    if (dmyMatch) {
+      const day = Number(dmyMatch[1]);
+      const month = Number(dmyMatch[2]);
+      const year = Number(dmyMatch[3]);
+      if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 2000 && year <= 2100) {
+        const hh = dmyMatch[4] ? Number(dmyMatch[4]) : 0;
+        const mm = dmyMatch[5] ? Number(dmyMatch[5]) : 0;
+        const tz = (dmyMatch[6] || 'IST').toUpperCase();
+        if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+          const pad = (n: number) => String(n).padStart(2, '0');
+          const offset = tz === 'UTC' || tz === 'GMT' ? 'Z' : '+05:30';
+          const candidate = Date.parse(`${year}-${pad(month)}-${pad(day)}T${pad(hh)}:${pad(mm)}:00${offset}`);
+          const check = new Date(candidate + (offset === '+05:30' ? 5.5 * 3600 * 1000 : 0));
+          if (!Number.isNaN(candidate) && check.getUTCDate() === day && check.getUTCMonth() === month - 1) {
+            parsedMs = candidate;
+          }
+        }
+      }
+    }
+  }
+
+  // 3. DD Mon YYYY (e.g. "26 Dec 2026 08:30 IST" or "26th December 2026")
+  if (parsedMs === null || Number.isNaN(parsedMs)) {
+    const textMatch = cleaned.match(
+      /\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})(?:\s+(?:at\s+)?(\d{1,2}):?(\d{2})\s*(?:hrs?|hours?)?\s*(IST|UTC|GMT)?)?/i
+    );
+    if (textMatch) {
+      const day = Number(textMatch[1]);
+      const monthIdx = MONTH_INDEX[textMatch[2].toLowerCase()];
+      const year = Number(textMatch[3]);
+      if (monthIdx !== undefined && day >= 1 && day <= 31 && year >= 2000 && year <= 2100) {
+        const hh = textMatch[4] ? Number(textMatch[4]) : 0;
+        const mm = textMatch[5] ? Number(textMatch[5]) : 0;
+        const tz = (textMatch[6] || 'IST').toUpperCase();
+        if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+          const pad = (n: number) => String(n).padStart(2, '0');
+          const offset = tz === 'UTC' || tz === 'GMT' ? 'Z' : '+05:30';
+          const candidate = Date.parse(`${year}-${pad(monthIdx + 1)}-${pad(day)}T${pad(hh)}:${pad(mm)}:00${offset}`);
+          if (!Number.isNaN(candidate)) {
+            parsedMs = candidate;
+          }
+        }
+      }
+    }
+  }
+
+  if (parsedMs === null || Number.isNaN(parsedMs)) {
+    return { iso: null, rejectedReason: `Malformed or ambiguous bulletin timestamp: "${cleaned.slice(0, 60)}".` };
+  }
+
+  if (parsedMs > nowMs + FUTURE_CLOCK_SKEW_MS) {
+    return {
+      iso: null,
+      rejectedReason: `Future-dated bulletin timestamp rejected (${new Date(parsedMs).toISOString()}).`,
+    };
+  }
+
+  return { iso: new Date(parsedMs).toISOString() };
+}
+
+function classifyBulletinType(label: string): 'NATIONAL' | 'RSMC' | 'TROPICAL_OUTLOOK' {
+  const lower = label.toLowerCase();
+  if (lower.includes('outlook') || lower.includes('two')) return 'TROPICAL_OUTLOOK';
+  if (lower.includes('rsmc') || lower.includes('advisory')) return 'RSMC';
+  return 'NATIONAL';
+}
+
+/**
+ * Parses IMD cyclone bulletin archive HTML using cheerio (real DOM parser).
+ * Enforces HTTPS allowlist for official IMD hosts to prevent SSRF.
+ */
+export function parseImdArchiveHtml(
+  html: string,
+  baseUrl = 'https://mausam.imd.gov.in/',
+  nowMs = Date.now()
+): { candidate: ParsedImdArchiveCandidate | null; rejectedReason?: string } {
+  if (!html || !html.trim()) {
+    return { candidate: null, rejectedReason: 'IMD bulletin archive returned an empty response.' };
+  }
+
+  const $ = cheerio.load(html);
+  const candidates: Array<ParsedImdArchiveCandidate & { ms: number }> = [];
+  let lastDateRejection: string | undefined;
+
+  const inspectRow = (rowText: string, anchor: cheerio.Cheerio<any>) => {
+    const href = anchor.attr('href')?.trim();
+    if (!href) return;
+    let resolvedUrl = '';
+    try {
+      resolvedUrl = new URL(href, baseUrl).toString();
+    } catch {
+      return;
+    }
+
+    const isPdf = /\.pdf(?:$|[?#])/i.test(resolvedUrl) || /download|bulletin|archive/i.test(resolvedUrl);
+    if (!isPdf) return;
+    if (!isAllowedOfficialImdUrl(resolvedUrl)) return;
+
+    const title = (anchor.text().replace(/\s+/g, ' ').trim() || rowText.replace(/\s+/g, ' ').trim()).slice(0, 180);
+    if (!title) return;
+
+    const dateRes = normalizeOfficialIstDate(rowText, nowMs);
+    if (!dateRes.iso) {
+      if (dateRes.rejectedReason) lastDateRejection = dateRes.rejectedReason;
+      return;
+    }
+
+    candidates.push({
+      title,
+      documentUrl: sanitizeUrl(resolvedUrl),
+      issuedAt: dateRes.iso,
+      bulletinType: classifyBulletinType(`${title} ${rowText}`),
+      ms: Date.parse(dateRes.iso),
+    });
+  };
+
+  $('table tr').each((_, tr) => {
+    const row = $(tr);
+    const rowText = row.text().replace(/\s+/g, ' ').trim();
+    row.find('a[href]').each((__, a) => {
+      inspectRow(rowText, $(a));
+    });
+  });
+
+  // Fallback for non-table archive layouts listing PDF links inside list/article containers
+  if (candidates.length === 0) {
+    $('li a[href], article a[href], .archive a[href], .bulletin a[href]').each((_, a) => {
+      const anchor = $(a);
+      const containerText = anchor.parent().text().replace(/\s+/g, ' ').trim();
+      inspectRow(containerText, anchor);
+    });
+  }
+
+  if (candidates.length === 0) {
+    return {
+      candidate: null,
+      rejectedReason:
+        lastDateRejection ||
+        'IMD bulletin archive contained no valid dated official PDF bulletin links.',
+    };
+  }
+
+  candidates.sort((a, b) => b.ms - a.ms);
+  const newest = candidates[0];
+  return {
+    candidate: {
+      title: newest.title,
+      documentUrl: newest.documentUrl,
+      issuedAt: newest.issuedAt,
+      bulletinType: newest.bulletinType,
+    },
+  };
+}
+
+export function isValidPdfBuffer(buffer: Uint8Array | null, contentType: string | null): boolean {
+  if (!buffer || buffer.byteLength < 8) return false;
+  const header = Buffer.from(buffer.subarray(0, 8)).toString('ascii');
+  const hasPdfMagic = header.startsWith('%PDF-');
+  const lowerCt = (contentType || '').toLowerCase();
+  if (lowerCt.includes('text/html') && !hasPdfMagic) return false;
+  if (!hasPdfMagic) return false;
+  return true;
+}
+
+export async function extractPdfTextFromBuffer(buffer: Uint8Array): Promise<string> {
+  const parser = new PDFParse({ data: buffer.slice() });
+  try {
+    const result = await parser.getText();
+    return (result?.text || '').replace(/\s+/g, ' ').trim();
+  } finally {
+    try {
+      await parser.destroy();
+    } catch {
+      // Ignore cleanup errors
+    }
+  }
+}
+
+/**
+ * Evaluates extracted PDF text for coherent official cyclone bulletin structure.
+ * Never invents active cyclones or "no active cyclone" states from garbled or non-bulletin PDFs.
+ */
+export function evaluateBulletinText(
+  text: string,
+  meta: {
+    title: string;
+    issuedAt: string;
+    documentUrl: string;
+    fetchedAt: string;
+    bulletinType?: 'NATIONAL' | 'RSMC' | 'TROPICAL_OUTLOOK';
+  }
+): {
+  valid: boolean;
+  verifiedNoActiveCyclone: boolean;
+  record: OfficialBulletinRecord | null;
+  system: WeatherSystemEvent | null;
+  error: string | null;
+} {
+  const cleaned = (text || '').replace(/\s+/g, ' ').trim();
+  if (cleaned.length < 25) {
+    return {
+      valid: false,
+      verifiedNoActiveCyclone: false,
+      record: null,
+      system: null,
+      error: 'Bulletin PDF contained insufficient readable text.',
+    };
+  }
+
+  // Reject garbled / binary text
+  const replacementCount = (cleaned.match(/\uFFFD/g) || []).length;
+  if (replacementCount > Math.max(5, cleaned.length * 0.05)) {
+    return {
+      valid: false,
+      verifiedNoActiveCyclone: false,
+      record: null,
+      system: null,
+      error: 'Bulletin PDF text appears garbled or unreadable.',
+    };
+  }
+
+  const hasBulletinStructure =
+    /\b(bulletin|tropical weather outlook|rsmc|india meteorological department|imd|bay of bengal|arabian sea|north indian ocean|cyclonic storm|cyclone|deep depression|depression|low pressure area|sea area)\b/i.test(
+      cleaned
+    );
+
+  if (!hasBulletinStructure) {
+    return {
+      valid: false,
+      verifiedNoActiveCyclone: false,
+      record: null,
+      system: null,
+      error: 'PDF does not contain coherent official cyclone bulletin or outlook structure.',
+    };
+  }
+
+  const explicitNoSystem =
+    /\b(no\s+active\s+(?:tropical\s+)?cyclone|no\s+cyclonic\s+disturbance|no\s+active\s+cyclonic\s+disturbance|no\s+storm\s+warning|no\s+significant\s+cyclonic|no\s+depression\s+(?:or|and)\s+no\s+cyclone|nil\s+cyclonic\s+disturbance|no\s+tropical\s+cyclone\s+formation)\b/i.test(
+      cleaned
+    );
+
+  const record: OfficialBulletinRecord = {
+    provider: 'IMD',
+    bulletinType: meta.bulletinType || classifyBulletinType(`${meta.title} ${cleaned.slice(0, 200)}`),
+    title: meta.title,
+    issuedAt: meta.issuedAt,
+    documentUrl: sanitizeUrl(meta.documentUrl),
+    fetchedAt: meta.fetchedAt,
+    extractedText: cleaned.slice(0, 4000),
+  };
+
+  if (explicitNoSystem) {
+    return {
+      valid: true,
+      verifiedNoActiveCyclone: true,
+      record,
+      system: null,
+      error: null,
+    };
+  }
+
+  const parsedSystem = parseCycloneBulletinText(cleaned, {
+    title: meta.title,
+    source: 'IMD Official Bulletin Archive',
+    sourceUrl: sanitizeUrl(meta.documentUrl),
+    issuedAt: meta.issuedAt,
+    fetchedAt: meta.fetchedAt,
+  });
+
+  if (!parsedSystem) {
+    return {
+      valid: false,
+      verifiedNoActiveCyclone: false,
+      record: null,
+      system: null,
+      error: 'Bulletin PDF lacked an explicit active disturbance classification or verified no-system statement.',
+    };
+  }
+
+  return {
+    valid: true,
+    verifiedNoActiveCyclone: false,
+    record,
+    system: parsedSystem,
+    error: null,
+  };
+}
+
+export function sanitizeErrorMessage(raw: unknown, fallback = 'Upstream request failed'): string {
+  let msg = '';
+  if (raw instanceof Error) {
+    const cause = (raw as Error & { cause?: unknown }).cause;
+    const errCode = (raw as Error & { code?: unknown }).code;
+    const causeCode =
+      cause && typeof cause === 'object' && 'code' in cause ? String((cause as { code: unknown }).code) : '';
+    const causeMsg =
+      cause instanceof Error
+        ? cause.message
+        : cause && typeof cause === 'object' && 'message' in cause
+        ? String((cause as { message: unknown }).message)
+        : '';
+
+    const parts: string[] = [];
+    if (errCode) parts.push(String(errCode));
+    if (causeCode && causeCode !== String(errCode || '')) parts.push(causeCode);
+    if (raw.message) parts.push(raw.message);
+    if (causeMsg && !raw.message?.includes(causeMsg)) parts.push(causeMsg);
+    msg = parts.join(': ');
+  } else if (typeof raw === 'string') {
+    msg = raw;
+  } else {
+    msg = fallback;
+  }
+
+  // Strip stack traces, newlines, bearer tokens, and secret query parameters.
+  const cleaned = msg
+    .split(/\r?\n/)[0]
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
+    .replace(/([?&](?:api[_-]?key|token|key|secret|password|auth|sig|signature|access_token)=)[^&\s]+/gi, '$1[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleaned) return fallback;
+  return cleaned.length > 240 ? `${cleaned.slice(0, 237)}...` : cleaned;
+}
+
+/**
+ * Validates that an upstream RSS/Atom XML document is well-formed enough to parse
+ * and contains a usable publication/updated timestamp within the freshness window.
+ * Never marks HTML error pages, malformed XML, empty bodies, future dates, or stale feeds as LIVE.
+ */
+export function validateRssDocument(
+  xml: string,
+  options: RssValidationOptions = {}
+): RssValidationResult {
+  const contentType = (options.contentType || '').toLowerCase().trim();
+  const maxAgeHours =
+    typeof options.maxAgeHours === 'number' && Number.isFinite(options.maxAgeHours) && options.maxAgeHours > 0
+      ? options.maxAgeHours
+      : DEFAULT_RSS_MAX_AGE_HOURS;
+  const nowMs = typeof options.nowMs === 'number' ? options.nowMs : Date.now();
+  const isSachet = options.provider === 'SACHET';
+
+  const fail = (error: string, isHtml?: boolean): RssValidationResult => ({
+    valid: false,
+    fresh: false,
+    status: 'UNAVAILABLE',
+    latestTimestamp: null,
+    newestItemAt: null,
+    channelPubDate: null,
+    itemCount: 0,
+    ageHours: null,
+    freshnessLimitHours: maxAgeHours,
+    ...(isHtml !== undefined ? { isHtml } : {}),
+    error,
+  });
+
+  if (!xml || !xml.trim()) {
+    return fail('Feed returned an empty response body.');
+  }
+
+  const trimmed = xml.trim();
+  const lower = trimmed.toLowerCase();
+
+  const looksLikeHtmlContentType = contentType.includes('text/html');
+  const looksLikeHtmlBody =
+    (lower.startsWith('<!doctype html') || lower.startsWith('<html') || lower.includes('<body')) &&
+    !lower.includes('<rss') &&
+    !lower.includes('<feed');
+
+  if (
+    (looksLikeHtmlContentType || contentType.includes('application/json')) &&
+    !lower.includes('<rss') &&
+    !lower.includes('<feed')
+  ) {
+    return fail(
+      isSachet && looksLikeHtmlContentType
+        ? SACHET_HTML_ERROR
+        : `Unexpected content-type (${contentType}) instead of RSS/XML.`,
+      looksLikeHtmlContentType
+    );
+  }
+
+  if (looksLikeHtmlBody) {
+    return fail(
+      isSachet ? SACHET_HTML_ERROR : 'Feed returned an HTML page instead of RSS/XML.',
+      true
+    );
+  }
+
+  const isRss = /<rss\b/i.test(trimmed);
+  const isAtom = /<feed\b/i.test(trimmed);
+
+  if (!isRss && !isAtom) {
+    return fail('Response is missing an RSS or Atom root element.');
+  }
+
+  if (isRss && !/<\/rss\s*>/i.test(trimmed)) {
+    return fail('Malformed RSS document (missing closing </rss> tag).');
+  }
+
+  if (isAtom && !/<\/feed\s*>/i.test(trimmed)) {
+    return fail('Malformed Atom feed (missing closing </feed> tag).');
+  }
+
+  const openItems = (trimmed.match(/<item\b[^>]*>/gi) || []).length;
+  const closeItems = (trimmed.match(/<\/item\s*>/gi) || []).length;
+  if (openItems !== closeItems) {
+    return fail('Malformed RSS document (unbalanced <item> elements).');
+  }
+
+  const openEntries = (trimmed.match(/<entry\b[^>]*>/gi) || []).length;
+  const closeEntries = (trimmed.match(/<\/entry\s*>/gi) || []).length;
+  if (openEntries !== closeEntries) {
+    return fail('Malformed Atom feed (unbalanced <entry> elements).');
+  }
+
+  // Parse channel metadata separately from item-level timestamps so channel pubDate
+  // never masks stale items or acts as a proxy when items exist.
+  const $ = cheerio.load(trimmed, { xmlMode: true });
+  const pickValidTimestamp = (candidates: string[]): { ms: number | null; iso: string | null; sawFuture: boolean } => {
+    let newestMs: number | null = null;
+    let newestIso: string | null = null;
+    let sawFuture = false;
+    for (const raw of candidates) {
+      const cleaned = decodeXmlText(raw);
+      if (!cleaned) continue;
+      const parsed = Date.parse(cleaned);
+      if (Number.isNaN(parsed)) continue;
+      if (parsed > nowMs + FUTURE_CLOCK_SKEW_MS) {
+        sawFuture = true;
+        continue;
+      }
+      if (newestMs === null || parsed > newestMs) {
+        newestMs = parsed;
+        newestIso = new Date(parsed).toISOString();
+      }
+    }
+    return { ms: newestMs, iso: newestIso, sawFuture };
+  };
+
+  const channelRawDates: string[] = [];
+  if (isRss) {
+    $('channel > pubDate, channel > lastBuildDate, channel > dc\\:date, channel > updated').each((_, el) => {
+      channelRawDates.push($(el).text());
+    });
+  } else {
+    $('feed > updated, feed > published').each((_, el) => {
+      channelRawDates.push($(el).text());
+    });
+  }
+  const channelDateInfo = pickValidTimestamp(channelRawDates);
+  const channelPubDate = channelDateInfo.iso;
+
+  const itemElements = isRss ? $('channel > item, rss > item') : $('feed > entry');
+  const itemCount = itemElements.length;
+
+  const itemRawDates: string[] = [];
+  itemElements.each((_, el) => {
+    const item = $(el);
+    item.find('pubDate, updated, published, dc\\:date, sent, cap\\:sent').each((__, dt) => {
+      itemRawDates.push($(dt).text());
+    });
+  });
+
+  const itemDateInfo = pickValidTimestamp(itemRawDates);
+
+  // When items exist, freshness MUST come strictly from item-level timestamps.
+  if (itemCount > 0) {
+    if (itemDateInfo.ms === null || !itemDateInfo.iso) {
+      return {
+        valid: false,
+        fresh: false,
+        status: 'UNAVAILABLE',
+        latestTimestamp: null,
+        newestItemAt: null,
+        channelPubDate,
+        itemCount,
+        ageHours: null,
+        freshnessLimitHours: maxAgeHours,
+        error: itemDateInfo.sawFuture
+          ? 'RSS/XML item timestamp is in the future and was rejected as invalid.'
+          : 'RSS/XML items lack a usable item-level pubDate or CAP sent timestamp.',
+      };
+    }
+
+    const ageHours = Math.max(0, Number(((nowMs - itemDateInfo.ms) / (1000 * 60 * 60)).toFixed(1)));
+    if (ageHours > maxAgeHours) {
+      return {
+        valid: true,
+        fresh: false,
+        status: 'STALE',
+        latestTimestamp: itemDateInfo.iso,
+        newestItemAt: itemDateInfo.iso,
+        channelPubDate,
+        itemCount,
+        ageHours,
+        freshnessLimitHours: maxAgeHours,
+        error: `Newest RSS item is stale (${Math.round(ageHours)}h old; max ${maxAgeHours}h).`,
+      };
+    }
+
+    return {
+      valid: true,
+      fresh: true,
+      status: 'LIVE',
+      latestTimestamp: itemDateInfo.iso,
+      newestItemAt: itemDateInfo.iso,
+      channelPubDate,
+      itemCount,
+      ageHours,
+      freshnessLimitHours: maxAgeHours,
+      error: null,
+    };
+  }
+
+  // No items in feed: preserve channelPubDate strictly as metadata.
+  if (channelDateInfo.ms === null || !channelDateInfo.iso) {
+    return {
+      valid: false,
+      fresh: false,
+      status: 'UNAVAILABLE',
+      latestTimestamp: null,
+      newestItemAt: null,
+      channelPubDate: null,
+      itemCount: 0,
+      ageHours: null,
+      freshnessLimitHours: maxAgeHours,
+      error: channelDateInfo.sawFuture
+        ? 'RSS/XML document timestamp is in the future and was rejected as invalid.'
+        : 'RSS/XML document lacks a usable publication or updated timestamp.',
+    };
+  }
+
+  const channelAgeHours = Math.max(0, Number(((nowMs - channelDateInfo.ms) / (1000 * 60 * 60)).toFixed(1)));
+  if (channelAgeHours > maxAgeHours) {
+    return {
+      valid: true,
+      fresh: false,
+      status: 'STALE',
+      latestTimestamp: channelDateInfo.iso,
+      newestItemAt: null,
+      channelPubDate: channelDateInfo.iso,
+      itemCount: 0,
+      ageHours: channelAgeHours,
+      freshnessLimitHours: maxAgeHours,
+      error: `No RSS items present; channel metadata timestamp is stale (${Math.round(channelAgeHours)}h old; max ${maxAgeHours}h).`,
+    };
+  }
+
+  return {
+    valid: true,
+    fresh: true,
+    status: 'LIVE',
+    latestTimestamp: channelDateInfo.iso,
+    newestItemAt: null,
+    channelPubDate: channelDateInfo.iso,
+    itemCount: 0,
+    ageHours: channelAgeHours,
+    freshnessLimitHours: maxAgeHours,
+    error: null,
+  };
+}
+
+export function isValidFreshRssDocument(
+  xml: string,
+  options: RssValidationOptions = {}
+): boolean {
+  return validateRssDocument(xml, options).status === 'LIVE';
+}
+
+interface ConditionalFeedCache {
+  etag: string | null;
+  lastModified: string | null;
+  body: string;
+  contentType: string | null;
+  finalUrl: string | null;
+  items: ParsedCapRssItem[];
+  resolvedNewestItemAt?: string | null;
+  lastParsedAt: string;
+}
+
+interface ArchiveCacheEntry {
+  etag: string | null;
+  lastModified: string | null;
+  cachedAtMs: number;
+  evaluation: ImdArchiveEvaluation;
+}
+
 export class CycloneIngestionService {
   private static instance: CycloneIngestionService;
 
   private cachedPayload: CyclonePayload | null = null;
   private lastFetchTime = 0;
+  private lastVerifiedSync: string | null = null;
+  private lastSuccessfulByProvider: Record<string, string | null> = {
+    imdCyclone: null,
+    imdWarnings: null,
+    sachet: null,
+    imdArchive: null,
+  };
+  private rssCache: Partial<Record<'imdWarnings' | 'sachet', ConditionalFeedCache>> = {};
+  private archiveCache: ArchiveCacheEntry | null = null;
   private readonly CACHE_TTL_MS = 60 * 1000; // 60s
   private readonly STALE_TTL_MS = 15 * 60 * 1000; // 15 mins
 
   private rsmcUrl = 'https://rsmcnewdelhi.imd.gov.in';
-  private imdCapRssUrl = 'https://cap-sources.s3.amazonaws.com/in-imd-en/rss.xml';
-  private sachetRssUrl = 'https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml';
+
+  private getImdCapRssUrl(): string {
+    return (
+      process.env.MAUSAM_IMD_CAP_RSS_URL?.trim() ||
+      'https://cap-sources.s3.amazonaws.com/in-imd-en/rss.xml'
+    );
+  }
+
+  private getSachetRssUrl(): string {
+    return (
+      process.env.MAUSAM_SACHET_RSS_URL?.trim() ||
+      'https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml'
+    );
+  }
+
+  private getImdArchiveUrl(): string {
+    return (
+      process.env.MAUSAM_IMD_ARCHIVE_URL?.trim() ||
+      'https://mausam.imd.gov.in/responsive/cyclone_bulletin_archive.php'
+    );
+  }
 
   public static getInstance(): CycloneIngestionService {
     if (!CycloneIngestionService.instance) {
       CycloneIngestionService.instance = new CycloneIngestionService();
     }
     return CycloneIngestionService.instance;
+  }
+
+  public resetCache(): void {
+    this.cachedPayload = null;
+    this.lastFetchTime = 0;
+    this.lastVerifiedSync = null;
+    this.rssCache = {};
+    this.archiveCache = null;
+    this.lastSuccessfulByProvider = {
+      imdCyclone: null,
+      imdWarnings: null,
+      sachet: null,
+      imdArchive: null,
+    };
+  }
+
+  public getCacheMeta(): { lastVerifiedSync: string | null; staleCacheAvailable: boolean } {
+    return {
+      lastVerifiedSync: this.lastVerifiedSync,
+      staleCacheAvailable: Boolean(
+        this.cachedPayload && Date.now() - this.lastFetchTime < this.STALE_TTL_MS
+      ),
+    };
   }
 
   public async getCyclonePayload(forceRefresh = false): Promise<CyclonePayload> {
@@ -514,142 +1364,904 @@ export class CycloneIngestionService {
     }
 
     try {
-      const payload = await this.ingestLiveCycloneData();
+      const payload = await this.ingestLiveCycloneData(forceRefresh);
       const anyLive =
         payload.providerHealth.imdCyclone.status === 'LIVE' ||
         payload.providerHealth.imdWarnings.status === 'LIVE' ||
-        payload.providerHealth.sachet.status === 'LIVE';
+        payload.providerHealth.sachet.status === 'LIVE' ||
+        payload.providerHealth.imdArchive?.status === 'LIVE';
 
       if (anyLive) {
         this.cachedPayload = payload;
         this.lastFetchTime = now;
+        this.lastVerifiedSync = payload.lastSync;
         return payload;
       }
 
       if (this.cachedPayload && now - this.lastFetchTime < this.STALE_TTL_MS) {
-        return {
-          ...this.cachedPayload,
-          dataStatus: 'CACHED',
-          dataState: 'CACHED',
-          providerHealth: {
-            imdCyclone: { ...this.cachedPayload.providerHealth.imdCyclone, status: 'STALE' },
-            imdWarnings: { ...this.cachedPayload.providerHealth.imdWarnings, status: 'STALE' },
-            sachet: { ...this.cachedPayload.providerHealth.sachet, status: 'STALE' },
-          },
-        };
+        return this.buildCachedFallbackPayload(payload.providerHealth);
       }
 
       return payload;
-    } catch {
+    } catch (err: unknown) {
       if (this.cachedPayload && now - this.lastFetchTime < this.STALE_TTL_MS) {
-        return {
-          ...this.cachedPayload,
-          dataStatus: 'CACHED',
-          dataState: 'CACHED',
-          providerHealth: {
-            imdCyclone: { ...this.cachedPayload.providerHealth.imdCyclone, status: 'STALE' },
-            imdWarnings: { ...this.cachedPayload.providerHealth.imdWarnings, status: 'STALE' },
-            sachet: { ...this.cachedPayload.providerHealth.sachet, status: 'STALE' },
-          },
-        };
+        return this.buildCachedFallbackPayload();
       }
+      const errMsg = sanitizeErrorMessage(err, 'Upstream cyclone & bulletin feed unreachable');
       return {
-        ...this.buildTruthfulSynopticPayload(new Date().toISOString()),
+        ...this.buildTruthfulSynopticPayload(new Date().toISOString(), {
+          imdCyclone: { name: 'RSMC', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+          imdWarnings: { name: 'IMD CAP', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+          sachet: { name: 'SACHET', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+          imdArchive: { name: 'IMD Archive', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+        }),
         dataStatus: 'UNAVAILABLE',
         dataState: 'UNAVAILABLE',
+        verifiedCycloneStatus: 'UNAVAILABLE',
+        verifiedAlertStatus: 'UNAVAILABLE',
       };
     }
   }
 
-  private async ingestLiveCycloneData(): Promise<CyclonePayload> {
+  private buildCachedFallbackPayload(
+    latestHealth?: CyclonePayload['providerHealth']
+  ): CyclonePayload {
+    const cached = this.cachedPayload!;
+    return {
+      ...cached,
+      dataStatus: 'CACHED',
+      dataState: 'CACHED',
+      providerHealth: {
+        imdCyclone: {
+          ...cached.providerHealth.imdCyclone,
+          status: 'STALE',
+          error: latestHealth?.imdCyclone?.error ?? cached.providerHealth.imdCyclone.error ?? null,
+        },
+        imdWarnings: {
+          ...cached.providerHealth.imdWarnings,
+          status: 'STALE',
+          error: latestHealth?.imdWarnings?.error ?? cached.providerHealth.imdWarnings.error ?? null,
+        },
+        sachet: {
+          ...cached.providerHealth.sachet,
+          status: 'STALE',
+          error: latestHealth?.sachet?.error ?? cached.providerHealth.sachet.error ?? null,
+        },
+        imdArchive: cached.providerHealth.imdArchive
+          ? {
+              ...cached.providerHealth.imdArchive,
+              status: 'STALE',
+              error: latestHealth?.imdArchive?.error ?? cached.providerHealth.imdArchive.error ?? null,
+            }
+          : latestHealth?.imdArchive,
+      },
+    };
+  }
+
+  private async resolveLinkedCapNewestTimestamp(
+    items: ParsedCapRssItem[],
+    nowMs = Date.now()
+  ): Promise<string | null> {
+    const capLinks = items
+      .map((item) => item.link?.trim())
+      .filter(
+        (link): link is string =>
+          Boolean(link) && isAllowedCapXmlUrl(link) && /(?:cap|xml|FetchXMLFile)/i.test(link)
+      )
+      .slice(0, CAP_XML_FETCH_LIMIT);
+
+    let newestMs: number | null = null;
+    let newestIso: string | null = null;
+
+    for (const link of capLinks) {
+      const capRes = await this.fetchWithTimeout(link, CAP_XML_TIMEOUT_MS, {
+        accept: 'application/xml, text/xml, */*;q=0.1',
+      });
+      if (!capRes.ok || !capRes.body) continue;
+      const sentIso = extractCapSentTimestamp(capRes.body, nowMs);
+      if (!sentIso) continue;
+      const ms = Date.parse(sentIso);
+      if (!Number.isNaN(ms) && (newestMs === null || ms > newestMs)) {
+        newestMs = ms;
+        newestIso = sentIso;
+      }
+    }
+    return newestIso;
+  }
+
+  private async evaluateRssFeedResult(
+    settled: PromiseSettledResult<UpstreamFetchResult>,
+    sourceLabel: string,
+    providerKey: 'imdWarnings' | 'sachet',
+    sourceNameForItems: string,
+    endpoint: string,
+    fetchTimestamp: string
+  ): Promise<{ health: CycloneProviderHealth; items: ParsedCapRssItem[] }> {
+    const sanitizedEndpoint = sanitizeUrl(endpoint);
+    const displayName = providerKey === 'sachet' ? 'SACHET' : 'IMD CAP';
+    const lastSuccess = this.lastSuccessfulByProvider[providerKey];
+    const cached = this.rssCache[providerKey];
+
+    if (settled.status !== 'fulfilled') {
+      return {
+        health: {
+          name: displayName,
+          status: 'UNAVAILABLE',
+          latencyMs: null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: null,
+          endpoint: sanitizedEndpoint,
+          finalUrl: null,
+          contentType: null,
+          freshnessStatus: 'UNAVAILABLE',
+          verifiedTimestamp: null,
+          newestItemAt: null,
+          channelPubDate: null,
+          itemCount: 0,
+          ageHours: null,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          bodyPrefix: null,
+          error: sanitizeErrorMessage(settled.reason, `${sourceLabel} unreachable`),
+        },
+        items: [],
+      };
+    }
+
+    const res = settled.value;
+    const hasHttpResponse = res.status > 0;
+    const finalUrl = res.finalUrl ? sanitizeUrl(res.finalUrl) : sanitizedEndpoint;
+
+    // HTTP 304 Not Modified: reuse last successfully parsed feed and re-check freshness!
+    if (res.status === 304 && cached) {
+      const nowMs = Date.now();
+      let validation = validateRssDocument(cached.body, {
+        contentType: cached.contentType,
+        maxAgeHours: DEFAULT_RSS_MAX_AGE_HOURS,
+        nowMs,
+        provider: providerKey === 'sachet' ? 'SACHET' : 'IMD_CAP',
+      });
+      if (validation.itemCount > 0 && !validation.newestItemAt && cached.resolvedNewestItemAt) {
+        const capMs = Date.parse(cached.resolvedNewestItemAt);
+        if (!Number.isNaN(capMs)) {
+          const capAgeHours = Math.max(0, Number(((nowMs - capMs) / (1000 * 60 * 60)).toFixed(1)));
+          const isFresh = capAgeHours <= DEFAULT_RSS_MAX_AGE_HOURS;
+          validation = {
+            ...validation,
+            valid: true,
+            fresh: isFresh,
+            status: isFresh ? 'LIVE' : 'STALE',
+            latestTimestamp: cached.resolvedNewestItemAt,
+            newestItemAt: cached.resolvedNewestItemAt,
+            ageHours: capAgeHours,
+            error: isFresh
+              ? null
+              : `Newest CAP item <sent> timestamp is stale (${Math.round(capAgeHours)}h old; max ${DEFAULT_RSS_MAX_AGE_HOURS}h).`,
+          };
+        }
+      }
+      if (validation.status === 'LIVE') {
+        this.lastSuccessfulByProvider[providerKey] = fetchTimestamp;
+        return {
+          health: {
+            name: displayName,
+            status: 'LIVE',
+            latencyMs: hasHttpResponse ? res.latencyMs : null,
+            lastFetch: fetchTimestamp,
+            lastSuccessfulFetch: fetchTimestamp,
+            httpStatus: 304,
+            endpoint: sanitizedEndpoint,
+            finalUrl: cached.finalUrl || finalUrl,
+            contentType: cached.contentType,
+            freshnessStatus: 'LIVE',
+            verifiedTimestamp: validation.latestTimestamp,
+            newestItemAt: validation.newestItemAt,
+            channelPubDate: validation.channelPubDate,
+            itemCount: validation.itemCount,
+            ageHours: validation.ageHours,
+            freshnessLimitHours: validation.freshnessLimitHours,
+            etag: res.etag || cached.etag,
+            notModified: true,
+            bodyPrefix: null,
+            error: null,
+          },
+          items: cached.items,
+        };
+      }
+      return {
+        health: {
+          name: displayName,
+          status: validation.status,
+          latencyMs: hasHttpResponse ? res.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: 304,
+          endpoint: sanitizedEndpoint,
+          finalUrl: cached.finalUrl || finalUrl,
+          contentType: cached.contentType,
+          freshnessStatus: validation.status,
+          verifiedTimestamp: validation.latestTimestamp,
+          newestItemAt: validation.newestItemAt,
+          channelPubDate: validation.channelPubDate,
+          itemCount: validation.itemCount,
+          ageHours: validation.ageHours,
+          freshnessLimitHours: validation.freshnessLimitHours,
+          etag: res.etag || cached.etag,
+          notModified: true,
+          bodyPrefix: null,
+          error: validation.error || `${sourceLabel} not modified and cached feed is stale.`,
+        },
+        items: [],
+      };
+    }
+
+    if (!res.ok) {
+      return {
+        health: {
+          name: displayName,
+          status: 'UNAVAILABLE',
+          latencyMs: hasHttpResponse ? res.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: hasHttpResponse ? res.status : null,
+          endpoint: sanitizedEndpoint,
+          finalUrl,
+          contentType: res.contentType,
+          freshnessStatus: 'UNAVAILABLE',
+          verifiedTimestamp: null,
+          newestItemAt: null,
+          channelPubDate: null,
+          itemCount: 0,
+          ageHours: null,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          bodyPrefix: res.bodyPrefix || null,
+          error: res.error || `${sourceLabel} unreachable`,
+        },
+        items: [],
+      };
+    }
+
+    const nowMs = Date.now();
+    let validation = validateRssDocument(res.body, {
+      contentType: res.contentType,
+      maxAgeHours: DEFAULT_RSS_MAX_AGE_HOURS,
+      nowMs,
+      provider: providerKey === 'sachet' ? 'SACHET' : 'IMD_CAP',
+    });
+
+    const parsedItems =
+      !validation.isHtml && (/<rss\b/i.test(res.body) || /<feed\b/i.test(res.body))
+        ? parseRssItems(res.body, sourceNameForItems)
+        : [];
+
+    // If items exist but lacked item-level pubDate, probe linked official CAP XML <sent> timestamps.
+    if (
+      validation.itemCount > 0 &&
+      !validation.newestItemAt &&
+      parsedItems.length > 0 &&
+      !validation.isHtml
+    ) {
+      const capSentIso = await this.resolveLinkedCapNewestTimestamp(parsedItems, nowMs);
+      if (capSentIso) {
+        const capMs = Date.parse(capSentIso);
+        const capAgeHours = Math.max(0, Number(((nowMs - capMs) / (1000 * 60 * 60)).toFixed(1)));
+        const isFresh = capAgeHours <= DEFAULT_RSS_MAX_AGE_HOURS;
+        validation = {
+          ...validation,
+          valid: true,
+          fresh: isFresh,
+          status: isFresh ? 'LIVE' : 'STALE',
+          latestTimestamp: capSentIso,
+          newestItemAt: capSentIso,
+          ageHours: capAgeHours,
+          error: isFresh
+            ? null
+            : `Newest CAP item <sent> timestamp is stale (${Math.round(capAgeHours)}h old; max ${DEFAULT_RSS_MAX_AGE_HOURS}h).`,
+        };
+      }
+    }
+
+    if (validation.status !== 'LIVE') {
+      // Retain ETag/Last-Modified if the XML itself was structurally valid (e.g. STALE), so 304 works later.
+      if (validation.valid && (res.etag || res.lastModified)) {
+        this.rssCache[providerKey] = {
+          etag: res.etag || null,
+          lastModified: res.lastModified || null,
+          body: res.body,
+          contentType: res.contentType,
+          finalUrl,
+          items: parsedItems,
+          resolvedNewestItemAt: validation.newestItemAt,
+          lastParsedAt: fetchTimestamp,
+        };
+      }
+      return {
+        health: {
+          name: displayName,
+          status: validation.status,
+          latencyMs: hasHttpResponse ? res.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: hasHttpResponse ? res.status : null,
+          endpoint: sanitizedEndpoint,
+          finalUrl,
+          contentType: res.contentType,
+          freshnessStatus: validation.status,
+          verifiedTimestamp: validation.latestTimestamp,
+          newestItemAt: validation.newestItemAt,
+          channelPubDate: validation.channelPubDate,
+          itemCount: validation.itemCount,
+          ageHours: validation.ageHours,
+          freshnessLimitHours: validation.freshnessLimitHours,
+          etag: res.etag || null,
+          bodyPrefix: res.bodyPrefix || sanitizeBodyPrefix(res.body),
+          error: validation.error || `${sourceLabel} returned invalid or stale RSS data.`,
+        },
+        items: [],
+      };
+    }
+
+    this.lastSuccessfulByProvider[providerKey] = fetchTimestamp;
+    this.rssCache[providerKey] = {
+      etag: res.etag || null,
+      lastModified: res.lastModified || null,
+      body: res.body,
+      contentType: res.contentType,
+      finalUrl,
+      items: parsedItems,
+      resolvedNewestItemAt: validation.newestItemAt,
+      lastParsedAt: fetchTimestamp,
+    };
+
+    return {
+      health: {
+        name: displayName,
+        status: 'LIVE',
+        latencyMs: hasHttpResponse ? res.latencyMs : null,
+        lastFetch: fetchTimestamp,
+        lastSuccessfulFetch: fetchTimestamp,
+        httpStatus: hasHttpResponse ? res.status : null,
+        endpoint: sanitizedEndpoint,
+        finalUrl,
+        contentType: res.contentType,
+        freshnessStatus: 'LIVE',
+        verifiedTimestamp: validation.latestTimestamp,
+        newestItemAt: validation.newestItemAt,
+        channelPubDate: validation.channelPubDate,
+        itemCount: validation.itemCount,
+        ageHours: validation.ageHours,
+        freshnessLimitHours: validation.freshnessLimitHours,
+        etag: res.etag || null,
+        bodyPrefix: null,
+        error: null,
+      },
+      items: parsedItems,
+    };
+  }
+
+  /**
+   * Fetches and validates the latest official IMD cyclone bulletin PDF from the archive page.
+   * Timeout: 15s max, 1 bounded retry with jitter ONLY for transient timeout/5xx (no retry on 4xx).
+   * Caches parsed archive results and sends conditional ETag / Last-Modified headers.
+   */
+  public async fetchImdBulletinArchive(
+    fetchTimestamp = new Date().toISOString(),
+    nowMs = Date.now(),
+    forceRefresh = false
+  ): Promise<ImdArchiveEvaluation> {
+    const archiveUrl = this.getImdArchiveUrl();
+    const sanitizedEndpoint = sanitizeUrl(archiveUrl);
+    const lastSuccess = this.lastSuccessfulByProvider.imdArchive;
+
+    if (!isAllowedOfficialImdUrl(archiveUrl)) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'IMD Archive',
+          status: 'ERROR',
+          latencyMs: null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: null,
+          endpoint: sanitizedEndpoint,
+          finalUrl: null,
+          contentType: null,
+          freshnessStatus: 'UNAVAILABLE',
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: 'Configured MAUSAM_IMD_ARCHIVE_URL is not an allowed HTTPS IMD host.',
+        },
+      };
+    }
+
+    if (
+      !forceRefresh &&
+      this.archiveCache &&
+      nowMs - this.archiveCache.cachedAtMs < ARCHIVE_CACHE_TTL_MS
+    ) {
+      return this.archiveCache.evaluation;
+    }
+
+    const archiveRes = await this.fetchWithTimeout(archiveUrl, ARCHIVE_TIMEOUT_MS, {
+      etag: this.archiveCache?.etag,
+      lastModified: this.archiveCache?.lastModified,
+      retryTransientOnce: true,
+      accept: 'text/html, application/xhtml+xml, */*;q=0.5',
+    });
+    const hasHttp = archiveRes.status > 0;
+    const archiveFinalUrl = archiveRes.finalUrl ? sanitizeUrl(archiveRes.finalUrl) : sanitizedEndpoint;
+
+    // HTTP 304 Not Modified: reuse cached archive result after re-verifying age
+    if (archiveRes.status === 304 && this.archiveCache) {
+      const prev = this.archiveCache.evaluation;
+      const issuedAt = prev.record?.issuedAt || prev.health.issuedAt;
+      const ageHours = issuedAt
+        ? Math.max(0, Number(((nowMs - Date.parse(issuedAt)) / (1000 * 60 * 60)).toFixed(1)))
+        : prev.health.ageHours ?? null;
+      const stillFresh = ageHours !== null && ageHours <= DEFAULT_RSS_MAX_AGE_HOURS && prev.health.status === 'LIVE';
+      const updated: ImdArchiveEvaluation = {
+        ...prev,
+        health: {
+          ...prev.health,
+          status: stillFresh ? 'LIVE' : ageHours !== null && ageHours > DEFAULT_RSS_MAX_AGE_HOURS ? 'STALE' : prev.health.status,
+          freshnessStatus: stillFresh ? 'LIVE' : ageHours !== null && ageHours > DEFAULT_RSS_MAX_AGE_HOURS ? 'STALE' : prev.health.freshnessStatus,
+          httpStatus: 304,
+          latencyMs: hasHttp ? archiveRes.latencyMs : null,
+          ageHours,
+          etag: archiveRes.etag || this.archiveCache.etag,
+          notModified: true,
+          retryCount: archiveRes.retryCount ?? 0,
+        },
+      };
+      this.archiveCache = {
+        etag: archiveRes.etag || this.archiveCache.etag,
+        lastModified: archiveRes.lastModified || this.archiveCache.lastModified,
+        cachedAtMs: nowMs,
+        evaluation: updated,
+      };
+      return updated;
+    }
+
+    if (!archiveRes.ok) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'IMD Archive',
+          status: 'UNAVAILABLE',
+          latencyMs: hasHttp ? archiveRes.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: hasHttp ? archiveRes.status : null,
+          endpoint: sanitizedEndpoint,
+          finalUrl: archiveFinalUrl,
+          contentType: archiveRes.contentType,
+          freshnessStatus: 'UNAVAILABLE',
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          bodyPrefix: archiveRes.bodyPrefix || null,
+          retryCount: archiveRes.retryCount ?? 0,
+          error: archiveRes.error || 'IMD cyclone bulletin archive unreachable.',
+        },
+      };
+    }
+
+    const parsed = parseImdArchiveHtml(archiveRes.body, archiveFinalUrl || 'https://mausam.imd.gov.in/', nowMs);
+    if (!parsed.candidate) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'IMD Archive',
+          status: 'UNAVAILABLE',
+          latencyMs: hasHttp ? archiveRes.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: hasHttp ? archiveRes.status : null,
+          endpoint: sanitizedEndpoint,
+          finalUrl: archiveFinalUrl,
+          contentType: archiveRes.contentType,
+          freshnessStatus: 'UNAVAILABLE',
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: parsed.rejectedReason || 'No valid official cyclone bulletin link found in IMD archive.',
+        },
+      };
+    }
+
+    const candidate = parsed.candidate;
+    const issuedMs = Date.parse(candidate.issuedAt);
+    const ageHours = Math.max(0, Number(((nowMs - issuedMs) / (1000 * 60 * 60)).toFixed(1)));
+
+    // Do NOT download old PDFs outside the freshness window.
+    if (ageHours > DEFAULT_RSS_MAX_AGE_HOURS) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'IMD Archive',
+          status: 'STALE',
+          latencyMs: hasHttp ? archiveRes.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: hasHttp ? archiveRes.status : null,
+          endpoint: sanitizedEndpoint,
+          finalUrl: candidate.documentUrl,
+          contentType: archiveRes.contentType,
+          freshnessStatus: 'STALE',
+          verifiedTimestamp: candidate.issuedAt,
+          issuedAt: candidate.issuedAt,
+          newestItemAt: candidate.issuedAt,
+          documentUrl: candidate.documentUrl,
+          bulletinType: candidate.bulletinType,
+          ageHours,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: `Latest IMD archive bulletin is stale (${Math.round(ageHours)}h old; max ${DEFAULT_RSS_MAX_AGE_HOURS}h).`,
+        },
+      };
+    }
+
+    // Re-check strict HTTPS IMD allowlist before downloading PDF
+    if (!isAllowedOfficialImdUrl(candidate.documentUrl)) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'IMD Archive',
+          status: 'ERROR',
+          latencyMs: hasHttp ? archiveRes.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: hasHttp ? archiveRes.status : null,
+          endpoint: sanitizedEndpoint,
+          finalUrl: candidate.documentUrl,
+          contentType: archiveRes.contentType,
+          freshnessStatus: 'UNAVAILABLE',
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: 'Bulletin document URL failed official IMD host allowlist check.',
+        },
+      };
+    }
+
+    const pdfRes = await this.fetchBinaryWithTimeout(candidate.documentUrl, 10000);
+    const pdfHasHttp = pdfRes.status > 0;
+    const pdfFinalUrl = pdfRes.finalUrl ? sanitizeUrl(pdfRes.finalUrl) : candidate.documentUrl;
+
+    if (pdfRes.finalUrl && !isAllowedOfficialImdUrl(pdfRes.finalUrl)) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'IMD Archive',
+          status: 'ERROR',
+          latencyMs: pdfHasHttp ? pdfRes.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: pdfHasHttp ? pdfRes.status : null,
+          endpoint: sanitizedEndpoint,
+          finalUrl: pdfFinalUrl,
+          contentType: pdfRes.contentType,
+          freshnessStatus: 'UNAVAILABLE',
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: 'Bulletin redirect left the allowed official IMD domain.',
+        },
+      };
+    }
+
+    if (!pdfRes.ok || !pdfRes.data) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'IMD Archive',
+          status: 'UNAVAILABLE',
+          latencyMs: pdfHasHttp ? pdfRes.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: pdfHasHttp ? pdfRes.status : null,
+          endpoint: sanitizedEndpoint,
+          finalUrl: pdfFinalUrl,
+          contentType: pdfRes.contentType,
+          freshnessStatus: 'UNAVAILABLE',
+          issuedAt: candidate.issuedAt,
+          ageHours,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: pdfRes.error || 'Failed to download official IMD bulletin PDF.',
+        },
+      };
+    }
+
+    if (!isValidPdfBuffer(pdfRes.data, pdfRes.contentType)) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'IMD Archive',
+          status: 'ERROR',
+          latencyMs: pdfHasHttp ? pdfRes.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: pdfHasHttp ? pdfRes.status : null,
+          endpoint: sanitizedEndpoint,
+          finalUrl: pdfFinalUrl,
+          contentType: pdfRes.contentType,
+          freshnessStatus: 'UNAVAILABLE',
+          issuedAt: candidate.issuedAt,
+          ageHours,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: `Bulletin link returned non-PDF content (${pdfRes.contentType || 'unknown'}).`,
+        },
+      };
+    }
+
+    let extractedText = '';
+    try {
+      extractedText = await extractPdfTextFromBuffer(pdfRes.data);
+    } catch (err: unknown) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'IMD Archive',
+          status: 'ERROR',
+          latencyMs: pdfHasHttp ? pdfRes.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: pdfHasHttp ? pdfRes.status : null,
+          endpoint: sanitizedEndpoint,
+          finalUrl: pdfFinalUrl,
+          contentType: pdfRes.contentType,
+          freshnessStatus: 'UNAVAILABLE',
+          issuedAt: candidate.issuedAt,
+          ageHours,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: sanitizeErrorMessage(err, 'Failed to parse official IMD bulletin PDF.'),
+        },
+      };
+    }
+
+    const evaluation = evaluateBulletinText(extractedText, {
+      title: candidate.title,
+      issuedAt: candidate.issuedAt,
+      documentUrl: pdfFinalUrl,
+      fetchedAt: fetchTimestamp,
+      bulletinType: candidate.bulletinType,
+    });
+
+    if (!evaluation.valid || !evaluation.record) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'IMD Archive',
+          status: 'ERROR',
+          latencyMs: pdfHasHttp ? pdfRes.latencyMs : null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: pdfHasHttp ? pdfRes.status : null,
+          endpoint: sanitizedEndpoint,
+          finalUrl: pdfFinalUrl,
+          contentType: pdfRes.contentType,
+          freshnessStatus: 'UNAVAILABLE',
+          issuedAt: candidate.issuedAt,
+          ageHours,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: evaluation.error || 'Official IMD bulletin PDF lacked valid cyclone structure.',
+        },
+      };
+    }
+
+    this.lastSuccessfulByProvider.imdArchive = fetchTimestamp;
+
+    const archiveEvalResult: ImdArchiveEvaluation = {
+      record: evaluation.record,
+      system: evaluation.system,
+      verifiedNoActiveCyclone: evaluation.verifiedNoActiveCyclone,
+      health: {
+        name: 'IMD Archive',
+        status: 'LIVE',
+        latencyMs: pdfHasHttp ? pdfRes.latencyMs : null,
+        lastFetch: fetchTimestamp,
+        lastSuccessfulFetch: fetchTimestamp,
+        httpStatus: pdfHasHttp ? pdfRes.status : null,
+        endpoint: sanitizedEndpoint,
+        finalUrl: pdfFinalUrl,
+        contentType: pdfRes.contentType,
+        freshnessStatus: 'LIVE',
+        verifiedTimestamp: evaluation.record.issuedAt,
+        issuedAt: evaluation.record.issuedAt,
+        newestItemAt: evaluation.record.issuedAt,
+        documentUrl: evaluation.record.documentUrl,
+        bulletinType: evaluation.record.bulletinType,
+        ageHours,
+        freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+        etag: archiveRes.etag || null,
+        retryCount: archiveRes.retryCount ?? 0,
+        error: null,
+      },
+    };
+
+    this.archiveCache = {
+      etag: archiveRes.etag || null,
+      lastModified: archiveRes.lastModified || null,
+      cachedAtMs: nowMs,
+      evaluation: archiveEvalResult,
+    };
+
+    return archiveEvalResult;
+  }
+
+  private async ingestLiveCycloneData(forceRefresh = false): Promise<CyclonePayload> {
     const fetchTimestamp = new Date().toISOString();
     const useAuthApi = isImdApiConfigured();
+    const imdCapRssUrl = this.getImdCapRssUrl();
+    const sachetRssUrl = this.getSachetRssUrl();
 
     let imdCycloneHealth: CycloneProviderHealth;
-    let imdWarningsHealth: CycloneProviderHealth;
-    let sachetHealth: CycloneProviderHealth;
-
     let liveSystems: WeatherSystemEvent[] = [];
     const parsedCapItems: ParsedCapRssItem[] = [];
 
-    // Always probe live public CAP RSS feeds alongside authenticated IMD API (if configured)
-    const [rsmcRes, imdCapRes, sachetRes] = await Promise.allSettled([
-      this.fetchWithTimeout(this.rsmcUrl, 5500),
-      this.fetchWithTimeout(this.imdCapRssUrl, 5500),
-      this.fetchWithTimeout(this.sachetRssUrl, 5500),
+    // Probe all official sources independently so one outage never blocks another valid source.
+    const [rsmcRes, imdCapRes, sachetRes, archiveRes] = await Promise.allSettled([
+      this.fetchWithTimeout(this.rsmcUrl, 8000, {
+        accept: 'application/rss+xml, application/xml, text/xml, text/html;q=0.5, */*;q=0.1',
+      }),
+      this.fetchWithTimeout(imdCapRssUrl, 8000, {
+        etag: this.rssCache.imdWarnings?.etag,
+        lastModified: this.rssCache.imdWarnings?.lastModified,
+        accept: 'application/rss+xml, application/xml, text/xml, */*',
+      }),
+      this.fetchWithTimeout(sachetRssUrl, 8000, {
+        etag: this.rssCache.sachet?.etag,
+        lastModified: this.rssCache.sachet?.lastModified,
+        accept: 'application/rss+xml, application/xml, text/xml, */*',
+      }),
+      this.fetchImdBulletinArchive(fetchTimestamp, Date.now(), forceRefresh),
     ]);
 
     if (useAuthApi) {
       const startTime = Date.now();
       try {
         const fetched = await imdApiProvider.fetchSystems();
-        if (Array.isArray(fetched)) {
-          liveSystems = fetched as WeatherSystemEvent[];
+        if (!Array.isArray(fetched)) {
+          throw new Error('IMD structured API returned an invalid response shape');
         }
+        liveSystems = fetched as WeatherSystemEvent[];
+        this.lastSuccessfulByProvider.imdCyclone = fetchTimestamp;
         imdCycloneHealth = {
+          name: 'RSMC',
           status: 'LIVE',
           latencyMs: Math.max(1, Date.now() - startTime),
           lastFetch: fetchTimestamp,
+          lastSuccessfulFetch: fetchTimestamp,
           httpStatus: 200,
-          endpoint: imdApiProvider.getBaseUrl(),
+          endpoint: sanitizeUrl(imdApiProvider.getBaseUrl()),
+          finalUrl: sanitizeUrl(imdApiProvider.getBaseUrl()),
+          freshnessStatus: 'LIVE',
+          verifiedTimestamp: fetchTimestamp,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: null,
         };
-      } catch (err: any) {
+      } catch (err: unknown) {
         imdCycloneHealth = {
+          name: 'RSMC',
           status: 'UNAVAILABLE',
           latencyMs: null,
           lastFetch: null,
+          lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
           httpStatus: null,
-          endpoint: imdApiProvider.getBaseUrl(),
-          error: err?.message || 'IMD API unreachable',
+          endpoint: sanitizeUrl(imdApiProvider.getBaseUrl()),
+          freshnessStatus: 'UNAVAILABLE',
+          verifiedTimestamp: null,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: sanitizeErrorMessage(err, 'IMD API unreachable'),
         };
       }
-    } else {
-      const rsmcOk = rsmcRes.status === 'fulfilled' && rsmcRes.value.ok;
+    } else if (rsmcRes.status === 'fulfilled') {
+      const rsmc = rsmcRes.value;
+      const hasHttp = rsmc.status > 0;
+      // Do NOT treat an accessible RSMC HTML homepage as proof of a verified cyclone bulletin.
       imdCycloneHealth = {
-        status: rsmcOk ? 'LIVE' : 'UNAVAILABLE',
-        latencyMs: rsmcRes.status === 'fulfilled' && rsmcOk ? rsmcRes.value.latencyMs : null,
-        lastFetch: rsmcOk ? fetchTimestamp : null,
-        httpStatus: rsmcRes.status === 'fulfilled' && rsmcRes.value.status ? rsmcRes.value.status : null,
-        endpoint: this.rsmcUrl,
-        error: rsmcOk ? null : 'RSMC New Delhi feed unreachable',
+        name: 'RSMC',
+        status: 'UNAVAILABLE',
+        latencyMs: hasHttp ? rsmc.latencyMs : null,
+        lastFetch: null,
+        lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
+        httpStatus: hasHttp ? rsmc.status : null,
+        endpoint: sanitizeUrl(this.rsmcUrl),
+        finalUrl: rsmc.finalUrl ? sanitizeUrl(rsmc.finalUrl) : sanitizeUrl(this.rsmcUrl),
+        contentType: rsmc.contentType,
+        freshnessStatus: 'UNAVAILABLE',
+        verifiedTimestamp: null,
+        freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+        error: rsmc.ok
+          ? 'RSMC homepage reachable, but no current parseable cyclone bulletin was verified.'
+          : rsmc.error || 'RSMC New Delhi endpoint unreachable',
+      };
+    } else {
+      imdCycloneHealth = {
+        name: 'RSMC',
+        status: 'UNAVAILABLE',
+        latencyMs: null,
+        lastFetch: null,
+        lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
+        httpStatus: null,
+        endpoint: sanitizeUrl(this.rsmcUrl),
+        finalUrl: null,
+        contentType: null,
+        freshnessStatus: 'UNAVAILABLE',
+        verifiedTimestamp: null,
+        freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+        error: sanitizeErrorMessage(rsmcRes.reason, 'RSMC New Delhi endpoint unreachable'),
       };
     }
 
-    const imdCapOk = imdCapRes.status === 'fulfilled' && imdCapRes.value.ok;
-    imdWarningsHealth = {
-      status: imdCapOk ? 'LIVE' : 'UNAVAILABLE',
-      latencyMs: imdCapRes.status === 'fulfilled' && imdCapOk ? imdCapRes.value.latencyMs : null,
-      lastFetch: imdCapOk ? fetchTimestamp : null,
-      httpStatus: imdCapRes.status === 'fulfilled' && imdCapRes.value.status ? imdCapRes.value.status : null,
-      endpoint: this.imdCapRssUrl,
-      error: imdCapOk ? null : 'IMD CAP RSS feed unreachable',
-    };
-    if (imdCapOk && imdCapRes.status === 'fulfilled') {
-      parsedCapItems.push(...parseRssItems(imdCapRes.value.body, 'IMD CAP RSS'));
+    const [imdCapEval, sachetEval] = await Promise.all([
+      this.evaluateRssFeedResult(
+        imdCapRes,
+        'IMD CAP RSS feed',
+        'imdWarnings',
+        'IMD CAP RSS',
+        imdCapRssUrl,
+        fetchTimestamp
+      ),
+      this.evaluateRssFeedResult(
+        sachetRes,
+        'NDMA SACHET RSS feed',
+        'sachet',
+        'NDMA SACHET CAP RSS',
+        sachetRssUrl,
+        fetchTimestamp
+      ),
+    ]);
+    const imdWarningsHealth = imdCapEval.health;
+    parsedCapItems.push(...imdCapEval.items);
+    const sachetHealth = sachetEval.health;
+    parsedCapItems.push(...sachetEval.items);
+
+    const archiveEval: ImdArchiveEvaluation =
+      archiveRes.status === 'fulfilled'
+        ? archiveRes.value
+        : {
+            record: null,
+            system: null,
+            verifiedNoActiveCyclone: false,
+            health: {
+              name: 'IMD Archive',
+              status: 'UNAVAILABLE',
+              latencyMs: null,
+              lastFetch: null,
+              lastSuccessfulFetch: this.lastSuccessfulByProvider.imdArchive,
+              httpStatus: null,
+              endpoint: sanitizeUrl(this.getImdArchiveUrl()),
+              freshnessStatus: 'UNAVAILABLE',
+              freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+              error: sanitizeErrorMessage(archiveRes.reason, 'IMD bulletin archive unreachable'),
+            },
+          };
+
+    if (archiveEval.system) {
+      liveSystems.push(archiveEval.system);
     }
 
-    const sachetOk = sachetRes.status === 'fulfilled' && sachetRes.value.ok;
-    sachetHealth = {
-      status: sachetOk ? 'LIVE' : 'UNAVAILABLE',
-      latencyMs: sachetRes.status === 'fulfilled' && sachetOk ? sachetRes.value.latencyMs : null,
-      lastFetch: sachetOk ? fetchTimestamp : null,
-      httpStatus: sachetRes.status === 'fulfilled' && sachetRes.value.status ? sachetRes.value.status : null,
-      endpoint: this.sachetRssUrl,
-      error: sachetOk ? null : 'NDMA SACHET RSS feed unreachable',
-    };
-    if (sachetOk && sachetRes.status === 'fulfilled') {
-      parsedCapItems.push(...parseRssItems(sachetRes.value.body, 'NDMA SACHET CAP RSS'));
-    }
-
-    // Parse live cyclonic disturbances directly from live SACHET / IMD CAP items when not already supplied by IMD API
-    if (liveSystems.length === 0 && parsedCapItems.length > 0) {
+    // Parse live cyclonic disturbances directly from verified live SACHET / IMD CAP items
+    let parsedCycloneFromCap = false;
+    if (parsedCapItems.length > 0) {
       const cycloneCandidates = parsedCapItems.filter((item) =>
         /(cyclone|cyclonic|deep depression|depression|well[\s-]*marked low pressure|tropical storm)/i.test(
           `${item.title} ${item.description}`
         )
       );
 
-      const seenNames = new Set<string>();
+      const seenNames = new Set<string>(liveSystems.map((s) => s.name.toLowerCase()));
       for (const item of cycloneCandidates) {
         const parsedDate = item.pubDate ? new Date(item.pubDate) : null;
         const issuedIso =
@@ -663,6 +2275,7 @@ export class CycloneIngestionService {
         });
 
         if (parsedSystem) {
+          parsedCycloneFromCap = true;
           const dedupKey = parsedSystem.name.toLowerCase();
           if (!seenNames.has(dedupKey)) {
             seenNames.add(dedupKey);
@@ -672,10 +2285,33 @@ export class CycloneIngestionService {
       }
     }
 
+    const imdArchiveHealth = archiveEval.health;
+    const verifiedCycloneStatus: VerificationStatus =
+      imdCycloneHealth.status === 'LIVE' || imdArchiveHealth.status === 'LIVE' || parsedCycloneFromCap
+        ? 'LIVE'
+        : imdArchiveHealth.status === 'STALE'
+        ? 'STALE'
+        : imdArchiveHealth.status === 'ERROR'
+        ? 'ERROR'
+        : 'UNAVAILABLE';
+
+    const verifiedAlertStatus: VerificationStatus =
+      imdWarningsHealth.status === 'LIVE' || sachetHealth.status === 'LIVE'
+        ? 'LIVE'
+        : imdWarningsHealth.status === 'STALE' || sachetHealth.status === 'STALE'
+        ? 'STALE'
+        : 'UNAVAILABLE';
+
+    const verifiedNoActiveCyclone =
+      verifiedCycloneStatus === 'LIVE' &&
+      liveSystems.length === 0 &&
+      (archiveEval.verifiedNoActiveCyclone || imdCycloneHealth.status === 'LIVE');
+
     const anyLive =
       imdCycloneHealth.status === 'LIVE' ||
       imdWarningsHealth.status === 'LIVE' ||
-      sachetHealth.status === 'LIVE';
+      sachetHealth.status === 'LIVE' ||
+      imdArchiveHealth.status === 'LIVE';
 
     if (!anyLive) {
       return {
@@ -691,7 +2327,7 @@ export class CycloneIngestionService {
           affectedDistricts: [],
           sourceWarnings: [],
           validFrom: '',
-          validUntil: 'Upstream cyclone & bulletin feed unreachable',
+          validUntil: 'Upstream cyclone & bulletin feed could not be verified',
           lastUpdated: fetchTimestamp,
           status: 'DATA_UNAVAILABLE',
         })),
@@ -701,10 +2337,14 @@ export class CycloneIngestionService {
         lastSync: fetchTimestamp,
         dataStatus: 'UNAVAILABLE',
         dataState: 'UNAVAILABLE',
+        verifiedCycloneStatus,
+        verifiedAlertStatus,
+        verifiedNoActiveCyclone: false,
         providerHealth: {
           imdCyclone: imdCycloneHealth,
           imdWarnings: imdWarningsHealth,
           sachet: sachetHealth,
+          imdArchive: imdArchiveHealth,
         },
       };
     }
@@ -714,29 +2354,33 @@ export class CycloneIngestionService {
         ? deriveRegionalWarningsFromCapItems(parsedCapItems, fetchTimestamp)
         : undefined;
 
-    return this.buildTruthfulSynopticPayload(
+    const payload = this.buildTruthfulSynopticPayload(
       fetchTimestamp,
       {
         imdCyclone: imdCycloneHealth,
         imdWarnings: imdWarningsHealth,
         sachet: sachetHealth,
+        imdArchive: imdArchiveHealth,
       },
       liveSystems,
       regionalWarnings
     );
+
+    return {
+      ...payload,
+      verifiedCycloneStatus,
+      verifiedAlertStatus,
+      verifiedNoActiveCyclone,
+    };
   }
 
   /**
-   * Truthful synoptic payload grounded in live RSMC/CAP RSS ingestion.
+   * Truthful synoptic payload grounded in verified live CAP RSS / IMD Archive / IMD API ingestion.
    * Never fabricates active cyclones, forecast tracks, or regional warnings.
    */
   private buildTruthfulSynopticPayload(
     fetchTimestamp: string,
-    health?: {
-      imdCyclone: CycloneProviderHealth;
-      imdWarnings: CycloneProviderHealth;
-      sachet: CycloneProviderHealth;
-    },
+    health?: CyclonePayload['providerHealth'],
     systems: WeatherSystemEvent[] = [],
     parsedRegionalWarnings?: RegionalWarningStatus[]
   ): CyclonePayload {
@@ -760,15 +2404,17 @@ export class CycloneIngestionService {
     const uts = regionalWarnings.filter((r) => r.regionType === 'UNION_TERRITORY');
     const activeSystems = systems.filter((s) => s.status === 'ACTIVE' || s.status === 'WEAKENED');
 
-    const resolvedHealth = health || {
-      imdCyclone: { status: 'UNAVAILABLE' as const, latencyMs: null, lastFetch: null },
-      imdWarnings: { status: 'UNAVAILABLE' as const, latencyMs: null, lastFetch: null },
-      sachet: { status: 'UNAVAILABLE' as const, latencyMs: null, lastFetch: null },
+    const resolvedHealth: CyclonePayload['providerHealth'] = health || {
+      imdCyclone: { name: 'RSMC', status: 'UNAVAILABLE' as const, latencyMs: null, lastFetch: null },
+      imdWarnings: { name: 'IMD CAP', status: 'UNAVAILABLE' as const, latencyMs: null, lastFetch: null },
+      sachet: { name: 'SACHET', status: 'UNAVAILABLE' as const, latencyMs: null, lastFetch: null },
+      imdArchive: { name: 'IMD Archive', status: 'UNAVAILABLE' as const, latencyMs: null, lastFetch: null },
     };
     const isLive =
       resolvedHealth.imdCyclone.status === 'LIVE' ||
       resolvedHealth.imdWarnings.status === 'LIVE' ||
-      resolvedHealth.sachet.status === 'LIVE';
+      resolvedHealth.sachet.status === 'LIVE' ||
+      resolvedHealth.imdArchive?.status === 'LIVE';
     const feedState = isLive ? 'LIVE' : 'UNAVAILABLE';
 
     return {
@@ -788,8 +2434,126 @@ export class CycloneIngestionService {
 
   private async fetchWithTimeout(
     url: string,
-    timeoutMs = 5500
-  ): Promise<{ ok: boolean; status: number; body: string; latencyMs: number }> {
+    timeoutMs = 8000,
+    options: {
+      etag?: string | null;
+      lastModified?: string | null;
+      accept?: string;
+      retryTransientOnce?: boolean;
+    } = {}
+  ): Promise<UpstreamFetchResult> {
+    const maxAttempts = options.retryTransientOnce ? 2 : 1;
+    let lastResult: UpstreamFetchResult | null = null;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (attempt > 0) {
+        const jitterMs = 250 + Math.floor(Math.random() * 250);
+        await new Promise((resolve) => setTimeout(resolve, jitterMs));
+      }
+
+      const start = Date.now();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+      const headers: Record<string, string> = {
+        'User-Agent': 'MAUSAM-Atmospheric-Intelligence/1.0 (+https://mausamgovt.vercel.app)',
+        Accept: options.accept || 'application/rss+xml, application/xml, text/xml, */*',
+      };
+      if (options.etag) headers['If-None-Match'] = options.etag;
+      if (options.lastModified) headers['If-Modified-Since'] = options.lastModified;
+
+      try {
+        const res = await fetch(url, {
+          method: 'GET',
+          redirect: 'follow',
+          headers,
+          signal: controller.signal,
+        });
+
+        clearTimeout(timer);
+        const latencyMs = Date.now() - start;
+        const contentType = res.headers?.get?.('content-type') || null;
+        const etag = res.headers?.get?.('etag') || null;
+        const lastModified = res.headers?.get?.('last-modified') || null;
+        const finalUrl = sanitizeUrl(res.url || url);
+
+        if (res.status === 304) {
+          return {
+            ok: false,
+            status: 304,
+            body: '',
+            latencyMs,
+            contentType,
+            finalUrl,
+            etag,
+            lastModified,
+            notModified: true,
+            bodyPrefix: null,
+            retryCount: attempt,
+            error: null,
+          };
+        }
+
+        const text = await res.text();
+        const result: UpstreamFetchResult = {
+          ok: res.ok,
+          status: res.status,
+          body: text,
+          latencyMs,
+          contentType,
+          finalUrl,
+          etag,
+          lastModified,
+          bodyPrefix: sanitizeBodyPrefix(text),
+          retryCount: attempt,
+          error: res.ok
+            ? null
+            : sanitizeErrorMessage(
+                `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`,
+                'HTTP error'
+              ),
+        };
+
+        // Retry ONCE only on 5xx transient errors; never retry on 4xx.
+        if (!res.ok && res.status >= 500 && attempt + 1 < maxAttempts) {
+          lastResult = result;
+          continue;
+        }
+        return result;
+      } catch (err: unknown) {
+        clearTimeout(timer);
+        const isAbort =
+          (err instanceof Error && err.name === 'AbortError') ||
+          (typeof DOMException !== 'undefined' &&
+            err instanceof DOMException &&
+            err.name === 'AbortError');
+        lastResult = {
+          ok: false,
+          status: 0,
+          body: '',
+          latencyMs: null,
+          contentType: null,
+          finalUrl: null,
+          bodyPrefix: null,
+          retryCount: attempt,
+          error: isAbort
+            ? `Request timed out after ${timeoutMs}ms`
+            : sanitizeErrorMessage(err, 'Upstream network error'),
+        };
+        if (attempt + 1 < maxAttempts) {
+          continue;
+        }
+        return lastResult;
+      }
+    }
+
+    return lastResult!;
+  }
+
+  private async fetchBinaryWithTimeout(
+    url: string,
+    timeoutMs = 10000
+  ): Promise<UpstreamBinaryFetchResult> {
     const start = Date.now();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -797,28 +2561,73 @@ export class CycloneIngestionService {
     try {
       const res = await fetch(url, {
         method: 'GET',
+        redirect: 'follow',
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36 MausamCyclone/3.0',
-          Accept: 'application/rss+xml, application/xml, text/xml, text/html, */*',
+          'User-Agent': 'MAUSAM-Atmospheric-Intelligence/1.0 (+https://mausamgovt.vercel.app)',
+          Accept: 'application/pdf, application/octet-stream;q=0.8, */*;q=0.1',
         },
         signal: controller.signal,
       });
 
       clearTimeout(timer);
-      const text = await res.text();
+      const latencyMs = Date.now() - start;
+      const contentType = res.headers?.get?.('content-type') || null;
+      const finalUrl = sanitizeUrl(res.url || url);
+
+      if (!res.ok) {
+        return {
+          ok: false,
+          status: res.status,
+          data: null,
+          latencyMs,
+          contentType,
+          finalUrl,
+          error: sanitizeErrorMessage(
+            `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`,
+            'HTTP error'
+          ),
+        };
+      }
+
+      const arrayBuf = await res.arrayBuffer();
+      if (arrayBuf.byteLength > MAX_PDF_BYTES) {
+        return {
+          ok: false,
+          status: res.status,
+          data: null,
+          latencyMs,
+          contentType,
+          finalUrl,
+          error: `Bulletin PDF exceeds maximum allowed size (${Math.round(MAX_PDF_BYTES / (1024 * 1024))} MB).`,
+        };
+      }
+
       return {
-        ok: res.ok,
+        ok: true,
         status: res.status,
-        body: text,
-        latencyMs: Date.now() - start,
+        data: new Uint8Array(arrayBuf),
+        latencyMs,
+        contentType,
+        finalUrl,
+        error: null,
       };
-    } catch {
+    } catch (err: unknown) {
       clearTimeout(timer);
+      const isAbort =
+        (err instanceof Error && err.name === 'AbortError') ||
+        (typeof DOMException !== 'undefined' &&
+          err instanceof DOMException &&
+          err.name === 'AbortError');
       return {
         ok: false,
         status: 0,
-        body: '',
-        latencyMs: Date.now() - start,
+        data: null,
+        latencyMs: null,
+        contentType: null,
+        finalUrl: null,
+        error: isAbort
+          ? `PDF request timed out after ${timeoutMs}ms`
+          : sanitizeErrorMessage(err, 'PDF download failed'),
       };
     }
   }
@@ -857,18 +2666,29 @@ export default async function cycloneHandler(req: any, res: any) {
     switch (mode) {
       case 'system':
       case 'active': {
-        if (payload.dataStatus !== 'LIVE' && payload.dataStatus !== 'CACHED') {
+        if (payload.verifiedCycloneStatus !== 'LIVE' && payload.dataStatus !== 'CACHED') {
           return sendJson(
             res,
             200,
             {
               status: 'DATA_UNAVAILABLE',
-              message: 'Live cyclone feed could not be verified from upstream RSMC/IMD servers.',
+              message: 'Live cyclone bulletin could not be verified from upstream RSMC/IMD/SACHET servers.',
             },
             { 'Cache-Control': 'no-cache, no-store, must-revalidate' }
           );
         }
         const active = payload.systems.find((s) => s.status === 'ACTIVE') || null;
+        if (!active && !payload.verifiedNoActiveCyclone && payload.dataStatus !== 'CACHED') {
+          return sendJson(
+            res,
+            200,
+            {
+              status: 'DATA_UNAVAILABLE',
+              message: 'No active cyclone bulletin verified. Alert feed alone does not confirm an all-clear.',
+            },
+            { 'Cache-Control': 'no-cache, no-store, must-revalidate' }
+          );
+        }
         return sendJson(
           res,
           200,
@@ -888,9 +2708,32 @@ export default async function cycloneHandler(req: any, res: any) {
       }
 
       case 'health': {
-        return sendJson(res, 200, payload.providerHealth, {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-        });
+        const cacheMeta = cycloneIngestionService.getCacheMeta();
+        return sendJson(
+          res,
+          200,
+          {
+            apiGatewayReachable: true,
+            gatewayStatus: 'LIVE',
+            status: payload.dataStatus || payload.dataState || 'UNAVAILABLE',
+            verifiedCycloneStatus: payload.verifiedCycloneStatus || 'UNAVAILABLE',
+            verifiedAlertStatus: payload.verifiedAlertStatus || 'UNAVAILABLE',
+            verifiedNoActiveCyclone: Boolean(payload.verifiedNoActiveCyclone),
+            cacheAvailable: cacheMeta.staleCacheAvailable,
+            cacheLastVerifiedAt: cacheMeta.lastVerifiedSync,
+            lastVerifiedSync: cacheMeta.lastVerifiedSync,
+            staleCacheAvailable: cacheMeta.staleCacheAvailable,
+            checkedAt: new Date().toISOString(),
+            providers: payload.providerHealth,
+            imdCyclone: payload.providerHealth.imdCyclone,
+            imdWarnings: payload.providerHealth.imdWarnings,
+            sachet: payload.providerHealth.sachet,
+            imdArchive: payload.providerHealth.imdArchive,
+          },
+          {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+          }
+        );
       }
 
       case 'bundle':
@@ -900,12 +2743,12 @@ export default async function cycloneHandler(req: any, res: any) {
         });
       }
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     return sendJson(
       res,
       500,
       {
-        error: err?.message || 'Cyclone service failure',
+        error: sanitizeErrorMessage(err, 'Cyclone service failure'),
         status: 'ERROR',
       },
       { 'Cache-Control': 'no-cache, no-store, must-revalidate' }

@@ -17,7 +17,7 @@ import { useProvider } from '../../store/providerStore';
 import { getAlertFeedAvailability } from '../../services/providers/providerStatus';
 import { formatCoordinates } from '../../context/LocationContext';
 import { formatLocationTitle } from '../../utils/locationFormatter';
-import { ArrowUpRight, Globe, MapPin, Navigation } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Globe, Info, MapPin, Navigation, ShieldAlert } from 'lucide-react';
 import { AnimatedCounter, MausamMaskHeadline, MausamReveal } from '../../motion';
 import { FocusFrame } from '../motion';
 
@@ -465,21 +465,36 @@ export const ClassicWorkspace: React.FC<ClassicWorkspaceProps> = ({
                 </div>
               ) : (
                 <ul className="divide-y divide-[var(--m-border)]">
-                  {activeAlerts.slice(0, 4).map((alert) => (
-                    <li key={alert.id} className="py-3 first:pt-0 last:pb-0">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-[var(--m-text-primary)]">
-                          {alert.title}
-                        </span>
-                        <span className="text-[11px] font-mono uppercase font-semibold text-[var(--m-danger)]">
-                          {alert.severity}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[var(--m-text-secondary)] mt-1 leading-relaxed">
-                        {alert.description}
-                      </p>
-                    </li>
-                  ))}
+                  {activeAlerts.slice(0, 4).map((alert) => {
+                    const s = (alert.severity || '').toLowerCase();
+                    const isSevere = s.includes('extreme') || s.includes('severe') || s.includes('red') || s.includes('danger');
+                    const isAlert = s.includes('orange') || s.includes('warning') || s.includes('alert') || s.includes('high');
+                    const isWatch = s.includes('yellow') || s.includes('watch') || s.includes('moderate') || s.includes('advisory');
+                    const sevClass = isSevere
+                      ? 'bg-[var(--mausam-danger-soft)] border-[var(--mausam-danger)]/40 text-[var(--mausam-danger)]'
+                      : isAlert
+                      ? 'bg-[var(--mausam-alert-soft)] border-[var(--mausam-alert)]/40 text-[var(--mausam-alert)]'
+                      : isWatch
+                      ? 'bg-[var(--mausam-warning-soft)] border-[var(--mausam-warning)]/40 text-[var(--mausam-warning)]'
+                      : 'bg-[var(--mausam-accent-soft)] border-[var(--mausam-border-active)] text-[var(--mausam-accent)]';
+                    const SevIcon = isSevere ? ShieldAlert : isAlert || isWatch ? AlertTriangle : Info;
+                    return (
+                      <li key={alert.id} className="py-3 first:pt-0 last:pb-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-[var(--m-text-primary)]">
+                            {alert.title}
+                          </span>
+                          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono uppercase font-semibold ${sevClass}`}>
+                            <SevIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>{alert.severity}</span>
+                          </span>
+                        </div>
+                        <p className="text-xs text-[var(--m-text-secondary)] mt-1 leading-relaxed">
+                          {alert.description}
+                        </p>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
 

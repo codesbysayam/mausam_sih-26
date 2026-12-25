@@ -124,55 +124,122 @@ export async function applyPendingServiceWorkerUpdate(): Promise<void> {
   }
 }
 
-export async function registerOfflineServiceWorker(): Promise<void> {
-  if (initialized || typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+export function isTemporaryPreviewHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+
+  // Local development and hosted ephemeral preview environments must not
+  // register a persistent PWA worker. In particular, the reported
+  // ais-dev-*.asia-southeast1.run.app host is a temporary preview origin.
+  return (
+    host === 'localhost' ||
+    host === '127.0.0.1' ||
+    host === '0.0.0.0' ||
+    host.endsWith('.run.app')
+  );
+}
+
+async function removePreviewServiceWorkerArtifacts(): Promise<void> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return;
   }
+
+  try {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(
+      registrations.map((registration) =>
+        registration.unregister().catch(() => false)
+      )
+    );
+  } catch {
+    // Preview iframes may restrict service-worker registration access.
+  }
+
+  // Delete only Workbox precache entries. Do not clear all caches because
+  // other MAUSAM features may own their own cache namespaces.
+  if ('caches' in window) {
+    try {
+      const cacheNames = await window.caches.keys();
+      await Promise.all(
+        cacheNames
+          .filter((name) => name.includes('workbox-precache'))
+          .map((name) => window.caches.delete(name).catch(() => false))
+      );
+    } catch {
+      // Cache Storage may be restricted in embedded preview contexts.
+    }
+  }
+}
+
+export async function registerOfflineServiceWorker(): Promise<void> {
+  if (
+    initialized ||
+    typeof window === 'undefined' ||
+    !('serviceWorker' in navigator)
+  ) {
+    return;
+  }
+
+  // Prevent repeated attempts if the preview is re-rendered or this function
+  // is called by more than one component.
   initialized = true;
 
-  // In development mode, unregister any previously installed dev Service Workers
-  // and clear stale Workbox precaches so Vite module requests never receive cached HTML.
-  const isDevRuntime = Boolean((import.meta as unknown as { env?: { DEV?: boolean } })?.env?.DEV);
-  if (isDevRuntime) {
-    try {
-      const registrations = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(registrations.map((reg) => reg.unregister().catch(() => false)));
-      if ('caches' in window) {
-        const cacheNames = await window.caches.keys();
-        await Promise.all(
-          cacheNames
-            .filter((name) => name.includes('workbox-precache'))
-            .map((name) => window.caches.delete(name).catch(() => false))
-        );
-      }
-    } catch {
-      // Ignore cleanup failures in restricted iframe contexts
-    }
-    emit({ registered: false, offlineReady: false });
+  const isDevRuntime = Boolean(
+    (import.meta as unknown as { env?: { DEV?: boolean } })?.env?.DEV
+  );
+  const isPreviewRuntime = isTemporaryPreviewHost(window.location.hostname);
+
+  if (isDevRuntime || isPreviewRuntime) {
+    await removePreviewServiceWorkerArtifacts();
+    triggerSwUpdate = null;
+    emit({
+      registered: false,
+      offlineReady: false,
+      updateAvailable: false,
+    });
     return;
   }
 
   try {
     const { registerSW } = await import('virtual:pwa-register');
+
     triggerSwUpdate = registerSW({
       immediate: true,
+
       onRegisteredSW(_swUrl, registration) {
         emit({ registered: Boolean(registration) });
         refreshCachedMeteorologyCount().catch(() => {});
       },
+
       onOfflineReady() {
         emit({ offlineReady: true, registered: true });
         refreshCachedMeteorologyCount().catch(() => {});
       },
+
       onNeedRefresh() {
         emit({ updateAvailable: true });
       },
-      onRegisterError(err) {
-        console.warn('[MAUSAM SW] Registration skipped/failed:', err);
+
+      onRegisterError(error) {
+        // Do not create a retry loop for 429/5xx responses. A later page
+        // visit can attempt registration again after the host recovers.
+        emit({ registered: false, offlineReady: false });
+        const message =
+          error instanceof Error ? error.message : String(error);
+
+        if (/429|too many requests/i.test(message)) {
+          console.info(
+            '[MAUSAM PWA] Registration temporarily rate-limited; offline mode remains unavailable until a later visit.'
+          );
+          return;
+        }
+
+        console.warn('[MAUSAM PWA] Service worker registration failed:', error);
       },
     });
-  } catch (err) {
-    // Expected in non-Vite unit test environments where virtual:pwa-register does not exist
-    console.warn('[MAUSAM SW] Service worker registration unavailable in this runtime:', err);
+  } catch (error) {
+    // This is expected in unit-test environments without the Vite virtual
+    // module. Do not crash the weather application if PWA registration fails.
+    emit({ registered: false, offlineReady: false });
+    console.info('[MAUSAM PWA] Offline registration is unavailable in this runtime.');
   }
 }

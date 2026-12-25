@@ -6,7 +6,7 @@
 
 import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ShieldCheck, X, ArrowUpRight, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ShieldAlert, Info, ShieldCheck, X, ArrowUpRight, RefreshCw } from 'lucide-react';
 import { useModalA11y } from '../../hooks/useModalA11y';
 import type { LocationRecord, WeatherAlert } from '../../types';
 import { useProvider } from '../../store/providerStore';
@@ -20,6 +20,40 @@ interface AlertCenterModalProps {
   selectedLocation: LocationRecord;
   alerts: WeatherAlert[];
   onOpenFullWarningsPage: () => void;
+}
+
+function getSeverityVisual(severity?: string): {
+  badgeClass: string;
+  label: string;
+  Icon: typeof AlertTriangle;
+} {
+  const s = (severity || '').toLowerCase();
+  if (s.includes('extreme') || s.includes('severe') || s.includes('red') || s.includes('danger')) {
+    return {
+      badgeClass: 'bg-[var(--mausam-danger-soft)] border-[var(--mausam-danger)]/40 text-[var(--mausam-danger)]',
+      label: severity || 'Severe',
+      Icon: ShieldAlert,
+    };
+  }
+  if (s.includes('orange') || s.includes('warning') || s.includes('alert') || s.includes('high')) {
+    return {
+      badgeClass: 'bg-[var(--mausam-alert-soft)] border-[var(--mausam-alert)]/40 text-[var(--mausam-alert)]',
+      label: severity || 'Alert',
+      Icon: AlertTriangle,
+    };
+  }
+  if (s.includes('yellow') || s.includes('watch') || s.includes('moderate') || s.includes('advisory')) {
+    return {
+      badgeClass: 'bg-[var(--mausam-warning-soft)] border-[var(--mausam-warning)]/40 text-[var(--mausam-warning)]',
+      label: severity || 'Watch',
+      Icon: AlertTriangle,
+    };
+  }
+  return {
+    badgeClass: 'bg-[var(--mausam-accent-soft)] border-[var(--mausam-border-active)] text-[var(--mausam-accent)]',
+    label: severity || 'Notice',
+    Icon: Info,
+  };
 }
 
 export const AlertCenterModal: React.FC<AlertCenterModalProps> = ({
@@ -70,7 +104,7 @@ export const AlertCenterModal: React.FC<AlertCenterModalProps> = ({
             animate={{ opacity: 1, x: 0, scale: 1 }}
             exit={{ opacity: 0, x: 16, scale: 0.98 }}
             transition={{ duration: MOTION_DURATION.STANDARD, ease: MOTION_EASE.ENTRANCE }}
-            className="mausam-dialog-panel w-[min(28rem,100%)] bg-[var(--m-surface-1)] border border-[var(--m-border-strong)] text-[var(--m-text-primary)] shadow-2xl rounded-[14px] p-4 sm:p-5 flex flex-col gap-3.5 overflow-y-auto overscroll-contain"
+            className="mausam-dialog-panel w-[min(28rem,100%)] bg-[var(--mausam-surface-2)] border border-[var(--mausam-border)] text-[var(--mausam-text)] shadow-[var(--mausam-shadow-dialog)] rounded-[18px] p-4 sm:p-5 flex flex-col gap-3.5 overflow-y-auto overscroll-contain"
             onClick={(e) => e.stopPropagation()}
           >
         <div className="flex items-start justify-between gap-2 pb-3 border-b border-[var(--m-border)]">
@@ -127,29 +161,36 @@ export const AlertCenterModal: React.FC<AlertCenterModalProps> = ({
           </div>
         ) : (
           <div className="flex flex-col gap-2.5">
-            {safeAlerts.map((alert) => (
-              <div
-                key={alert.id}
-                className="rounded-xl bg-[var(--m-surface-2)] border border-[var(--m-border)] p-3.5 text-xs flex flex-col gap-1.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-[var(--m-text-primary)]">{alert.title}</span>
-                  <span className="text-[10px] font-mono font-semibold uppercase px-1.5 py-0.5 rounded bg-[var(--m-alert-soft)] border border-[var(--m-alert)]/35 text-[var(--m-alert)] shrink-0">
-                    {alert.severity}
-                  </span>
-                </div>
-                <p className="text-[var(--m-text-secondary)] leading-relaxed">{alert.description}</p>
-                {Array.isArray(alert.affectedDistricts) && alert.affectedDistricts.length > 0 && (
-                  <div className="text-[11px] text-[var(--m-text-muted)]">
-                    Districts: {alert.affectedDistricts.slice(0, 5).join(', ')}
+            {safeAlerts.map((alert) => {
+              const sev = getSeverityVisual(alert.severity);
+              const SevIcon = sev.Icon;
+              return (
+                <div
+                  key={alert.id}
+                  className="rounded-xl bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] p-3.5 text-xs flex flex-col gap-1.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-semibold text-[var(--mausam-text)]">{alert.title}</span>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[10px] font-mono font-semibold uppercase px-1.5 py-0.5 rounded border shrink-0 ${sev.badgeClass}`}
+                    >
+                      <SevIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>{sev.label}</span>
+                    </span>
                   </div>
-                )}
-                <div className="text-[10px] font-mono text-[var(--m-text-muted)] flex items-center justify-between pt-1.5 border-t border-[var(--m-border)]">
-                  <span>{alert.agency}</span>
-                  <span>Valid until {alert.validUntil || 'Not reported'}</span>
+                  <p className="text-[var(--mausam-text-secondary)] leading-relaxed">{alert.description}</p>
+                  {Array.isArray(alert.affectedDistricts) && alert.affectedDistricts.length > 0 && (
+                    <div className="text-[11px] text-[var(--mausam-text-muted)]">
+                      Districts: {alert.affectedDistricts.slice(0, 5).join(', ')}
+                    </div>
+                  )}
+                  <div className="text-[10px] font-mono text-[var(--mausam-text-muted)] flex items-center justify-between pt-1.5 border-t border-[var(--mausam-border)]">
+                    <span>{alert.agency}</span>
+                    <span>Valid until {alert.validUntil || 'Not reported'}</span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
