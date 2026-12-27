@@ -257,6 +257,14 @@ export default async function handler(req: any, res: any) {
           status: isImage ? 'LIVE' : 'UNAVAILABLE',
           observedAt: isImage ? new Date().toISOString() : null,
           message: isImage ? null : 'Official INSAT satellite image is temporarily unreachable.',
+          provenance: {
+            badge: 'SATELLITE',
+            instrument: 'INSAT-3D/3DR Imager',
+            productType: 'CONVERTED_SECTOR_GIF',
+            productVersion: 'IMD public converted imagery feed',
+            isModelOutput: false,
+            qcFlagsSupported: false,
+          },
         };
         const cacheControl = isImage
           ? 'public, s-maxage=300, stale-while-revalidate=600'
@@ -293,6 +301,14 @@ export default async function handler(req: any, res: any) {
           count: past.length + nowcast.length,
           maxNativeZoom: validated.maxNativeZoom,
           lastUpdated: past[past.length - 1].time,
+          provenance: {
+            badge: 'OBS',
+            productType: 'RASTER_RADAR_MOSAIC',
+            upstreamProvider: 'RainViewer Public Weather Maps',
+            rawDbzAvailable: false,
+            rgbToDbzConversionPermitted: false,
+            isModelOutput: false,
+          },
         };
         const cacheControl = 'public, s-maxage=120, stale-while-revalidate=600';
         setCachedRadar('frames', payload, 2 * 60 * 1000, 10 * 60 * 1000, cacheControl);
@@ -307,9 +323,20 @@ export default async function handler(req: any, res: any) {
         }
 
         const validated = await fetchValidatedRainViewer();
+        const payload = {
+          ...validated,
+          provenance: {
+            badge: 'OBS',
+            productType: 'RASTER_RADAR_MOSAIC',
+            upstreamProvider: 'RainViewer Public Weather Maps',
+            rawDbzAvailable: false,
+            rgbToDbzConversionPermitted: false,
+            isModelOutput: false,
+          },
+        };
         const cacheControl = 'public, s-maxage=120, stale-while-revalidate=600';
-        setCachedRadar('metadata', validated, 2 * 60 * 1000, 10 * 60 * 1000, cacheControl);
-        return sendJson(res, 200, validated, { 'Cache-Control': cacheControl });
+        setCachedRadar('metadata', payload, 2 * 60 * 1000, 10 * 60 * 1000, cacheControl);
+        return sendJson(res, 200, payload, { 'Cache-Control': cacheControl });
       }
     }
   } catch (err: any) {

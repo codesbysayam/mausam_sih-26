@@ -628,10 +628,14 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             )}
 
             {/* Primary Temperature & Condition */}
-            <div className="flex items-baseline justify-between gap-2 pb-1 border-b border-[var(--mausam-border)]">
+            <div className="weather-primary-reading pb-1.5 border-b border-[var(--mausam-border)]">
               <div
-                className="md-display text-[28px] font-bold text-[var(--mausam-text)] tabular-nums leading-none"
-                style={{ fontFamily: 'var(--font-display)' }}
+                className="weather-primary-value md-display font-bold text-[var(--mausam-text)] tabular-nums"
+                aria-label={
+                  hasValidTemp
+                    ? `${Math.round(displayTemp as number)} degrees`
+                    : 'Temperature unavailable'
+                }
               >
                 {hasValidTemp ? (
                   <AnimatedCounter value={Math.round(displayTemp as number)} suffix="°" />
@@ -639,8 +643,8 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   'Unavailable'
                 )}
               </div>
-              <div className="text-right min-w-0">
-                <div className="text-[11.5px] font-medium text-[var(--mausam-text)] truncate">
+              <div className="weather-primary-meta min-w-0">
+                <div className="weather-condition text-[11.5px] font-medium text-[var(--mausam-text)] line-clamp-2">
                   {displayCond}
                   {displayFeelsLike !== null ? (
                     <span className="text-[var(--mausam-text-secondary)]">
@@ -652,7 +656,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                   ) : null}
                 </div>
                 <div
-                  className="md-mono text-[9.5px] text-[var(--ink-muted)] tabular-nums leading-snug break-words mt-0.5"
+                  className="md-mono text-[9.5px] text-[var(--ink-muted)] tabular-nums leading-snug line-clamp-2 mt-0.5"
                   title={timestampLine}
                 >
                   {timestampLine}
@@ -1237,19 +1241,26 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                 />
               )}
 
-              <div className="flex items-baseline justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
+              <div className="weather-primary-reading pb-2 border-b border-[var(--border-subtle)]">
                 <div
-                  className="md-display text-[32px] font-bold text-[#F8FAFC] tabular-nums leading-none"
-                  style={{ fontFamily: 'var(--font-display)' }}
+                  className="weather-primary-value md-display font-bold text-[#F8FAFC] tabular-nums"
+                  aria-label={
+                    hasValidTemp
+                      ? `${Math.round(displayTemp as number)} degrees`
+                      : 'Temperature unavailable'
+                  }
                 >
                   {hasValidTemp ? `${Math.round(displayTemp as number)}°` : 'Unavailable'}
                 </div>
-                <div className="text-right min-w-0">
-                  <div className="text-[12.5px] font-medium text-[#E2E8F0] truncate">
+                <div className="weather-primary-meta min-w-0">
+                  <div className="weather-condition text-[12.5px] font-medium text-[#E2E8F0] line-clamp-2">
                     {displayCond}
                     {displayFeelsLike !== null ? ` · Feels ${Math.round(displayFeelsLike)}°` : ''}
                   </div>
-                  <div className="md-mono text-[10px] text-[var(--ink-muted)] tabular-nums truncate mt-0.5">
+                  <div
+                    className="md-mono text-[10px] text-[var(--ink-muted)] tabular-nums line-clamp-2 mt-0.5"
+                    title={timestampLine}
+                  >
                     {timestampLine}
                   </div>
                 </div>

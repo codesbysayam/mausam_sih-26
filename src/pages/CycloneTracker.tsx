@@ -153,8 +153,8 @@ export const CycloneTrackerPage: React.FC = () => {
     return {
       isGatewayFailure,
       description: formattedLastVerified
-        ? `Official cyclone data could not be verified. Last verified: ${formattedLastVerified}`
-        : 'Official cyclone data could not be verified.',
+        ? `MAUSAM could not verify a current official IMD/RSMC cyclone outlook. This is not an all-clear. Last verified bulletin: ${formattedLastVerified}.`
+        : 'MAUSAM could not verify a current official IMD/RSMC cyclone outlook. This is not an all-clear.',
     };
   }, [providerHealth, archiveHealth?.error, formattedLastVerified]);
 
@@ -215,7 +215,7 @@ export const CycloneTrackerPage: React.FC = () => {
         <div className="flex flex-col gap-2">
           <SeverityBanner
             state="UNAVAILABLE"
-            title="Live cyclone feed unavailable"
+            title="Live cyclone bulletin unavailable"
             description={unavailableSummary.description}
             source={unavailableSummary.isGatewayFailure ? 'MAUSAM API Gateway (/api/cyclone)' : 'Official IMD / NDMA Feeds'}
             action={
@@ -234,7 +234,7 @@ export const CycloneTrackerPage: React.FC = () => {
                   rel="noopener noreferrer"
                   className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-xs font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors inline-flex items-center gap-1.5 m-focus-ring"
                 >
-                  <span>Open IMD bulletin</span>
+                  <span>Open latest IMD cyclone information</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
                 <a
@@ -243,7 +243,7 @@ export const CycloneTrackerPage: React.FC = () => {
                   rel="noopener noreferrer"
                   className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-xs font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors inline-flex items-center gap-1.5 m-focus-ring"
                 >
-                  <span>Open NDMA SACHET alerts</span>
+                  <span>Open NDMA SACHET feed setup</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
@@ -270,12 +270,8 @@ export const CycloneTrackerPage: React.FC = () => {
       ) : !systemStatus.hasActiveMarineCyclone && !cycloneBulletinVerified ? (
         <SeverityBanner
           state="UNAVAILABLE"
-          title="Live cyclone feed unavailable"
-          description={
-            formattedLastVerified
-              ? `Official cyclone bulletin could not be verified (alert feed only). Last verified: ${formattedLastVerified}`
-              : 'Official cyclone bulletin could not be verified. An empty alert feed does not confirm an all-clear.'
-          }
+          title="Live cyclone bulletin unavailable"
+          description={unavailableSummary.description}
           source="Official Cyclone Bulletin Unverified"
           action={
             <div className="flex flex-wrap items-center gap-2">
@@ -293,7 +289,7 @@ export const CycloneTrackerPage: React.FC = () => {
                 rel="noopener noreferrer"
                 className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-xs font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors inline-flex items-center gap-1.5 m-focus-ring"
               >
-                <span>Open IMD bulletin</span>
+                <span>Open latest IMD cyclone information</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
               <a
@@ -302,7 +298,7 @@ export const CycloneTrackerPage: React.FC = () => {
                 rel="noopener noreferrer"
                 className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] text-xs font-medium text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] transition-colors inline-flex items-center gap-1.5 m-focus-ring"
               >
-                <span>Open NDMA SACHET alerts</span>
+                <span>Open NDMA SACHET feed setup</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
@@ -338,7 +334,7 @@ export const CycloneTrackerPage: React.FC = () => {
           <span className="text-[11px] font-normal text-[var(--m-text-muted)]">
             {gatewayHealth
               ? gatewayHealth.apiGatewayReachable
-                ? `Cyclone: ${gatewayHealth.verifiedCycloneStatus || 'UNAVAILABLE'} · Alerts: ${gatewayHealth.verifiedAlertStatus || 'UNAVAILABLE'}`
+                ? `Synoptic: ${gatewayHealth.cycloneSynopticState || gatewayHealth.verifiedCycloneStatus || 'UNAVAILABLE'} · Alerts: ${gatewayHealth.alertState || gatewayHealth.verifiedAlertStatus || 'UNAVAILABLE'}`
                 : 'API gateway unreachable'
               : 'Expand for provider diagnostics'}
           </span>
@@ -355,6 +351,8 @@ export const CycloneTrackerPage: React.FC = () => {
               {gatewayHealth?.cacheLastVerifiedAt
                 ? ` · Last verified ${gatewayHealth.cacheLastVerifiedAt}`
                 : ''}
+              {gatewayHealth?.requestId ? ` · ID: ${gatewayHealth.requestId}` : ''}
+              {gatewayHealth?.serverTiming ? ` · ${gatewayHealth.serverTiming}` : ''}
             </span>
             <button
               type="button"
@@ -377,6 +375,10 @@ export const CycloneTrackerPage: React.FC = () => {
                   <span className="font-semibold text-[var(--m-text-primary)]">{label}</span>
                   <span className="text-[10px] text-[var(--m-text-muted)]">{health.status}</span>
                 </div>
+                <span className="text-[10px] text-[var(--m-text-muted)]">
+                  Transport: {health.providerTransport || '—'} · Doc: {health.documentState || '—'}
+                  {health.alertState ? ` · Alerts: ${health.alertState}` : ''}
+                </span>
                 <span className="text-[10px] text-[var(--m-text-muted)]">
                   HTTP: {health.httpStatus ?? '—'}
                   {health.notModified ? ' (304 cache)' : ''} · Age:{' '}

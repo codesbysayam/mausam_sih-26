@@ -9,6 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import type { LocationRecord } from '../../types';
 import {
+  FORECAST_MODEL_OPTIONS,
   InspectedSpatialFeature,
   LayerCategory,
   SPATIAL_LAYERS,
@@ -21,6 +22,12 @@ import {
   type WorldRegionKey,
 } from '../../config/globalMapConfig';
 import { MOSDAC_CHANNELS, type MosdacChannelId } from '../../services/mosdacService';
+import { getLayerProvenanceBadge } from '../../services/modelProvenanceService';
+import {
+  getActiveCalibrationManifest,
+  MINIMUM_CALIBRATION_SAMPLE_GATE,
+} from '../../services/modelCalibrationService';
+import { speedDirToUv } from '../../services/windComponentService';
 import { getMergedStatePoints } from '../scene/geoMath';
 import {
   AlertTriangle,
@@ -61,13 +68,13 @@ const CATEGORY_ORDER: LayerCategory[] = [
   'Agriculture',
 ];
 
-const LAYER_DATA_MODE: Record<SpatialLayerId, 'MODEL' | 'OBS' | 'OFFICIAL'> = {
+const LAYER_DATA_MODE: Record<SpatialLayerId, 'MODEL' | 'OBS' | 'SAT' | 'OFFICIAL'> = {
   conditions: 'MODEL',
   wind: 'MODEL',
   rain: 'MODEL',
   radar: 'OBS',
   satellite: 'MODEL',
-  mosdac: 'OBS',
+  mosdac: 'SAT',
   aqi: 'MODEL',
   warnings: 'OFFICIAL',
   cyclones: 'OFFICIAL',
@@ -123,17 +130,22 @@ interface LayerDockProps {
   onSelectLocation?: (loc: LocationRecord) => void;
   externalMobileOpen?: boolean;
   onExternalMobileClose?: () => void;
+  currentWindSpeedKmh?: number | null;
+  currentWindDirectionDeg?: number | null;
 }
 
 export const LayerDock: React.FC<LayerDockProps> = ({
   onSelectLocation,
   externalMobileOpen = false,
   onExternalMobileClose,
+  currentWindSpeedKmh = null,
+  currentWindDirectionDeg = null,
 }) => {
   const {
     activeLayer,
     setActiveLayer,
     activeLayerDef,
+    forecastModel,
     mosdacChannel,
     setMosdacChannel,
     setInspectedFeature,
@@ -148,6 +160,37 @@ export const LayerDock: React.FC<LayerDockProps> = ({
     customOverlayScales,
     setCustomOverlayScales,
   } = useExperience();
+
+  const activeSourceOption = useMemo(
+    () =>
+      FORECAST_MODEL_OPTIONS.find((opt) => opt.id === forecastModel) ||
+      FORECAST_MODEL_OPTIONS[1],
+    [forecastModel]
+  );
+
+  const windComponents = useMemo(() => {
+    if (
+      typeof currentWindSpeedKmh !== 'number' ||
+      !Number.isFinite(currentWindSpeedKmh) ||
+      typeof currentWindDirectionDeg !== 'number' ||
+      !Number.isFinite(currentWindDirectionDeg)
+    ) {
+      return null;
+    }
+    return speedDirToUv(currentWindSpeedKmh, currentWindDirectionDeg);
+  }, [currentWindSpeedKmh, currentWindDirectionDeg]);
+
+  const activeLayerManifest = useMemo(() => {
+    if (
+      activeLayer === 'conditions' ||
+      activeLayer === 'wind' ||
+      activeLayer === 'rain' ||
+      activeLayer === 'satellite'
+    ) {
+      return getActiveCalibrationManifest(activeLayer, activeSourceOption.sourceKey);
+    }
+    return null;
+  }, [activeLayer, activeSourceOption.sourceKey]);
 
   const [isDesktopCollapsed, setIsDesktopCollapsed] = useState(false);
   const [activeRailTab, setActiveRailTab] = useState<'layers' | 'stations'>('layers');
@@ -412,6 +455,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                         </span>
                         {items.map((layer) => {
                           const isActive = layer.id === activeLayer;
+                          const provenance = getLayerProvenanceBadge(layer.id);
                           const dataTag = LAYER_DATA_MODE[layer.id];
                           const isRegional = layer.coverage === 'regional-india';
                           return (
@@ -420,6 +464,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                               type="button"
                               onClick={() => setActiveLayer(layer.id as SpatialLayerId)}
                               aria-pressed={isActive}
+                              title={provenance.tooltip}
                               className={`relative w-full text-left px-2 min-h-[32px] rounded-lg flex items-center gap-1.5 text-[11.5px] transition-colors cursor-pointer m-focus-ring ${
                                 isActive
                                   ? 'text-[var(--m-text-primary)] font-semibold'
@@ -448,7 +493,10 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                                     IN
                                   </span>
                                 )}
-                                <span className="text-[8.5px] font-mono uppercase tracking-wider px-1 py-0.5 rounded bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] border border-[var(--m-border)]">
+                                <span
+                                  title={provenance.tooltip}
+                                  className="text-[8.5px] font-mono uppercase tracking-wider px-1 py-0.5 rounded bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] border border-[var(--m-border)]"
+                                >
                                   {dataTag}
                                 </span>
                                 <span className="hidden xl:inline text-[9.5px] font-mono tabular-nums text-[var(--m-text-muted)]">
@@ -505,8 +553,37 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                   {isLegendExpanded && (
                     <div className="explore-layer-legend-body px-2.5 pb-2.5 pt-1.5 border-t border-[var(--m-border)] flex flex-col gap-1.5 max-h-[min(30dvh,196px)] overflow-y-auto overscroll-contain scrollbar-thin">
                       {activeLayer === 'wind' && (
-                        <div className="text-[9.5px] font-mono text-[#93C5FD]/90 leading-snug">
-                          Global 10m field (kt) · right panel reports local wind (km/h)
+                        <div className="flex flex-col gap-1 p-1.5 rounded-lg bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[9.5px] font-mono">
+                          <div className="flex items-center justify-between gap-1 text-[#93C5FD]">
+                            <span>u10 / v10 Components</span>
+                            <span className="text-[8.5px] text-[var(--m-text-muted)]">km/h</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 tabular-nums text-[var(--mausam-text)]">
+                            <span>u10: {windComponents ? `${windComponents.u10 >= 0 ? '+' : ''}${windComponents.u10}` : '—'}</span>
+                            <span>v10: {windComponents ? `${windComponents.v10 >= 0 ? '+' : ''}${windComponents.v10}` : '—'}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-[8.5px] text-[var(--m-text-muted)]">
+                            <span>Circular Dir MAE: not evaluated</span>
+                            <span>Vector RMSE: —</span>
+                          </div>
+                          <div className="text-[8.5px] text-[var(--m-text-muted)] leading-snug">
+                            Source: {activeSourceOption.label} ·{' '}
+                            {activeLayerManifest
+                              ? `${activeLayerManifest.deploymentMode} (n=${activeLayerManifest.matchedPairCount})`
+                              : `CALIBRATION NOT AVAILABLE (min ${MINIMUM_CALIBRATION_SAMPLE_GATE} pairs)`}
+                          </div>
+                        </div>
+                      )}
+                      {activeLayer === 'conditions' && (
+                        <div className="flex flex-col gap-0.5 p-1.5 rounded-lg bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[8.5px] font-mono text-[var(--m-text-muted)] leading-snug">
+                          <div className="text-[#93C5FD]">AWS QC &amp; Surface Bias</div>
+                          <div>Source: {activeSourceOption.label}</div>
+                          <div>Temp / MSLP MAE: not evaluated</div>
+                          <div>
+                            {activeLayerManifest
+                              ? `${activeLayerManifest.deploymentMode} (n=${activeLayerManifest.matchedPairCount})`
+                              : `CALIBRATION NOT AVAILABLE (min ${MINIMUM_CALIBRATION_SAMPLE_GATE} pairs)`}
+                          </div>
                         </div>
                       )}
                       <div className="flex items-start justify-between gap-1.5 text-[9.5px] text-[var(--m-text-muted)] leading-snug">

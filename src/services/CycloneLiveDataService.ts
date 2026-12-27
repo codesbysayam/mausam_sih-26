@@ -80,6 +80,10 @@ export class CycloneLiveDataService {
   private lastFailureState: 'UNAVAILABLE' | 'ERROR' = 'UNAVAILABLE';
   private lastFailureMessage = '';
   private lastWarningTime = 0;
+  private lastResponseDiagnostics: { requestId: string | null; serverTiming: string | null } = {
+    requestId: null,
+    serverTiming: null,
+  };
 
   private listeners: Set<CycloneDataListener> = new Set();
 
@@ -137,7 +141,7 @@ export class CycloneLiveDataService {
 
   private classifyClientError(error: unknown, isTimeout: boolean, isAbort: boolean): string {
     if (isTimeout) {
-      return 'MAUSAM API gateway (/api/cyclone) timed out (exceeded the 15s client timeout budget).';
+      return 'MAUSAM API gateway (/api/cyclone) did not respond within 15 seconds. Check the matching request ID in backend logs.';
     }
     if (isAbort) {
       return 'Cyclone request was cancelled.';
@@ -192,6 +196,10 @@ export class CycloneLiveDataService {
     };
   }
 
+  public getLastResponseDiagnostics(): { requestId: string | null; serverTiming: string | null } {
+    return { ...this.lastResponseDiagnostics };
+  }
+
   private isValidPayload(value: unknown): value is CyclonePayload {
     if (!value || typeof value !== 'object') return false;
     const data = value as Partial<CyclonePayload>;
@@ -222,6 +230,21 @@ export class CycloneLiveDataService {
       ph.sachet?.status,
       ph.imdArchive?.status,
     ].some((s) => s === 'LIVE' || s === 'RECENT');
+  }
+
+  private hasVerifiedCycloneBulletin(payload: CyclonePayload | null): boolean {
+    if (!payload) return false;
+    if (!this.isPayloadVerified(payload)) return false;
+    if (payload.verifiedCycloneStatus !== undefined) {
+      return payload.verifiedCycloneStatus === 'LIVE';
+    }
+    if (payload.cycloneSynopticState !== undefined) {
+      return (
+        payload.cycloneSynopticState === 'LIVE' ||
+        payload.cycloneSynopticState === 'NO_SYSTEM_VERIFIED'
+      );
+    }
+    return true;
   }
 
   private getFallbackPayload(
@@ -324,6 +347,11 @@ export class CycloneLiveDataService {
           cache: 'no-store',
           signal: controller.signal,
         });
+
+        this.lastResponseDiagnostics = {
+          requestId: response.headers.get('x-mausam-request-id') || requestId,
+          serverTiming: response.headers.get('server-timing'),
+        };
 
         if (!response.ok) {
           if (response.status === 401 || response.status === 403) {
@@ -538,6 +566,8 @@ export class CycloneLiveDataService {
         status: data.status || 'UNAVAILABLE',
         verifiedCycloneStatus: data.verifiedCycloneStatus,
         verifiedAlertStatus: data.verifiedAlertStatus,
+        alertState: data.alertState,
+        cycloneSynopticState: data.cycloneSynopticState,
         verifiedNoActiveCyclone: Boolean(data.verifiedNoActiveCyclone),
         cacheAvailable: Boolean(data.cacheAvailable ?? data.staleCacheAvailable ?? this.cachedPayload),
         cacheLastVerifiedAt:
@@ -550,7 +580,8 @@ export class CycloneLiveDataService {
         imdWarnings: providers.imdWarnings,
         sachet: providers.sachet,
         imdArchive: providers.imdArchive,
-        requestId: data.requestId || requestId,
+        requestId: response.headers.get('x-mausam-request-id') || data.requestId || requestId,
+        serverTiming: response.headers.get('server-timing'),
         error: data.error ?? null,
       };
     } catch (error) {
@@ -563,6 +594,8 @@ export class CycloneLiveDataService {
         status: 'UNAVAILABLE',
         verifiedCycloneStatus: 'UNAVAILABLE',
         verifiedAlertStatus: 'UNAVAILABLE',
+        alertState: 'UNAVAILABLE',
+        cycloneSynopticState: 'UNAVAILABLE',
         verifiedNoActiveCyclone: false,
         cacheAvailable: Boolean(this.cachedPayload),
         cacheLastVerifiedAt: this.cachedPayload?.lastSync ?? null,
@@ -638,13 +671,13 @@ export class CycloneLiveDataService {
     if (
       feedStatus === 'UNAVAILABLE' ||
       feedStatus === 'ERROR' ||
-      !this.isPayloadVerified(payload)
+      !this.hasVerifiedCycloneBulletin(payload)
     ) {
       return {
         bulletinNumber: 'DATA UNAVAILABLE',
         headline: 'CYCLONE BULLETIN UNAVAILABLE — LIVE FEED UNVERIFIED',
         issuedAt: payload.lastSync,
-        text: 'Live RSMC New Delhi / IMD cyclone bulletins could not be verified. Unavailable feed status must not be interpreted as an official no-storm bulletin.',
+        text: 'MAUSAM could not verify a current official IMD/RSMC cyclone outlook. This is not an all-clear.',
         source: 'MAUSAM Gateway Diagnostics (Unverified)',
       };
     }
@@ -719,13 +752,13 @@ export class CycloneLiveDataService {
     if (
       feedStatus === 'UNAVAILABLE' ||
       feedStatus === 'ERROR' ||
-      !this.isPayloadVerified(payload)
+      !this.hasVerifiedCycloneBulletin(payload)
     ) {
       return {
         status: 'DATA_UNAVAILABLE',
-        title: 'Marine Cyclone Feed Unavailable (Unverified)',
+        title: 'Live cyclone bulletin unavailable',
         bulletinText:
-          'Live RSMC New Delhi / IMD Sea Area bulletins could not be verified from upstream servers. This unavailable state is not an official all-clear.',
+          'MAUSAM could not verify a current official IMD/RSMC cyclone outlook. This is not an all-clear.',
         issuedAt: payload.lastSync,
         seaAreas: {
           bayOfBengal: 'Data Unavailable — live RSMC bulletin unverified',
@@ -960,7 +993,7 @@ export class CycloneLiveDataService {
       !payload ||
       feedStatus === 'UNAVAILABLE' ||
       feedStatus === 'ERROR' ||
-      !this.isPayloadVerified(payload)
+      !this.hasVerifiedCycloneBulletin(payload)
     ) {
       return {
         hasActiveMarineCyclone: false,
@@ -968,9 +1001,9 @@ export class CycloneLiveDataService {
         monitoredDisturbancesCount: 0,
         stageProtocolNumber: 0,
         stageProtocolLabel: 'DATA UNAVAILABLE',
-        headline: 'CYCLONE FEED UNAVAILABLE',
+        headline: 'LIVE CYCLONE BULLETIN UNAVAILABLE',
         subHeadline:
-          'Live cyclone status could not be verified. Consult the latest official IMD bulletin.',
+          'MAUSAM could not verify a current official IMD/RSMC cyclone outlook. This is not an all-clear.',
         statusBadge: 'UNAVAILABLE',
         dataStatus: feedStatus === 'ERROR' ? 'ERROR' : 'UNAVAILABLE',
         lastSync: payload?.lastSync,

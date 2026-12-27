@@ -418,6 +418,16 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
           onSelectLocation={onSelectLocation}
           externalMobileOpen={mobilePanel === 'layers'}
           onExternalMobileClose={() => setMobilePanel('map')}
+          currentWindSpeedKmh={
+            typeof weatherBundle.current.windSpeed === 'number'
+              ? weatherBundle.current.windSpeed
+              : null
+          }
+          currentWindDirectionDeg={
+            typeof weatherBundle.current.windDirectionDeg === 'number'
+              ? weatherBundle.current.windDirectionDeg
+              : null
+          }
         />
 
         {/* Unobstructed Primary Atmospheric Observatory Map Stage */}

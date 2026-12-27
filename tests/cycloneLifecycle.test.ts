@@ -13,11 +13,18 @@ import cycloneHandler, {
   isAllowedCapXmlUrl,
   isAllowedOfficialImdUrl,
   normalizeOfficialIstDate,
+  parseCapAlertDocument,
   parseImdArchiveHtml,
+  parseImdCycloneInformationHtml,
+  SACHET_HTML_ERROR,
+  SACHET_NOT_CONFIGURED_ERROR,
   sanitizeBodyPrefix,
   sanitizeErrorMessage,
   sanitizeUrl,
+  SERVER_RESPONSE_BUDGET_MS,
+  setServerResponseBudgetMsForTesting,
   validateRssDocument,
+  validateSachetFeedUrl,
 } from '../api/cyclone';
 import { imdProvider } from '../src/services/cyclone/providers/imdProvider';
 import { imdPublicProvider } from '../src/services/cyclone/providers/imdPublicProvider';
@@ -209,7 +216,10 @@ test('3, 4, 5 & 6. HTTP 404, HTTP 500, network failure, and request timeout retu
       })) as typeof fetch;
     const resTimeout = await svcTimeout.fetchCycloneData(false);
     assert.equal(resTimeout.dataStatus, 'UNAVAILABLE');
-    assert.match(resTimeout.providerHealth.imdCyclone.error || '', /timed out/i);
+    assert.match(
+      resTimeout.providerHealth.imdCyclone.error || '',
+      /did not respond within 15 seconds|timed out/i
+    );
   } finally {
     globalThis.fetch = originalFetch;
     console.warn = originalWarn;
@@ -454,6 +464,9 @@ test('18, 19 & 20. Cyclone API handler, HTTP 405 method guard, no-store on unver
 
 test('21. Upstream network failures preserve sanitized error details with null latency/httpStatus, and RSMC HTTP 200 HTML is never marked LIVE', async () => {
   const originalFetch = globalThis.fetch;
+  const originalSachetEnv = process.env.MAUSAM_SACHET_RSS_URL;
+  process.env.MAUSAM_SACHET_RSS_URL =
+    'https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=test-all-india-21';
   cycloneIngestionService.resetCache();
 
   try {
@@ -521,13 +534,18 @@ test('21. Upstream network failures preserve sanitized error details with null l
     assert.equal(pubWarnings.status, 'UNAVAILABLE');
     assert.equal(pubWarnings.rawAlertsCount, 0);
   } finally {
+    if (originalSachetEnv === undefined) delete process.env.MAUSAM_SACHET_RSS_URL;
+    else process.env.MAUSAM_SACHET_RSS_URL = originalSachetEnv;
     cycloneIngestionService.resetCache();
     globalThis.fetch = originalFetch;
   }
 });
 
-test('22. RSS/XML validation enforces structure and freshness; SACHET fresh RSS with 0 cyclones can be LIVE', async () => {
+test('22. RSS/XML validation enforces structure and freshness; empty feed is EMPTY, never fake all-clear', async () => {
   const originalFetch = globalThis.fetch;
+  const originalSachetEnv = process.env.MAUSAM_SACHET_RSS_URL;
+  process.env.MAUSAM_SACHET_RSS_URL =
+    'https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=test-all-india-22';
   cycloneIngestionService.resetCache();
 
   const nowIso = new Date().toISOString();
@@ -535,12 +553,16 @@ test('22. RSS/XML validation enforces structure and freshness; SACHET fresh RSS 
 
   const freshEmptyRss = `<?xml version="1.0" encoding="UTF-8"?>
     <rss version="2.0"><channel><title>SACHET India</title><lastBuildDate>${nowIso}</lastBuildDate></channel></rss>`;
-  const staleRss = `<?xml version="1.0" encoding="UTF-8"?>
+  const staleEmptyRss = `<?xml version="1.0" encoding="UTF-8"?>
     <rss version="2.0"><channel><title>SACHET India</title><lastBuildDate>${staleIso}</lastBuildDate></channel></rss>`;
+  const staleItemRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>SACHET India</title><lastBuildDate>${nowIso}</lastBuildDate>
+    <item><title>Old Alert</title><pubDate>${staleIso}</pubDate></item></channel></rss>`;
   const malformedRss = `<?xml version="1.0"?><rss version="2.0"><channel><item><title>Truncated`;
 
-  assert.equal(validateRssDocument(freshEmptyRss, { contentType: 'application/rss+xml' }).status, 'LIVE');
-  assert.equal(validateRssDocument(staleRss, { contentType: 'application/xml' }).status, 'STALE');
+  assert.equal(validateRssDocument(freshEmptyRss, { contentType: 'application/rss+xml' }).status, 'EMPTY');
+  assert.equal(validateRssDocument(staleEmptyRss, { contentType: 'application/xml' }).status, 'EMPTY');
+  assert.equal(validateRssDocument(staleItemRss, { contentType: 'application/xml' }).status, 'STALE');
   assert.equal(validateRssDocument(malformedRss, { contentType: 'application/xml' }).status, 'UNAVAILABLE');
   assert.equal(
     validateRssDocument('<!doctype html><html><body>Error</body></html>', { contentType: 'text/html' }).status,
@@ -548,7 +570,7 @@ test('22. RSS/XML validation enforces structure and freshness; SACHET fresh RSS 
   );
 
   try {
-    // 22a. Partial provider success: RSMC HTML + IMD CAP 503 + SACHET valid fresh RSS -> LIVE
+    // 22a. Partial provider success: RSMC HTML + IMD CAP 502 + SACHET valid empty RSS -> transport LIVE, alert EMPTY, cyclone UNAVAILABLE
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('rsmcnewdelhi.imd.gov.in')) {
@@ -560,10 +582,13 @@ test('22. RSS/XML validation enforces structure and freshness; SACHET fresh RSS 
       if (url.includes('cap-sources.s3.amazonaws.com')) {
         return new Response('Bad Gateway', { status: 502, statusText: 'Bad Gateway' });
       }
-      return new Response(freshEmptyRss, {
-        status: 200,
-        headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' },
-      });
+      if (url.includes('FetchXMLFile')) {
+        return new Response(freshEmptyRss, {
+          status: 200,
+          headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' },
+        });
+      }
+      return new Response('Not Found', { status: 404 });
     }) as typeof fetch;
 
     const partialRes = createMockRes();
@@ -576,9 +601,13 @@ test('22. RSS/XML validation enforces structure and freshness; SACHET fresh RSS 
     assert.equal(partialBody.providerHealth.imdCyclone.status, 'UNAVAILABLE');
     assert.equal(partialBody.providerHealth.imdWarnings.status, 'UNAVAILABLE');
     assert.equal(partialBody.providerHealth.sachet.status, 'LIVE');
-    assert.ok(partialBody.providerHealth.sachet.verifiedTimestamp);
+    assert.equal(partialBody.providerHealth.sachet.providerTransport, 'LIVE');
+    assert.equal(partialBody.providerHealth.sachet.documentState, 'EMPTY');
+    assert.equal(partialBody.providerHealth.sachet.alertState, 'EMPTY');
+    assert.equal(partialBody.verifiedCycloneStatus, 'UNAVAILABLE');
+    assert.equal(partialBody.verifiedNoActiveCyclone, false);
 
-    // 22b. ?mode=health exposes apiGatewayReachable, lastVerifiedSync, staleCacheAvailable, and providers
+    // 22b. ?mode=health exposes apiGatewayReachable, staleCacheAvailable, and separated states
     const healthRes = createMockRes();
     await cycloneHandler(
       { method: 'GET', url: '/api/cyclone?mode=health', query: { mode: 'health' } },
@@ -587,12 +616,13 @@ test('22. RSS/XML validation enforces structure and freshness; SACHET fresh RSS 
     const healthBody = healthRes.getJson();
     assert.equal(healthRes.getStatus(), 200);
     assert.equal(healthBody.apiGatewayReachable, true);
-    assert.equal(healthBody.lastVerifiedSync, partialBody.lastSync);
     assert.equal(healthBody.staleCacheAvailable, true);
     assert.equal(healthBody.providers.sachet.status, 'LIVE');
-    assert.equal(healthBody.sachet.status, 'LIVE');
+    assert.equal(healthBody.sachet.alertState, 'EMPTY');
+    assert.equal(healthBody.alertState, 'EMPTY');
+    assert.equal(healthBody.cycloneSynopticState, 'UNAVAILABLE');
 
-    // 22c. Malformed XML from SACHET must NOT be marked LIVE (falls back to stale cache when available)
+    // 22c. Malformed XML from SACHET must NOT be marked LIVE
     cycloneIngestionService.resetCache();
     globalThis.fetch = (async () =>
       new Response(malformedRss, {
@@ -608,10 +638,10 @@ test('22. RSS/XML validation enforces structure and freshness; SACHET fresh RSS 
     assert.equal(badRes.getJson().dataStatus, 'UNAVAILABLE');
     assert.equal(badRes.getJson().providerHealth.sachet.status, 'UNAVAILABLE');
 
-    // 22d. Stale RSS timestamp must resolve to STALE (never LIVE)
+    // 22d. Stale RSS item timestamp must resolve to STALE (never LIVE)
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       if (String(input).includes('sachet.ndma.gov.in')) {
-        return new Response(staleRss, {
+        return new Response(staleItemRss, {
           status: 200,
           headers: { 'Content-Type': 'application/xml' },
         });
@@ -626,7 +656,10 @@ test('22. RSS/XML validation enforces structure and freshness; SACHET fresh RSS 
     );
     assert.equal(staleRes.getJson().dataStatus, 'UNAVAILABLE');
     assert.equal(staleRes.getJson().providerHealth.sachet.status, 'STALE');
+    assert.equal(staleRes.getJson().providerHealth.sachet.alertState, 'STALE');
   } finally {
+    if (originalSachetEnv === undefined) delete process.env.MAUSAM_SACHET_RSS_URL;
+    else process.env.MAUSAM_SACHET_RSS_URL = originalSachetEnv;
     cycloneIngestionService.resetCache();
     globalThis.fetch = originalFetch;
   }
@@ -807,7 +840,10 @@ test('24. Cyclone failover & archive recovery patch — all 14 regression checks
   assert.match(parsedPdfText, /Cyclonic Storm Dana/i);
 
   try {
-    // (1) SACHET returns text/html -> UNAVAILABLE with exact MAUSAM_SACHET_RSS_URL message
+    process.env.MAUSAM_SACHET_RSS_URL =
+      'https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=test-all-india-24';
+
+    // (1) SACHET returns text/html -> UNAVAILABLE with exact CAP XML message
     cycloneIngestionService.resetCache();
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -819,7 +855,7 @@ test('24. Cyclone failover & archive recovery patch — all 14 regression checks
         );
       }
       if (url.includes('cap-sources.s3.amazonaws.com')) {
-        // (3) IMD CAP feed 2147h old -> STALE
+        // (3) IMD CAP empty feed with 2147h-old channel date -> EMPTY (not STALE)
         return mockResponseWithUrl(
           staleImdCapRss,
           { status: 200, headers: { 'Content-Type': 'text/xml' } },
@@ -836,15 +872,14 @@ test('24. Cyclone failover & archive recovery patch — all 14 regression checks
     const h1 = r1.getJson();
     assert.equal(h1.gatewayStatus, 'LIVE');
     assert.equal(h1.providers.sachet.status, 'UNAVAILABLE');
-    assert.equal(
-      h1.providers.sachet.error,
-      'Configured SACHET URL returned HTML, not a CAP/RSS feed. Check MAUSAM_SACHET_RSS_URL against the official NDMA RSS directory.'
-    );
-    assert.equal(h1.providers.imdWarnings.status, 'STALE');
-    assert.ok(h1.providers.imdWarnings.ageHours >= 2146);
+    assert.equal(h1.providers.sachet.error, SACHET_HTML_ERROR);
+    assert.equal(h1.providers.imdWarnings.providerTransport, 'LIVE');
+    assert.equal(h1.providers.imdWarnings.documentState, 'EMPTY');
+    assert.equal(h1.providers.imdWarnings.alertState, 'EMPTY');
     assert.equal(h1.verifiedCycloneStatus, 'UNAVAILABLE');
-    assert.equal(h1.verifiedAlertStatus, 'STALE');
-    // (10) All providers unavailable -> no fabricated no-cyclone statement
+    assert.equal(h1.verifiedAlertStatus, 'UNAVAILABLE');
+    assert.equal(h1.alertState, 'EMPTY');
+    // (10) Empty alert feed alone must NEVER fabricate no-cyclone statement
     assert.equal(h1.verifiedNoActiveCyclone, false);
 
     // (2) SACHET redirects to valid RSS XML -> parses finalUrl & validates LIVE
@@ -1083,6 +1118,7 @@ test('24. Cyclone failover & archive recovery patch — all 14 regression checks
     await svc429.fetchCycloneData(false); // must be blocked by cooldown
     assert.equal(calls429, 1, 'Second request inside Retry-After cooldown must not hit server');
   } finally {
+    delete process.env.MAUSAM_SACHET_RSS_URL;
     cycloneIngestionService.resetCache();
     globalThis.fetch = originalFetch;
     console.warn = originalWarn;
@@ -1147,17 +1183,20 @@ test('25. Item-level RSS freshness, linked CAP <sent>, ETag/304, bodyPrefix & ar
   assert.equal(resFreshItem.newestItemAt, freshItemIso);
   assert.equal(resFreshItem.channelPubDate, stale2148hIso);
 
-  // (b) Empty RSS with stale channel metadata preserves channelPubDate & reports STALE truthfully
+  // (b) Empty RSS with stale channel metadata preserves channelPubDate & reports EMPTY truthfully
   const emptyStaleRss = `<?xml version="1.0" encoding="UTF-8"?>
     <rss version="2.0"><channel><title>IMD CAP</title><pubDate>${stale2148hIso}</pubDate><lastBuildDate>${stale2148hIso}</lastBuildDate></channel></rss>`;
   const resEmpty = validateRssDocument(emptyStaleRss, { contentType: 'text/xml', nowMs });
-  assert.equal(resEmpty.status, 'STALE');
+  assert.equal(resEmpty.status, 'EMPTY');
   assert.equal(resEmpty.itemCount, 0);
   assert.equal(resEmpty.newestItemAt, null);
   assert.equal(resEmpty.channelPubDate, stale2148hIso);
-  assert.match(resEmpty.error || '', /No RSS items present/i);
+  assert.equal(resEmpty.ageHours, null);
+  assert.equal(resEmpty.error, null);
 
   try {
+    process.env.MAUSAM_SACHET_RSS_URL =
+      'https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=test-all-india-25';
     // (c) Item lacks pubDate -> linked official CAP XML <sent> is fetched; untrusted host is skipped
     cycloneIngestionService.resetCache();
     let fetchedEvilCap = false;
@@ -1308,6 +1347,7 @@ test('25. Item-level RSS freshness, linked CAP <sent>, ETag/304, bodyPrefix & ar
     assert.equal(arch404.health.httpStatus, 404);
     assert.equal(arch404.health.retryCount, 0);
   } finally {
+    delete process.env.MAUSAM_SACHET_RSS_URL;
     cycloneIngestionService.resetCache();
     globalThis.fetch = originalFetch;
     console.warn = originalWarn;
@@ -1321,6 +1361,9 @@ test('26. Gateway timeout protection, body-stall abort, 8.5s budget, fast health
   const originalClearTimeout = globalThis.clearTimeout;
   const originalImdKey = process.env.IMD_API_KEY;
   const originalImdUrl = process.env.IMD_API_URL;
+  const originalSachetEnv = process.env.MAUSAM_SACHET_RSS_URL;
+  process.env.MAUSAM_SACHET_RSS_URL =
+    'https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=test-all-india-26';
   console.warn = () => {};
 
   const nowIso = new Date().toISOString();
@@ -1593,6 +1636,533 @@ test('26. Gateway timeout protection, body-stall abort, 8.5s budget, fast health
     else process.env.IMD_API_KEY = originalImdKey;
     if (originalImdUrl === undefined) delete process.env.IMD_API_URL;
     else process.env.IMD_API_URL = originalImdUrl;
+    if (originalSachetEnv === undefined) delete process.env.MAUSAM_SACHET_RSS_URL;
+    else process.env.MAUSAM_SACHET_RSS_URL = originalSachetEnv;
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
+});
+
+test('27. Single-flight deduplication, hard 10s handler deadline, cached fallback, health independence, lazy pdf-parse & no unhandledRejection', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const originalGetCyclonePayload = cycloneIngestionService.getCyclonePayload.bind(cycloneIngestionService);
+  const originalImdKey = process.env.IMD_API_KEY;
+  const originalImdUrl = process.env.IMD_API_URL;
+  const originalSachetEnv = process.env.MAUSAM_SACHET_RSS_URL;
+  process.env.MAUSAM_SACHET_RSS_URL =
+    'https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=test-all-india-27';
+  console.warn = () => {};
+
+  const nowIso = new Date().toISOString();
+  const freshValidRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>Official CAP</title><pubDate>${nowIso}</pubDate>
+    <item><title>Heavy Rain Alert</title><description>Heavy rain expected.</description><pubDate>${nowIso}</pubDate></item>
+    </channel></rss>`;
+
+  try {
+    assert.equal(SERVER_RESPONSE_BUDGET_MS, 10_000, 'Production response deadline must be 10s');
+
+    // (1) Server single-flight: two concurrent calls share ONE upstream ingestion run
+    cycloneIngestionService.resetCache();
+    let fetchCount = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      fetchCount += 1;
+      await new Promise((r) => setTimeout(r, 40));
+      return mockResponseWithUrl(
+        freshValidRss,
+        { status: 200, headers: { 'Content-Type': 'application/rss+xml' } },
+        String(input)
+      );
+    }) as typeof fetch;
+
+    const [pA, pB] = await Promise.all([
+      cycloneIngestionService.getCyclonePayload(true, 'sf-1'),
+      cycloneIngestionService.getCyclonePayload(true, 'sf-2'),
+    ]);
+    assert.equal(
+      fetchCount,
+      4,
+      'Two concurrent bundle calls must trigger only ONE set of configured provider fetches (RSMC + IMD Info + IMD CAP + SACHET)'
+    );
+    assert.strictEqual(pA, pB, 'Both concurrent callers must share the same promise result');
+
+    // (2) Handler hard response deadline (using fast 40ms test deadline; production stays 10,000ms)
+    cycloneIngestionService.resetCache();
+    setServerResponseBudgetMsForTesting(40);
+    (cycloneIngestionService as any).getCyclonePayload = () => new Promise(() => {});
+
+    const dStart = Date.now();
+    const dRes = createMockRes();
+    await cycloneHandler(
+      {
+        method: 'GET',
+        url: '/api/cyclone?mode=bundle',
+        query: { mode: 'bundle' },
+        headers: { 'x-mausam-request-id': 'deadline-test-1' },
+      },
+      dRes
+    );
+    const dElapsed = Date.now() - dStart;
+    const dJson = dRes.getJson();
+    assert.ok(dElapsed < 1000, `Deadline fallback must respond promptly (took ${dElapsed}ms)`);
+    assert.equal(dRes.getStatus(), 200);
+    assert.match(dRes.getHeader('content-type') || '', /application\/json/i);
+    assert.equal(dRes.getHeader('x-mausam-request-id'), 'deadline-test-1');
+    assert.equal(dRes.getHeader('x-mausam-gateway-deadline'), '40');
+    assert.match(dRes.getHeader('server-timing') || '', /^app;dur=\d+/);
+    assert.equal(dJson.dataStatus, 'UNAVAILABLE');
+    assert.equal(dJson.verifiedNoActiveCyclone, false);
+    assert.equal(dJson.regionalWarnings.length, 36);
+    assert.ok(
+      dJson.regionalWarnings.every((r: any) => r.status === 'DATA_UNAVAILABLE' && r.warningLevel === 'UNKNOWN'),
+      'All 36 regions must be DATA_UNAVAILABLE / UNKNOWN (never NO_WARNING) on deadline fallback'
+    );
+
+    // (3) Cached deadline fallback preserves original verified lastSync
+    (cycloneIngestionService as any).getCyclonePayload = originalGetCyclonePayload;
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) =>
+      mockResponseWithUrl(
+        freshValidRss,
+        { status: 200, headers: { 'Content-Type': 'application/rss+xml' } },
+        String(input)
+      )) as typeof fetch;
+
+    setServerResponseBudgetMsForTesting(10_000);
+    const seedRes = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, seedRes);
+    const verifiedSync = seedRes.getJson().lastSync;
+
+    setServerResponseBudgetMsForTesting(40);
+    (cycloneIngestionService as any).getCyclonePayload = () => new Promise(() => {});
+    const cRes = createMockRes();
+    await cycloneHandler(
+      { method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } },
+      cRes
+    );
+    const cJson = cRes.getJson();
+    assert.equal(cJson.dataStatus, 'CACHED');
+    assert.equal(cJson.lastSync, verifiedSync, 'Cached deadline fallback must preserve original lastSync');
+
+    // (4) Health independence: mode=health returns immediately even when getCyclonePayload hangs
+    let healthFetchCalls = 0;
+    globalThis.fetch = (async () => {
+      healthFetchCalls += 1;
+      return new Response('nope', { status: 500 });
+    }) as typeof fetch;
+    const hStart = Date.now();
+    const hRes = createMockRes();
+    await cycloneHandler(
+      {
+        method: 'GET',
+        url: '/api/cyclone?mode=health',
+        query: { mode: 'health' },
+        headers: { 'x-mausam-request-id': 'health-indep-1' },
+      },
+      hRes
+    );
+    assert.ok(Date.now() - hStart < 150, 'mode=health must not wait for hanging getCyclonePayload');
+    assert.equal(healthFetchCalls, 0);
+    assert.match(hRes.getHeader('server-timing') || '', /^app;dur=\d+/);
+    assert.equal(hRes.getHeader('x-mausam-request-id'), 'health-indep-1');
+
+    // (5) PDF parser is lazy-loaded (never imported statically at top level of api/cyclone.ts)
+    const apiSource = fs.readFileSync(path.resolve(process.cwd(), 'api/cyclone.ts'), 'utf8');
+    assert.doesNotMatch(
+      apiSource,
+      /^\s*import\s+.*from\s+['"]pdf-parse['"]/m,
+      'pdf-parse must NOT be imported statically at top level of api/cyclone.ts'
+    );
+    assert.match(
+      apiSource,
+      /await\s+import\(\s*['"]pdf-parse['"]\s*\)/,
+      'extractPdfTextFromBuffer must dynamically import pdf-parse'
+    );
+
+    // (6) No unhandledRejection when underlying ingestion rejects after handler deadline won
+    let unhandledCount = 0;
+    const onUnhandled = () => {
+      unhandledCount += 1;
+    };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      cycloneIngestionService.resetCache();
+      setServerResponseBudgetMsForTesting(30);
+      (cycloneIngestionService as any).getCyclonePayload = () =>
+        new Promise((_, reject) => {
+          setTimeout(() => reject(new Error('late boom after deadline')), 80);
+        });
+
+      const lateRes = createMockRes();
+      await cycloneHandler(
+        { method: 'GET', url: '/api/cyclone?mode=bundle', query: { mode: 'bundle' } },
+        lateRes
+      );
+      assert.equal(lateRes.getJson().dataStatus, 'UNAVAILABLE');
+      await new Promise((r) => setTimeout(r, 120));
+      assert.equal(unhandledCount, 0, 'Late rejection after deadline must not emit unhandledRejection');
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  } finally {
+    if (originalImdKey === undefined) delete process.env.IMD_API_KEY;
+    else process.env.IMD_API_KEY = originalImdKey;
+    if (originalImdUrl === undefined) delete process.env.IMD_API_URL;
+    else process.env.IMD_API_URL = originalImdUrl;
+    if (originalSachetEnv === undefined) delete process.env.MAUSAM_SACHET_RSS_URL;
+    else process.env.MAUSAM_SACHET_RSS_URL = originalSachetEnv;
+    setServerResponseBudgetMsForTesting(null);
+    (cycloneIngestionService as any).getCyclonePayload = originalGetCyclonePayload;
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
+});
+
+test('28. Semantic feed verification: SACHET CAP XML/304/config, empty IMD CAP, cycloneinformation.php outlook & all 14 checks', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const originalSachetEnv = process.env.MAUSAM_SACHET_RSS_URL;
+  console.warn = () => {};
+
+  const nowMs = Date.now();
+  const freshSentIso = new Date(nowMs - 2 * 3600 * 1000).toISOString();
+  const freshSentLaterIso = new Date(nowMs - 60 * 60 * 1000).toISOString();
+  const staleItemIso = new Date(nowMs - 48 * 3600 * 1000).toISOString();
+  const staleChannelIso = new Date(nowMs - 2193 * 3600 * 1000).toISOString();
+  const freshDateStr = formatDateDdMmYyyyIst(nowMs - 2 * 3600 * 1000);
+  const oldDateStr = formatDateDdMmYyyyIst(nowMs - 72 * 3600 * 1000);
+
+  const emptyOldImdRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>IMD CAP</title><pubDate>${staleChannelIso}</pubDate><lastBuildDate>${staleChannelIso}</lastBuildDate></channel></rss>`;
+  const staleItemImdRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>IMD CAP</title><pubDate>${new Date(nowMs).toISOString()}</pubDate>
+    <item><title>Old Rain Alert</title><pubDate>${staleItemIso}</pubDate></item></channel></rss>`;
+  const freshItemImdRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>IMD CAP</title><pubDate>${staleChannelIso}</pubDate>
+    <item><title>Heavy Rain Alert Odisha</title><description>Heavy rain expected in coastal Odisha.</description><pubDate>${freshSentIso}</pubDate></item></channel></rss>`;
+
+  const sampleCapXml = `<?xml version="1.0" encoding="UTF-8"?>
+    <alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+      <identifier>IN-NDMA-2026-001</identifier>
+      <sender>ndma@sachet.ndma.gov.in</sender>
+      <sent>${freshSentIso}</sent>
+      <status>Actual</status>
+      <msgType>Alert</msgType>
+      <scope>Public</scope>
+      <info>
+        <event>Heavy Rainfall Warning</event>
+        <urgency>Immediate</urgency>
+        <severity>Severe</severity>
+        <certainty>Likely</certainty>
+        <effective>${freshSentIso}</effective>
+        <expires>${new Date(nowMs + 12 * 3600 * 1000).toISOString()}</expires>
+        <area>
+          <areaDesc>Coastal Odisha</areaDesc>
+          <geocode><valueName>LGD</valueName><value>21</value></geocode>
+          <polygon>19.0,85.0 20.0,86.0 20.5,86.5 19.0,85.0</polygon>
+        </area>
+      </info>
+    </alert>`;
+
+  try {
+    // (1) & (4) IMD RSS valid, 0 items, old channel pubDate -> transport LIVE, document EMPTY, alert EMPTY, never all-clear
+    delete process.env.MAUSAM_SACHET_RSS_URL;
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('cap-sources.s3.amazonaws.com')) {
+        return mockResponseWithUrl(emptyOldImdRss, { status: 200, headers: { 'Content-Type': 'application/xml' } }, url);
+      }
+      if (url.includes('rsmcnewdelhi.imd.gov.in')) {
+        return mockResponseWithUrl('<html><body>RSMC Home</body></html>', { status: 200, headers: { 'Content-Type': 'text/html' } }, url);
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r1 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r1);
+    const b1 = r1.getJson();
+    assert.equal(b1.providerHealth.imdWarnings.providerTransport, 'LIVE');
+    assert.equal(b1.providerHealth.imdWarnings.documentState, 'EMPTY');
+    assert.equal(b1.providerHealth.imdWarnings.alertState, 'EMPTY');
+    assert.equal(b1.providerHealth.imdWarnings.itemCount, 0);
+    assert.equal(b1.verifiedCycloneStatus, 'UNAVAILABLE');
+    assert.equal(b1.verifiedNoActiveCyclone, false);
+    assert.equal(b1.cycloneSynopticState, 'UNAVAILABLE');
+    assert.ok(b1.regionalWarnings.every((rw: any) => rw.status === 'DATA_UNAVAILABLE'));
+
+    // (2) IMD RSS 1 item with old item pubDate -> STALE
+    const vStale = validateRssDocument(staleItemImdRss, { contentType: 'application/xml', nowMs });
+    assert.equal(vStale.status, 'STALE');
+    assert.equal(vStale.itemCount, 1);
+
+    // (3) IMD RSS 1 item with fresh item pubDate -> LIVE alert feed
+    const vFresh = validateRssDocument(freshItemImdRss, { contentType: 'application/xml', nowMs });
+    assert.equal(vFresh.status, 'LIVE');
+    assert.equal(vFresh.itemCount, 1);
+    assert.equal(vFresh.newestItemAt, freshSentIso);
+
+    // (5) SACHET env missing (and placeholder XXXXXXXXXXX) -> zero HTTP request made, exact config diagnostic returned
+    delete process.env.MAUSAM_SACHET_RSS_URL;
+    assert.equal(validateSachetFeedUrl('').url, null);
+    assert.equal(
+      validateSachetFeedUrl('https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=XXXXXXXXXXX').url,
+      null
+    );
+    assert.equal(
+      validateSachetFeedUrl('https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml').url,
+      null
+    );
+
+    cycloneIngestionService.resetCache();
+    let sachetHttpCalls = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('sachet.ndma.gov.in')) sachetHttpCalls += 1;
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r5 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r5);
+    assert.equal(sachetHttpCalls, 0, 'Unconfigured SACHET must make zero HTTP requests');
+    assert.equal(r5.getJson().providerHealth.sachet.status, 'UNAVAILABLE');
+    assert.equal(r5.getJson().providerHealth.sachet.error, SACHET_NOT_CONFIGURED_ERROR);
+
+    // (6) SACHET configured URL returns HTML -> UNAVAILABLE with exact HTML error, never LIVE
+    process.env.MAUSAM_SACHET_RSS_URL =
+      'https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile?identifier=real-test-id-28';
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('sachet.ndma.gov.in')) {
+        return mockResponseWithUrl(
+          '<!doctype html><html><body>SACHET Portal</body></html>',
+          { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r6 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r6);
+    const s6 = r6.getJson().providerHealth.sachet;
+    assert.equal(s6.status, 'UNAVAILABLE');
+    assert.equal(s6.documentState, 'HTML');
+    assert.equal(s6.error, SACHET_HTML_ERROR);
+
+    // (7) Valid SACHET FetchXMLFile returns <alert> CAP XML -> parses fields & uses <sent>; checks exact headers
+    cycloneIngestionService.resetCache();
+    let capturedAccept = '';
+    let capturedUa = '';
+    let sachetCalls7 = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('sachet.ndma.gov.in')) {
+        sachetCalls7 += 1;
+        const hdrs = (init?.headers || {}) as Record<string, string>;
+        capturedAccept = hdrs['Accept'] || '';
+        capturedUa = hdrs['User-Agent'] || '';
+        return mockResponseWithUrl(
+          sampleCapXml,
+          { status: 200, headers: { 'Content-Type': 'application/cap+xml', ETag: '"cap-etag-1"' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r7 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r7);
+    const s7 = r7.getJson().providerHealth.sachet;
+    assert.equal(capturedAccept, 'application/xml, text/xml, application/cap+xml');
+    assert.equal(capturedUa, 'MAUSAM-Atmospheric-Intelligence/1.0');
+    assert.equal(s7.status, 'LIVE');
+    assert.equal(s7.providerTransport, 'LIVE');
+    assert.equal(s7.documentState, 'VALID');
+    assert.equal(s7.alertState, 'LIVE');
+    assert.equal(s7.verifiedTimestamp, freshSentIso);
+    assert.equal(s7.itemCount, 1);
+    assert.equal(sachetCalls7, 1);
+
+    // (8) SACHET returns 304 WITH cached XML -> reuses cached XML, preserves original <sent>, no extra fetch
+    let capturedInm = '';
+    let sachetCalls8 = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('sachet.ndma.gov.in')) {
+        sachetCalls8 += 1;
+        const hdrs = (init?.headers || {}) as Record<string, string>;
+        capturedInm = hdrs['If-None-Match'] || '';
+        return mockResponseWithUrl(null, { status: 304, headers: { ETag: '"cap-etag-1"' } }, url);
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r8 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r8);
+    const s8 = r8.getJson().providerHealth.sachet;
+    assert.equal(capturedInm, '"cap-etag-1"');
+    assert.equal(sachetCalls8, 1);
+    assert.equal(s8.httpStatus, 304);
+    assert.equal(s8.notModified, true);
+    assert.equal(s8.providerTransport, 'LIVE');
+    assert.equal(s8.documentState, 'VALID');
+    assert.equal(s8.alertState, 'LIVE');
+    assert.equal(s8.verifiedTimestamp, freshSentIso);
+    assert.ok(s8.lastCheckedAt);
+
+    // (9) SACHET returns 304 WITHOUT cached XML -> ERROR / UNAVAILABLE (never infer empty feed)
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('sachet.ndma.gov.in')) {
+        return mockResponseWithUrl(null, { status: 304, headers: { ETag: '"orphan"' } }, url);
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r9 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r9);
+    const s9 = r9.getJson().providerHealth.sachet;
+    assert.equal(s9.status, 'ERROR');
+    assert.equal(s9.providerTransport, 'ERROR');
+    assert.equal(s9.alertState, 'UNAVAILABLE');
+    assert.match(s9.error || '', /304.*without a cached/i);
+
+    // (10) CAP Update/Cancel via <references> and filtering out Test/Exercise/Draft
+    const multiCapXml = `<alerts>
+      <alert>
+        <identifier>A-TEST</identifier><sent>${freshSentIso}</sent><status>Test</status><msgType>Alert</msgType><scope>Public</scope>
+        <info><event>Drill</event></info>
+      </alert>
+      <alert>
+        <identifier>A-EX</identifier><sent>${freshSentIso}</sent><status>Exercise</status><msgType>Alert</msgType><scope>Public</scope>
+        <info><event>Exercise</event></info>
+      </alert>
+      <alert>
+        <identifier>A-DRAFT</identifier><sent>${freshSentIso}</sent><status>Draft</status><msgType>Alert</msgType><scope>Public</scope>
+        <info><event>Draft</event></info>
+      </alert>
+      <alert>
+        <identifier>A-ORIG</identifier><sent>${freshSentIso}</sent><status>Actual</status><msgType>Alert</msgType><scope>Public</scope>
+        <info><event>Initial Squall Warning</event><severity>Moderate</severity><urgency>Expected</urgency><certainty>Possible</certainty>
+        <area><areaDesc>West Bengal Coast</areaDesc><geocode><valueName>LGD</valueName><value>19</value></geocode><polygon>21.5,87.5 22.0,88.5 21.5,87.5</polygon></area></info>
+      </alert>
+      <alert>
+        <identifier>A-UPD</identifier><sent>${freshSentLaterIso}</sent><status>Actual</status><msgType>Update</msgType><scope>Public</scope>
+        <references>ndma@sachet.ndma.gov.in,A-ORIG,${freshSentIso}</references>
+        <info><event>Updated Heavy Rain Warning</event><severity>Severe</severity><urgency>Immediate</urgency><certainty>Likely</certainty>
+        <area><areaDesc>Purba Medinipur</areaDesc></area></info>
+      </alert>
+    </alerts>`;
+    const parsedMulti = parseCapAlertDocument(multiCapXml, { contentType: 'application/xml', nowMs });
+    assert.equal(parsedMulti.valid, true);
+    assert.equal(parsedMulti.alertState, 'LIVE');
+    assert.equal(parsedMulti.activeAlerts.length, 1);
+    assert.equal(parsedMulti.activeAlerts[0].identifier, 'A-UPD');
+    assert.equal(parsedMulti.activeAlerts[0].infos[0].severity, 'Severe');
+    assert.equal(parsedMulti.activeAlerts[0].infos[0].areas[0].areaDesc, 'Purba Medinipur');
+
+    const cancelCapXml = `<alert>
+      <identifier>A-CAN</identifier><sent>${new Date(nowMs - 30 * 60 * 1000).toISOString()}</sent><status>Actual</status><msgType>Cancel</msgType><scope>Public</scope>
+      <references>ndma@sachet.ndma.gov.in,A-UPD,${freshSentLaterIso}</references>
+      <info><event>Cancellation</event></info>
+    </alert>`;
+    const parsedCancel = parseCapAlertDocument(cancelCapXml, {
+      contentType: 'application/xml',
+      nowMs,
+      previousAlerts: parsedMulti.activeAlerts,
+    });
+    assert.equal(parsedCancel.activeAlerts.length, 0, 'Cancel must remove referenced active alert');
+
+    // (11) Current official IMD cycloneinformation.php outlook indicating no cyclonic development -> NO_SYSTEM_VERIFIED
+    delete process.env.MAUSAM_SACHET_RSS_URL;
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('cycloneinformation.php')) {
+        return mockResponseWithUrl(
+          `<html><body><article class="outlook">Tropical Weather Outlook issued ${freshDateStr}: No cyclonic circulation likely over Bay of Bengal and Arabian Sea during the next 72 hours.</article></body></html>`,
+          { status: 200, headers: { 'Content-Type': 'text/html' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r11 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r11);
+    const b11 = r11.getJson();
+    assert.equal(b11.verifiedCycloneStatus, 'LIVE');
+    assert.equal(b11.verifiedNoActiveCyclone, true);
+    assert.equal(b11.cycloneSynopticState, 'NO_SYSTEM_VERIFIED');
+
+    // (12) Missing / old / malformed IMD cycloneinformation.php bulletin -> STALE or UNAVAILABLE, never NO_SYSTEM_VERIFIED
+    const oldInfo = parseImdCycloneInformationHtml(
+      `<html><body><article class="outlook">Tropical Weather Outlook issued ${oldDateStr}: No cyclonic circulation likely over Bay of Bengal.</article></body></html>`,
+      'https://mausam.imd.gov.in/responsive/cycloneinformation.php',
+      nowMs
+    );
+    assert.ok(oldInfo.inlineIssuedAt);
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('cycloneinformation.php')) {
+        return mockResponseWithUrl(
+          `<html><body><article class="outlook">Tropical Weather Outlook issued ${oldDateStr}: No cyclonic circulation likely over Bay of Bengal.</article></body></html>`,
+          { status: 200, headers: { 'Content-Type': 'text/html' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r12 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r12);
+    const b12 = r12.getJson();
+    assert.equal(b12.cycloneSynopticState, 'STALE');
+    assert.equal(b12.verifiedNoActiveCyclone, false);
+
+    // (13) RSMC homepage HTTP 200 HTML -> NOT verified cyclone status
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('rsmcnewdelhi.imd.gov.in')) {
+        return mockResponseWithUrl(
+          '<html><body><h1>RSMC New Delhi Home</h1></body></html>',
+          { status: 200, headers: { 'Content-Type': 'text/html' } },
+          url
+        );
+      }
+      return new Response('Offline', { status: 503 });
+    }) as typeof fetch;
+
+    const r13 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r13);
+    const b13 = r13.getJson();
+    assert.equal(b13.providerHealth.imdCyclone.status, 'UNAVAILABLE');
+    assert.equal(b13.providerHealth.imdCyclone.providerTransport, 'LIVE');
+    assert.equal(b13.providerHealth.imdCyclone.documentState, 'HTML');
+    assert.equal(b13.verifiedCycloneStatus, 'UNAVAILABLE');
+    assert.equal(b13.verifiedNoActiveCyclone, false);
+
+    // (14) All sources unavailable -> truthful UNAVAILABLE, no fake all-clear
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async () => new Response('Unavailable', { status: 503 })) as typeof fetch;
+    const r14 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r14);
+    const b14 = r14.getJson();
+    assert.equal(b14.dataStatus, 'UNAVAILABLE');
+    assert.equal(b14.alertState, 'UNAVAILABLE');
+    assert.equal(b14.cycloneSynopticState, 'UNAVAILABLE');
+    assert.equal(b14.verifiedNoActiveCyclone, false);
+  } finally {
+    if (originalSachetEnv === undefined) delete process.env.MAUSAM_SACHET_RSS_URL;
+    else process.env.MAUSAM_SACHET_RSS_URL = originalSachetEnv;
     cycloneIngestionService.resetCache();
     globalThis.fetch = originalFetch;
     console.warn = originalWarn;

@@ -19,72 +19,90 @@ from ingestion.weather_normalizer import WMO_WEATHER_CODES
 
 class ForecastProcessor:
     @staticmethod
+    def _opt_num(seq: List[Any], idx: int) -> Optional[float]:
+        if idx >= len(seq):
+            return None
+        val = seq[idx]
+        if isinstance(val, bool) or val is None:
+            return None
+        if isinstance(val, (int, float)):
+            return float(val)
+        return None
+
+    @staticmethod
+    def _opt_int(seq: List[Any], idx: int) -> Optional[int]:
+        num = ForecastProcessor._opt_num(seq, idx)
+        return int(num) if num is not None else None
+
+    @staticmethod
     def process_open_meteo_forecast(raw: Dict[str, Any]) -> Dict[str, Any]:
-        """Parses and formats hourly and daily forecast timelines."""
-        hourly_data = raw.get("hourly", {})
-        daily_data = raw.get("daily", {})
+        """Parses hourly and daily forecast timelines while preserving missing values as None."""
+        hourly_data = raw.get("hourly", {}) or {}
+        daily_data = raw.get("daily", {}) or {}
 
-        times = hourly_data.get("time", [])
-        temps = hourly_data.get("temperature_2m", [])
-        app_temps = hourly_data.get("apparent_temperature", [])
-        rhs = hourly_data.get("relative_humidity_2m", [])
-        pop = hourly_data.get("precipitation_probability", [])
-        precips = hourly_data.get("precipitation", [])
-        winds = hourly_data.get("wind_speed_10m", [])
-        dirs = hourly_data.get("wind_direction_10m", [])
-        pressures = hourly_data.get("pressure_msl", [])
-        codes = hourly_data.get("weather_code", [])
+        times = hourly_data.get("time", []) or []
+        temps = hourly_data.get("temperature_2m", []) or []
+        app_temps = hourly_data.get("apparent_temperature", []) or []
+        rhs = hourly_data.get("relative_humidity_2m", []) or []
+        pop = hourly_data.get("precipitation_probability", []) or []
+        precips = hourly_data.get("precipitation", []) or []
+        winds = hourly_data.get("wind_speed_10m", []) or []
+        dirs = hourly_data.get("wind_direction_10m", []) or []
+        pressures = hourly_data.get("pressure_msl", []) or []
+        codes = hourly_data.get("weather_code", []) or []
 
-        hourly_points: List[HourlyForecastPoint] = []
+        hourly_points: List[Dict[str, Any]] = []
         for i in range(min(len(times), 168)):  # Up to 7 days (168 hours)
-            code = codes[i] if i < len(codes) else 0
-            cond, _ = WMO_WEATHER_CODES.get(code, ("Clear", True))
+            code = ForecastProcessor._opt_int(codes, i)
+            cond = WMO_WEATHER_CODES.get(code, ("Unavailable", True))[0] if code is not None else "Unavailable"
 
-            hourly_points.append(HourlyForecastPoint(
-                timestamp=times[i],
-                temperature_c=temps[i] if i < len(temps) else 0.0,
-                feels_like_c=app_temps[i] if i < len(app_temps) else (temps[i] if i < len(temps) else 0.0),
-                relative_humidity=rhs[i] if i < len(rhs) else 50.0,
-                precipitation_probability=pop[i] if i < len(pop) else 0.0,
-                precipitation_mm=precips[i] if i < len(precips) else 0.0,
-                wind_speed_kmh=winds[i] if i < len(winds) else 0.0,
-                wind_direction_deg=dirs[i] if i < len(dirs) else 0.0,
-                pressure_hpa=pressures[i] if i < len(pressures) else 1013.2,
-                weather_code=code,
-                condition_text=cond
-            ))
+            hourly_points.append({
+                "timestamp": times[i],
+                "temperature_c": ForecastProcessor._opt_num(temps, i),
+                "feels_like_c": ForecastProcessor._opt_num(app_temps, i),
+                "relative_humidity": ForecastProcessor._opt_num(rhs, i),
+                "precipitation_probability": ForecastProcessor._opt_num(pop, i),
+                # Never fill missing rainfall with 0.0 mm
+                "precipitation_mm": ForecastProcessor._opt_num(precips, i),
+                "wind_speed_kmh": ForecastProcessor._opt_num(winds, i),
+                "wind_direction_deg": ForecastProcessor._opt_num(dirs, i),
+                "pressure_msl_hpa": ForecastProcessor._opt_num(pressures, i),
+                "weather_code": code,
+                "condition_text": cond,
+            })
 
-        d_times = daily_data.get("time", [])
-        d_maxs = daily_data.get("temperature_2m_max", [])
-        d_mins = daily_data.get("temperature_2m_min", [])
-        d_precips = daily_data.get("precipitation_sum", [])
-        d_pop = daily_data.get("precipitation_probability_max", [])
-        d_winds = daily_data.get("wind_speed_10m_max", [])
-        d_sunrises = daily_data.get("sunrise", [])
-        d_sunsets = daily_data.get("sunset", [])
-        d_codes = daily_data.get("weather_code", [])
+        d_times = daily_data.get("time", []) or []
+        d_maxs = daily_data.get("temperature_2m_max", []) or []
+        d_mins = daily_data.get("temperature_2m_min", []) or []
+        d_precips = daily_data.get("precipitation_sum", []) or []
+        d_pop = daily_data.get("precipitation_probability_max", []) or []
+        d_winds = daily_data.get("wind_speed_10m_max", []) or []
+        d_sunrises = daily_data.get("sunrise", []) or []
+        d_sunsets = daily_data.get("sunset", []) or []
+        d_codes = daily_data.get("weather_code", []) or []
 
-        daily_points: List[DailyForecastPoint] = []
+        daily_points: List[Dict[str, Any]] = []
         for i in range(len(d_times)):
-            code = d_codes[i] if i < len(d_codes) else 0
-            cond, _ = WMO_WEATHER_CODES.get(code, ("Fair", True))
+            code = ForecastProcessor._opt_int(d_codes, i)
+            cond = WMO_WEATHER_CODES.get(code, ("Unavailable", True))[0] if code is not None else "Unavailable"
 
-            daily_points.append(DailyForecastPoint(
-                date=d_times[i],
-                temp_max_c=d_maxs[i] if i < len(d_maxs) else 30.0,
-                temp_min_c=d_mins[i] if i < len(d_mins) else 20.0,
-                precipitation_total_mm=d_precips[i] if i < len(d_precips) else 0.0,
-                precipitation_probability=d_pop[i] if i < len(d_pop) else 0.0,
-                max_wind_speed_kmh=d_winds[i] if i < len(d_winds) else 15.0,
-                sunrise=d_sunrises[i] if i < len(d_sunrises) else "",
-                sunset=d_sunsets[i] if i < len(d_sunsets) else "",
-                weather_code=code,
-                condition_text=cond
-            ))
+            daily_points.append({
+                "date": d_times[i],
+                "temp_max_c": ForecastProcessor._opt_num(d_maxs, i),
+                "temp_min_c": ForecastProcessor._opt_num(d_mins, i),
+                "precipitation_total_mm": ForecastProcessor._opt_num(d_precips, i),
+                "precipitation_probability": ForecastProcessor._opt_num(d_pop, i),
+                "max_wind_speed_kmh": ForecastProcessor._opt_num(d_winds, i),
+                "sunrise": d_sunrises[i] if i < len(d_sunrises) else None,
+                "sunset": d_sunsets[i] if i < len(d_sunsets) else None,
+                "weather_code": code,
+                "condition_text": cond,
+            })
 
         return {
             "hourly_count": len(hourly_points),
             "daily_count": len(daily_points),
-            "hourly": [asdict(p) for p in hourly_points],
-            "daily": [asdict(p) for p in daily_points]
+            "hourly": hourly_points,
+            "daily": daily_points,
+            "missing_values_preserved": True,
         }

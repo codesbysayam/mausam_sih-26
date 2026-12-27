@@ -443,13 +443,18 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
           <select
             value={forecastModel}
             onChange={(e) => setForecastModel(e.target.value as ForecastModelId)}
-            aria-label="Forecast model"
-            title={`Active forecast model: ${activeModelMeta.label}`}
-            className="min-h-[24px] px-1.5 rounded-md bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[10px] font-mono font-medium text-[var(--mausam-text)] hover:border-[var(--mausam-border-active)] focus:outline-none focus:border-[var(--mausam-accent)] cursor-pointer shrink-0 m-focus-ring"
+            aria-label="External forecast source"
+            title={`${activeModelMeta.label} — ${activeModelMeta.description}`}
+            className="min-h-[24px] max-w-[185px] sm:max-w-[215px] px-1.5 rounded-md bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[10px] font-mono font-medium text-[var(--mausam-text)] hover:border-[var(--mausam-border-active)] focus:outline-none focus:border-[var(--mausam-accent)] cursor-pointer shrink-0 m-focus-ring"
           >
             {FORECAST_MODEL_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id} className="bg-[var(--mausam-surface-1)] text-[var(--mausam-text)]">
-                {opt.shortLabel}
+              <option
+                key={opt.id}
+                value={opt.id}
+                title={opt.description}
+                className="bg-[var(--mausam-surface-1)] text-[var(--mausam-text)]"
+              >
+                {opt.label}
               </option>
             ))}
           </select>

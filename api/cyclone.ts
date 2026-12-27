@@ -7,7 +7,6 @@
 // ====================================================================
 
 import * as cheerio from 'cheerio';
-import { PDFParse } from 'pdf-parse';
 import {
   WeatherSystemEvent,
   RegionalWarningStatus,
@@ -20,6 +19,10 @@ import {
   WarningLevel,
   RegionalWarningState,
   ThreatLevel,
+  ProviderTransportState,
+  FeedDocumentState,
+  AlertFeedState,
+  CycloneSynopticState,
 } from '../src/types/cyclone';
 import {
   imdApiProvider,
@@ -504,7 +507,7 @@ export interface RssValidationOptions {
 export interface RssValidationResult {
   valid: boolean;
   fresh: boolean;
-  status: 'LIVE' | 'STALE' | 'UNAVAILABLE';
+  status: 'LIVE' | 'EMPTY' | 'STALE' | 'UNAVAILABLE';
   latestTimestamp: string | null;
   newestItemAt: string | null;
   channelPubDate: string | null;
@@ -561,8 +564,14 @@ const ARCHIVE_TIMEOUT_MS = 15000;
 const ARCHIVE_CACHE_TTL_MS = 5 * 60 * 1000;
 const CAP_XML_FETCH_LIMIT = 3;
 const CAP_XML_TIMEOUT_MS = 5000;
-const SACHET_HTML_ERROR =
-  'Configured SACHET URL returned HTML, not a CAP/RSS feed. Check MAUSAM_SACHET_RSS_URL against the official NDMA RSS directory.';
+export const SACHET_NOT_CONFIGURED_ERROR =
+  'SACHET All India subscription URL is not configured. Copy the actual Subscribe link from the official /CapFeed page.';
+export const SACHET_HTML_ERROR =
+  'SACHET returned HTML, not CAP XML. Verify the All India Subscribe URL and identifier.';
+const SACHET_304_NO_CACHE_ERROR =
+  'SACHET returned HTTP 304 without a cached validated feed body.';
+const SACHET_USER_AGENT = 'MAUSAM-Atmospheric-Intelligence/1.0';
+const IMD_CYCLONE_INFO_URL = 'https://mausam.imd.gov.in/responsive/cycloneinformation.php';
 const ALLOWED_IMD_HOSTS = new Set(['mausam.imd.gov.in', 'rsmcnewdelhi.imd.gov.in']);
 const ALLOWED_CAP_XML_HOSTS = new Set([
   'cap-sources.s3.amazonaws.com',
@@ -575,7 +584,7 @@ export function sanitizeBodyPrefix(body: string | null | undefined, maxLen = 200
   if (!body || typeof body !== 'string') return null;
   const cleaned = body
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
-    .replace(/([?&](?:api[_-]?key|token|key|secret|password|auth|sig|signature|access_token)=)[^&\s"'<>]+/gi, '$1[redacted]')
+    .replace(/([?&](?:api[_-]?key|token|key|secret|password|auth|sig|signature|access_token|identifier)=)[^&\s"'<>]+/gi, '$1[redacted]')
     .replace(/\s+/g, ' ')
     .trim();
   if (!cleaned) return null;
@@ -591,6 +600,345 @@ export function isAllowedCapXmlUrl(urlStr: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function validateSachetFeedUrl(rawUrl?: string | null): {
+  url: string | null;
+  reason: string | null;
+} {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) {
+    return { url: null, reason: SACHET_NOT_CONFIGURED_ERROR };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { url: null, reason: SACHET_NOT_CONFIGURED_ERROR };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { url: null, reason: SACHET_NOT_CONFIGURED_ERROR };
+  }
+  if (parsed.username || parsed.password) {
+    return { url: null, reason: SACHET_NOT_CONFIGURED_ERROR };
+  }
+  if (parsed.hostname.toLowerCase() !== 'sachet.ndma.gov.in') {
+    return { url: null, reason: SACHET_NOT_CONFIGURED_ERROR };
+  }
+  if (parsed.pathname !== '/cap_public_website/FetchXMLFile') {
+    return { url: null, reason: SACHET_NOT_CONFIGURED_ERROR };
+  }
+  const identifier = (parsed.searchParams.get('identifier') || '').trim();
+  if (
+    !identifier ||
+    /^X+$/i.test(identifier) ||
+    /^(your[_-]?identifier|placeholder|replace[_-]?me|example|changeme)$/i.test(identifier)
+  ) {
+    return { url: null, reason: SACHET_NOT_CONFIGURED_ERROR };
+  }
+  return { url: parsed.toString(), reason: null };
+}
+
+export interface ParsedCapGeocode {
+  valueName: string;
+  value: string;
+}
+
+export interface ParsedCapArea {
+  areaDesc: string;
+  geocodes: ParsedCapGeocode[];
+  polygons: string[];
+}
+
+export interface ParsedCapInfo {
+  event: string;
+  headline: string;
+  description: string;
+  severity: string;
+  urgency: string;
+  certainty: string;
+  effective: string;
+  expires: string;
+  areas: ParsedCapArea[];
+}
+
+export interface ParsedCapAlert {
+  identifier: string;
+  sent: string;
+  status: string;
+  msgType: string;
+  scope: string;
+  references: string[];
+  referencedIdentifiers: string[];
+  infos: ParsedCapInfo[];
+}
+
+export interface CapAlertDocumentResult {
+  valid: boolean;
+  isHtml: boolean;
+  documentState: FeedDocumentState;
+  alertState: AlertFeedState;
+  totalAlertCount: number;
+  activeAlerts: ParsedCapAlert[];
+  allActualAlerts: ParsedCapAlert[];
+  newestSentAt: string | null;
+  ageHours: number | null;
+  freshnessLimitHours: number;
+  error: string | null;
+}
+
+function getDirectChildText(el: cheerio.Cheerio<any>, localName: string): string {
+  const target = localName.toLowerCase();
+  const child = el.children().filter((_, node) => {
+    const rawName = ((node as any).tagName || (node as any).name || '').toLowerCase();
+    const shortName = rawName.includes(':') ? rawName.split(':').pop() || rawName : rawName;
+    return shortName === target;
+  }).first();
+  return child.length > 0 ? decodeXmlText(child.text()) : '';
+}
+
+function getDirectChildren(el: cheerio.Cheerio<any>, localName: string): cheerio.Cheerio<any> {
+  const target = localName.toLowerCase();
+  return el.children().filter((_, node) => {
+    const rawName = ((node as any).tagName || (node as any).name || '').toLowerCase();
+    const shortName = rawName.includes(':') ? rawName.split(':').pop() || rawName : rawName;
+    return shortName === target;
+  });
+}
+
+function parseCapReferenceIds(referencesRaw: string): { rawTokens: string[]; ids: string[] } {
+  const cleaned = referencesRaw.trim();
+  if (!cleaned) return { rawTokens: [], ids: [] };
+  const rawTokens = cleaned.split(/\s+/).filter(Boolean);
+  const ids: string[] = [];
+  for (const token of rawTokens) {
+    const parts = token.split(',');
+    const refId = (parts.length >= 2 ? parts[1] : parts[0]).trim();
+    if (refId) ids.push(refId);
+  }
+  return { rawTokens, ids };
+}
+
+/**
+ * Parses a CAP XML <alert> document (single alert or wrapper with multiple <alert> elements).
+ * Enforces Actual + Public filtering (rejects Test/Exercise/Draft/non-Public),
+ * deduplicates by <identifier>, and applies Update/Cancel via <references>.
+ */
+export function parseCapAlertDocument(
+  xml: string,
+  options: {
+    contentType?: string | null;
+    nowMs?: number;
+    maxAgeHours?: number;
+    previousAlerts?: ParsedCapAlert[];
+  } = {}
+): CapAlertDocumentResult {
+  const contentType = (options.contentType || '').toLowerCase().trim();
+  const nowMs = typeof options.nowMs === 'number' ? options.nowMs : Date.now();
+  const maxAgeHours =
+    typeof options.maxAgeHours === 'number' && Number.isFinite(options.maxAgeHours) && options.maxAgeHours > 0
+      ? options.maxAgeHours
+      : DEFAULT_RSS_MAX_AGE_HOURS;
+
+  const fail = (
+    documentState: FeedDocumentState,
+    error: string,
+    isHtml = false
+  ): CapAlertDocumentResult => ({
+    valid: false,
+    isHtml,
+    documentState,
+    alertState: 'UNAVAILABLE',
+    totalAlertCount: 0,
+    activeAlerts: [],
+    allActualAlerts: [],
+    newestSentAt: null,
+    ageHours: null,
+    freshnessLimitHours: maxAgeHours,
+    error,
+  });
+
+  if (!xml || !xml.trim()) {
+    return fail('MALFORMED', 'SACHET CAP feed returned an empty response body.');
+  }
+
+  const trimmed = xml.trim();
+  const lower = trimmed.toLowerCase();
+  const hasAlertTag = /<(?:[a-z0-9_-]+:)?alert\b/i.test(trimmed);
+  const looksLikeHtmlContentType = contentType.includes('text/html');
+  const looksLikeHtmlBody =
+    (lower.startsWith('<!doctype html') || lower.startsWith('<html') || lower.includes('<body')) &&
+    !hasAlertTag;
+
+  if ((looksLikeHtmlContentType && !hasAlertTag) || looksLikeHtmlBody) {
+    return fail('HTML', SACHET_HTML_ERROR, true);
+  }
+
+  if (!hasAlertTag) {
+    return fail('MALFORMED', 'SACHET response is missing a CAP <alert> element.');
+  }
+
+  const openAlerts = (trimmed.match(/<(?:[a-z0-9_-]+:)?alert\b[^>]*>/gi) || []).length;
+  const closeAlerts = (trimmed.match(/<\/(?:[a-z0-9_-]+:)?alert\s*>/gi) || []).length;
+  if (openAlerts !== closeAlerts) {
+    return fail('MALFORMED', 'Malformed CAP XML document (unbalanced <alert> elements).');
+  }
+
+  const $ = cheerio.load(trimmed, { xmlMode: true });
+  const alertNodes = $('*').filter((_, node) => {
+    const rawName = ((node as any).tagName || (node as any).name || '').toLowerCase();
+    const shortName = rawName.includes(':') ? rawName.split(':').pop() || rawName : rawName;
+    return shortName === 'alert';
+  });
+
+  if (alertNodes.length === 0) {
+    return fail('MALFORMED', 'CAP XML document contained no parseable <alert> nodes.');
+  }
+
+  const activeMap = new Map<string, ParsedCapAlert>();
+  for (const prev of options.previousAlerts || []) {
+    if (prev.identifier) activeMap.set(prev.identifier, prev);
+  }
+
+  const actualAlerts: ParsedCapAlert[] = [];
+  let newestMs: number | null = null;
+  let newestSentAt: string | null = null;
+  let sawFuture = false;
+
+  alertNodes.each((_, node) => {
+    const alertEl = $(node);
+    const identifier = getDirectChildText(alertEl, 'identifier');
+    const sentRaw = getDirectChildText(alertEl, 'sent');
+    const status = getDirectChildText(alertEl, 'status');
+    const msgType = getDirectChildText(alertEl, 'msgType') || 'Alert';
+    const scope = getDirectChildText(alertEl, 'scope');
+    const referencesRaw = getDirectChildText(alertEl, 'references');
+
+    // Accept only actual public alerts; strictly exclude Test, Exercise, Draft, System, Restricted, Private.
+    if (status.toLowerCase() !== 'actual') return;
+    if (scope.toLowerCase() !== 'public') return;
+    if (!identifier) return;
+
+    const sentMs = sentRaw ? Date.parse(sentRaw) : NaN;
+    if (Number.isNaN(sentMs)) return;
+    if (sentMs > nowMs + FUTURE_CLOCK_SKEW_MS) {
+      sawFuture = true;
+      return;
+    }
+    const sentIso = new Date(sentMs).toISOString();
+    const { rawTokens, ids: referencedIdentifiers } = parseCapReferenceIds(referencesRaw);
+
+    const infos: ParsedCapInfo[] = [];
+    getDirectChildren(alertEl, 'info').each((__, infoNode) => {
+      const infoEl = $(infoNode);
+      const areas: ParsedCapArea[] = [];
+      getDirectChildren(infoEl, 'area').each((___, areaNode) => {
+        const areaEl = $(areaNode);
+        const geocodes: ParsedCapGeocode[] = [];
+        getDirectChildren(areaEl, 'geocode').each((____, geoNode) => {
+          const geoEl = $(geoNode);
+          const valueName = getDirectChildText(geoEl, 'valueName');
+          const value = getDirectChildText(geoEl, 'value');
+          if (valueName || value) geocodes.push({ valueName, value });
+        });
+        const polygons: string[] = [];
+        getDirectChildren(areaEl, 'polygon').each((____, polyNode) => {
+          const poly = decodeXmlText($(polyNode).text());
+          if (poly) polygons.push(poly);
+        });
+        areas.push({
+          areaDesc: getDirectChildText(areaEl, 'areaDesc'),
+          geocodes,
+          polygons,
+        });
+      });
+
+      infos.push({
+        event: getDirectChildText(infoEl, 'event'),
+        headline: getDirectChildText(infoEl, 'headline'),
+        description: getDirectChildText(infoEl, 'description'),
+        severity: getDirectChildText(infoEl, 'severity'),
+        urgency: getDirectChildText(infoEl, 'urgency'),
+        certainty: getDirectChildText(infoEl, 'certainty'),
+        effective: getDirectChildText(infoEl, 'effective'),
+        expires: getDirectChildText(infoEl, 'expires'),
+        areas,
+      });
+    });
+
+    const parsed: ParsedCapAlert = {
+      identifier,
+      sent: sentIso,
+      status,
+      msgType,
+      scope,
+      references: rawTokens,
+      referencedIdentifiers,
+      infos,
+    };
+
+    actualAlerts.push(parsed);
+    if (newestMs === null || sentMs > newestMs) {
+      newestMs = sentMs;
+      newestSentAt = sentIso;
+    }
+
+    const msgTypeLower = msgType.toLowerCase();
+    if (msgTypeLower === 'cancel') {
+      for (const refId of referencedIdentifiers) {
+        activeMap.delete(refId);
+      }
+      activeMap.delete(identifier);
+    } else if (msgTypeLower === 'update') {
+      for (const refId of referencedIdentifiers) {
+        activeMap.delete(refId);
+      }
+      activeMap.set(identifier, parsed);
+    } else {
+      activeMap.set(identifier, parsed);
+    }
+  });
+
+  if (actualAlerts.length === 0) {
+    if (sawFuture) {
+      return fail('MALFORMED', 'CAP <sent> timestamp is in the future and was rejected as invalid.');
+    }
+    return {
+      valid: true,
+      isHtml: false,
+      documentState: 'EMPTY',
+      alertState: 'EMPTY',
+      totalAlertCount: 0,
+      activeAlerts: Array.from(activeMap.values()),
+      allActualAlerts: [],
+      newestSentAt: null,
+      ageHours: null,
+      freshnessLimitHours: maxAgeHours,
+      error: null,
+    };
+  }
+
+  const ageHours =
+    newestMs !== null
+      ? Math.max(0, Number(((nowMs - newestMs) / (1000 * 60 * 60)).toFixed(1)))
+      : null;
+  const isFresh = ageHours !== null && ageHours <= maxAgeHours;
+
+  return {
+    valid: true,
+    isHtml: false,
+    documentState: isFresh ? 'VALID' : 'STALE',
+    alertState: isFresh ? 'LIVE' : 'STALE',
+    totalAlertCount: actualAlerts.length,
+    activeAlerts: Array.from(activeMap.values()),
+    allActualAlerts: actualAlerts,
+    newestSentAt,
+    ageHours,
+    freshnessLimitHours: maxAgeHours,
+    error: isFresh
+      ? null
+      : `Newest CAP <sent> timestamp is stale (${Math.round(ageHours ?? 0)}h old; max ${maxAgeHours}h).`,
+  };
 }
 
 export function extractCapSentTimestamp(capXml: string, nowMs = Date.now()): string | null {
@@ -614,7 +962,7 @@ export function sanitizeUrl(rawUrl: string | null | undefined): string {
     parsed.username = '';
     parsed.password = '';
     parsed.hash = '';
-    const sensitiveParams = /^(?:api[_-]?key|token|key|secret|password|auth|sig|signature|access_token)$/i;
+    const sensitiveParams = /^(?:api[_-]?key|token|key|secret|password|auth|sig|signature|access_token|identifier)$/i;
     for (const key of Array.from(parsed.searchParams.keys())) {
       if (sensitiveParams.test(key)) {
         parsed.searchParams.set(key, '[redacted]');
@@ -623,7 +971,7 @@ export function sanitizeUrl(rawUrl: string | null | undefined): string {
     return parsed.toString();
   } catch {
     return trimmed
-      .replace(/([?&](?:api[_-]?key|token|key|secret|password|auth|sig|signature|access_token)=)[^&\s#]+/gi, '$1[redacted]')
+      .replace(/([?&](?:api[_-]?key|token|key|secret|password|auth|sig|signature|access_token|identifier)=)[^&\s#]+/gi, '$1[redacted]')
       .replace(/#.*$/, '');
   }
 }
@@ -854,6 +1202,144 @@ export function parseImdArchiveHtml(
   };
 }
 
+/**
+ * Parses IMD Cyclone Information page (https://mausam.imd.gov.in/responsive/cycloneinformation.php)
+ * to resolve the latest official Tropical Weather Outlook / National Bulletin link OR
+ * an inline dated outlook block with explicit issue timestamp.
+ * Strictly ignores bare homepage chrome and enforces official HTTPS IMD host allowlist.
+ */
+export function parseImdCycloneInformationHtml(
+  html: string,
+  baseUrl = 'https://mausam.imd.gov.in/responsive/cycloneinformation.php',
+  nowMs = Date.now()
+): {
+  candidate: ParsedImdArchiveCandidate | null;
+  inlineText: string | null;
+  inlineIssuedAt: string | null;
+  rejectedReason?: string;
+} {
+  if (!html || !html.trim()) {
+    return {
+      candidate: null,
+      inlineText: null,
+      inlineIssuedAt: null,
+      rejectedReason: 'IMD cyclone information page returned an empty response.',
+    };
+  }
+
+  const $ = cheerio.load(html);
+  const candidates: Array<ParsedImdArchiveCandidate & { ms: number; priority: number }> = [];
+  let lastDateRejection: string | undefined;
+
+  $('a[href]').each((_, a) => {
+    const anchor = $(a);
+    const href = anchor.attr('href')?.trim();
+    if (!href || /^(?:#|javascript:|mailto:)/i.test(href)) return;
+
+    let resolvedUrl = '';
+    try {
+      resolvedUrl = new URL(href, baseUrl).toString();
+    } catch {
+      return;
+    }
+    if (!isAllowedOfficialImdUrl(resolvedUrl)) return;
+
+    const anchorText = anchor.text().replace(/\s+/g, ' ').trim();
+    const rowText = (
+      anchor.closest('tr, li, article, .bulletin, .card, p, div').text() || anchorText
+    )
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 400);
+    const combined = `${anchorText} ${rowText} ${resolvedUrl}`;
+    const isBulletinLink =
+      /\.(?:pdf|xml|txt)(?:$|[?#])/i.test(resolvedUrl) ||
+      /(tropical\s*weather\s*outlook|national\s*bulletin|cyclone\s*(?:warning|bulletin|update)|rsmc\s*bulletin)/i.test(
+        combined
+      );
+    if (!isBulletinLink) return;
+    // Skip links pointing back to the index page itself
+    if (/cycloneinformation\.php(?:$|[?#])/i.test(resolvedUrl)) return;
+
+    const title = (anchorText || rowText).slice(0, 180);
+    if (!title) return;
+
+    const dateRes = normalizeOfficialIstDate(`${anchorText} ${rowText}`, nowMs);
+    if (!dateRes.iso) {
+      if (dateRes.rejectedReason) lastDateRejection = dateRes.rejectedReason;
+      return;
+    }
+
+    const priority = /tropical\s*weather\s*outlook|national\s*bulletin/i.test(combined) ? 2 : 1;
+    candidates.push({
+      title,
+      documentUrl: sanitizeUrl(resolvedUrl),
+      issuedAt: dateRes.iso,
+      bulletinType: classifyBulletinType(combined),
+      ms: Date.parse(dateRes.iso),
+      priority,
+    });
+  });
+
+  if (candidates.length > 0) {
+    candidates.sort((a, b) => b.ms - a.ms || b.priority - a.priority);
+    const newest = candidates[0];
+    return {
+      candidate: {
+        title: newest.title,
+        documentUrl: newest.documentUrl,
+        issuedAt: newest.issuedAt,
+        bulletinType: newest.bulletinType,
+      },
+      inlineText: null,
+      inlineIssuedAt: null,
+    };
+  }
+
+  // Fallback: inspect explicit dated outlook/bulletin blocks embedded directly in the page.
+  let bestInline: { text: string; issuedAt: string; ms: number } | null = null;
+  $('article, main, section, .bulletin, .outlook, .content, #bulletin, td, p, div').each((_, el) => {
+    const node = $(el);
+    if (node.children('article, main, section, table, div').length > 2) return;
+    const text = node.text().replace(/\s+/g, ' ').trim();
+    if (text.length < 40 || text.length > 4000) return;
+    const hasOutlookContext =
+      /\b(tropical weather outlook|national bulletin|rsmc new delhi|cyclone bulletin)\b/i.test(text) &&
+      /\b(no cyclonic circulation|no cyclonic disturbance|no active cyclone|no storm warning|no tropical cyclone|cyclonic storm|deep depression|depression|low pressure area)\b/i.test(
+        text
+      );
+    if (!hasOutlookContext) return;
+
+    const dateRes = normalizeOfficialIstDate(text, nowMs);
+    if (!dateRes.iso) {
+      if (dateRes.rejectedReason) lastDateRejection = dateRes.rejectedReason;
+      return;
+    }
+    const ms = Date.parse(dateRes.iso);
+    if (!bestInline || ms > bestInline.ms) {
+      bestInline = { text, issuedAt: dateRes.iso, ms };
+    }
+  });
+
+  if (bestInline) {
+    const found = bestInline as { text: string; issuedAt: string; ms: number };
+    return {
+      candidate: null,
+      inlineText: found.text,
+      inlineIssuedAt: found.issuedAt,
+    };
+  }
+
+  return {
+    candidate: null,
+    inlineText: null,
+    inlineIssuedAt: null,
+    rejectedReason:
+      lastDateRejection ||
+      'IMD cyclone information page reachable, but no current dated official outlook or bulletin was verified.',
+  };
+}
+
 export function isValidPdfBuffer(buffer: Uint8Array | null, contentType: string | null): boolean {
   if (!buffer || buffer.byteLength < 8) return false;
   const header = Buffer.from(buffer.subarray(0, 8)).toString('ascii');
@@ -865,6 +1351,7 @@ export function isValidPdfBuffer(buffer: Uint8Array | null, contentType: string 
 }
 
 export async function extractPdfTextFromBuffer(buffer: Uint8Array): Promise<string> {
+  const { PDFParse } = await import('pdf-parse');
   const parser = new PDFParse({ data: buffer.slice() });
   try {
     const result = await parser.getText();
@@ -873,7 +1360,7 @@ export async function extractPdfTextFromBuffer(buffer: Uint8Array): Promise<stri
     try {
       await parser.destroy();
     } catch {
-      // Ignore cleanup errors
+      // Best-effort parser cleanup.
     }
   }
 }
@@ -937,7 +1424,7 @@ export function evaluateBulletinText(
   }
 
   const explicitNoSystem =
-    /\b(no\s+active\s+(?:tropical\s+)?cyclone|no\s+cyclonic\s+disturbance|no\s+active\s+cyclonic\s+disturbance|no\s+storm\s+warning|no\s+significant\s+cyclonic|no\s+depression\s+(?:or|and)\s+no\s+cyclone|nil\s+cyclonic\s+disturbance|no\s+tropical\s+cyclone\s+formation)\b/i.test(
+    /\b(no\s+active\s+(?:tropical\s+)?cyclone|no\s+cyclonic\s+disturbance|no\s+active\s+cyclonic\s+disturbance|no\s+cyclonic\s+circulation(?:\s+likely)?|no\s+storm\s+warning|no\s+significant\s+cyclonic|no\s+depression\s+(?:or|and)\s+no\s+cyclone|nil\s+cyclonic\s+disturbance|no\s+tropical\s+cyclone\s+formation|no\s+cyclonic\s+development)\b/i.test(
       cleaned
     );
 
@@ -1216,8 +1703,9 @@ export function validateRssDocument(
     };
   }
 
-  // No items in feed: preserve channelPubDate strictly as metadata.
-  if (channelDateInfo.ms === null || !channelDateInfo.iso) {
+  // Valid RSS/Atom XML root with zero items: treat as EMPTY (never falsely STALE due to old channel metadata).
+  // Still reject explicitly future-dated channel timestamps.
+  if (channelDateInfo.ms === null && channelDateInfo.sawFuture) {
     return {
       valid: false,
       fresh: false,
@@ -1228,37 +1716,19 @@ export function validateRssDocument(
       itemCount: 0,
       ageHours: null,
       freshnessLimitHours: maxAgeHours,
-      error: channelDateInfo.sawFuture
-        ? 'RSS/XML document timestamp is in the future and was rejected as invalid.'
-        : 'RSS/XML document lacks a usable publication or updated timestamp.',
-    };
-  }
-
-  const channelAgeHours = Math.max(0, Number(((nowMs - channelDateInfo.ms) / (1000 * 60 * 60)).toFixed(1)));
-  if (channelAgeHours > maxAgeHours) {
-    return {
-      valid: true,
-      fresh: false,
-      status: 'STALE',
-      latestTimestamp: channelDateInfo.iso,
-      newestItemAt: null,
-      channelPubDate: channelDateInfo.iso,
-      itemCount: 0,
-      ageHours: channelAgeHours,
-      freshnessLimitHours: maxAgeHours,
-      error: `No RSS items present; channel metadata timestamp is stale (${Math.round(channelAgeHours)}h old; max ${maxAgeHours}h).`,
+      error: 'RSS/XML document timestamp is in the future and was rejected as invalid.',
     };
   }
 
   return {
     valid: true,
     fresh: true,
-    status: 'LIVE',
-    latestTimestamp: channelDateInfo.iso,
+    status: 'EMPTY',
+    latestTimestamp: null,
     newestItemAt: null,
-    channelPubDate: channelDateInfo.iso,
+    channelPubDate,
     itemCount: 0,
-    ageHours: channelAgeHours,
+    ageHours: null,
     freshnessLimitHours: maxAgeHours,
     error: null,
   };
@@ -1278,6 +1748,8 @@ interface ConditionalFeedCache {
   contentType: string | null;
   finalUrl: string | null;
   items: ParsedCapRssItem[];
+  format?: 'RSS' | 'CAP';
+  capAlerts?: ParsedCapAlert[];
   resolvedNewestItemAt?: string | null;
   lastParsedAt: string;
 }
@@ -1293,6 +1765,7 @@ export class CycloneIngestionService {
   private static instance: CycloneIngestionService;
 
   private cachedPayload: CyclonePayload | null = null;
+  private inFlightPayloadPromise: Promise<CyclonePayload> | null = null;
   private lastFetchTime = 0;
   private lastVerifiedSync: string | null = null;
   private lastSuccessfulByProvider: Record<string, string | null> = {
@@ -1313,6 +1786,8 @@ export class CycloneIngestionService {
   private lastKnownProviderHealth: CyclonePayload['providerHealth'] | null = null;
   private lastVerifiedCycloneStatus: VerificationStatus = 'UNAVAILABLE';
   private lastVerifiedAlertStatus: VerificationStatus = 'UNAVAILABLE';
+  private lastAlertState: AlertFeedState = 'UNAVAILABLE';
+  private lastCycloneSynopticState: CycloneSynopticState = 'UNAVAILABLE';
   private lastVerifiedNoActiveCyclone = false;
   private lastDataStatus: CycloneFeedState = 'UNAVAILABLE';
 
@@ -1325,11 +1800,8 @@ export class CycloneIngestionService {
     );
   }
 
-  private getSachetRssUrl(): string {
-    return (
-      process.env.MAUSAM_SACHET_RSS_URL?.trim() ||
-      'https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml'
-    );
+  public getSachetRssUrl(): string | null {
+    return validateSachetFeedUrl(process.env.MAUSAM_SACHET_RSS_URL).url;
   }
 
   private getImdArchiveUrl(): string {
@@ -1337,6 +1809,10 @@ export class CycloneIngestionService {
       process.env.MAUSAM_IMD_ARCHIVE_URL?.trim() ||
       'https://mausam.imd.gov.in/responsive/cyclone_bulletin_archive.php'
     );
+  }
+
+  private getImdCycloneInfoUrl(): string {
+    return IMD_CYCLONE_INFO_URL;
   }
 
   public static getInstance(): CycloneIngestionService {
@@ -1348,6 +1824,7 @@ export class CycloneIngestionService {
 
   public resetCache(): void {
     this.cachedPayload = null;
+    this.inFlightPayloadPromise = null;
     this.lastFetchTime = 0;
     this.lastVerifiedSync = null;
     this.rssCache = {};
@@ -1357,6 +1834,8 @@ export class CycloneIngestionService {
     this.lastKnownProviderHealth = null;
     this.lastVerifiedCycloneStatus = 'UNAVAILABLE';
     this.lastVerifiedAlertStatus = 'UNAVAILABLE';
+    this.lastAlertState = 'UNAVAILABLE';
+    this.lastCycloneSynopticState = 'UNAVAILABLE';
     this.lastVerifiedNoActiveCyclone = false;
     this.lastDataStatus = 'UNAVAILABLE';
     this.lastSuccessfulByProvider = {
@@ -1442,6 +1921,8 @@ export class CycloneIngestionService {
       status,
       verifiedCycloneStatus: this.lastVerifiedCycloneStatus,
       verifiedAlertStatus: this.lastVerifiedAlertStatus,
+      alertState: this.lastAlertState,
+      cycloneSynopticState: this.lastCycloneSynopticState,
       verifiedNoActiveCyclone: this.lastVerifiedNoActiveCyclone,
       cacheAvailable: cacheMeta.staleCacheAvailable,
       cacheLastVerifiedAt: cacheMeta.lastVerifiedSync,
@@ -1457,7 +1938,121 @@ export class CycloneIngestionService {
     };
   }
 
-  public async getCyclonePayload(forceRefresh = false, requestId?: string): Promise<CyclonePayload> {
+  public getCyclonePayload(
+    forceRefresh = false,
+    requestId?: string
+  ): Promise<CyclonePayload> {
+    const now = Date.now();
+
+    if (!forceRefresh && this.cachedPayload && now - this.lastFetchTime < this.CACHE_TTL_MS) {
+      return Promise.resolve(this.cachedPayload);
+    }
+
+    // All concurrent callers in this warm server process share one provider ingestion run.
+    // A force refresh also joins an already-running refresh.
+    if (this.inFlightPayloadPromise) {
+      return this.inFlightPayloadPromise;
+    }
+
+    const pending = this.loadCyclonePayload(forceRefresh, requestId);
+    this.inFlightPayloadPromise = pending;
+
+    // Attach cleanup without creating an unhandled rejected finally-promise.
+    void pending.then(
+      () => {
+        if (this.inFlightPayloadPromise === pending) {
+          this.inFlightPayloadPromise = null;
+        }
+      },
+      () => {
+        if (this.inFlightPayloadPromise === pending) {
+          this.inFlightPayloadPromise = null;
+        }
+      }
+    );
+
+    return pending;
+  }
+
+  public getDeadlineFallbackPayload(): CyclonePayload {
+    const nowIso = new Date().toISOString();
+    const message =
+      'Cyclone ingestion exceeded the server response deadline. No new live status was verified.';
+
+    if (this.cachedPayload && Date.now() - this.lastFetchTime < this.STALE_TTL_MS) {
+      const cached = this.buildCachedFallbackPayload(this.lastKnownProviderHealth || undefined);
+      return {
+        ...cached,
+        dataStatus: 'CACHED',
+        dataState: 'CACHED',
+      };
+    }
+
+    const health: CyclonePayload['providerHealth'] = {
+      imdCyclone: {
+        name: 'RSMC',
+        status: 'UNAVAILABLE',
+        latencyMs: null,
+        lastFetch: null,
+        lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
+        error: message,
+      },
+      imdWarnings: {
+        name: 'IMD CAP',
+        status: 'UNAVAILABLE',
+        latencyMs: null,
+        lastFetch: null,
+        lastSuccessfulFetch: this.lastSuccessfulByProvider.imdWarnings,
+        error: message,
+      },
+      sachet: {
+        name: 'SACHET',
+        status: 'UNAVAILABLE',
+        latencyMs: null,
+        lastFetch: null,
+        lastSuccessfulFetch: this.lastSuccessfulByProvider.sachet,
+        error: message,
+      },
+      imdArchive: {
+        name: 'IMD Archive',
+        status: 'UNAVAILABLE',
+        latencyMs: null,
+        lastFetch: null,
+        lastSuccessfulFetch: this.lastSuccessfulByProvider.imdArchive,
+        error: 'Archive refresh is separate from the cyclone bundle request.',
+      },
+    };
+
+    const unavailableRegions: RegionalWarningStatus[] = ALL_36_INDIA_REGIONS.map((region) => ({
+      regionCode: region.code,
+      regionName: region.name,
+      regionType: region.type,
+      warningLevel: 'UNKNOWN',
+      hazards: [],
+      affectedDistricts: [],
+      sourceWarnings: [],
+      validFrom: '',
+      validUntil: 'Cyclone data unavailable — request deadline exceeded',
+      lastUpdated: nowIso,
+      status: 'DATA_UNAVAILABLE',
+    }));
+
+    return {
+      ...this.buildTruthfulSynopticPayload(nowIso, health, [], unavailableRegions),
+      dataStatus: 'UNAVAILABLE',
+      dataState: 'UNAVAILABLE',
+      verifiedCycloneStatus: 'UNAVAILABLE',
+      verifiedAlertStatus: 'UNAVAILABLE',
+      alertState: 'UNAVAILABLE',
+      cycloneSynopticState: 'UNAVAILABLE',
+      verifiedNoActiveCyclone: false,
+    };
+  }
+
+  private async loadCyclonePayload(
+    forceRefresh = false,
+    requestId?: string
+  ): Promise<CyclonePayload> {
     const now = Date.now();
     if (!forceRefresh && this.cachedPayload && now - this.lastFetchTime < this.CACHE_TTL_MS) {
       return this.cachedPayload;
@@ -1472,6 +2067,8 @@ export class CycloneIngestionService {
       this.lastKnownProviderHealth = payload.providerHealth;
       this.lastVerifiedCycloneStatus = payload.verifiedCycloneStatus || 'UNAVAILABLE';
       this.lastVerifiedAlertStatus = payload.verifiedAlertStatus || 'UNAVAILABLE';
+      this.lastAlertState = payload.alertState || 'UNAVAILABLE';
+      this.lastCycloneSynopticState = payload.cycloneSynopticState || 'UNAVAILABLE';
       this.lastVerifiedNoActiveCyclone = Boolean(payload.verifiedNoActiveCyclone);
 
       const anyLive =
@@ -1504,14 +2101,16 @@ export class CycloneIngestionService {
       }
       const errMsg = sanitizeErrorMessage(err, 'Upstream cyclone & bulletin feed unreachable');
       const health: CyclonePayload['providerHealth'] = {
-        imdCyclone: { name: 'RSMC', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
-        imdWarnings: { name: 'IMD CAP', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
-        sachet: { name: 'SACHET', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
-        imdArchive: { name: 'IMD Archive', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+        imdCyclone: { name: 'RSMC', status: 'UNAVAILABLE', providerTransport: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+        imdWarnings: { name: 'IMD CAP', status: 'UNAVAILABLE', providerTransport: 'UNAVAILABLE', alertState: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+        sachet: { name: 'SACHET', status: 'UNAVAILABLE', providerTransport: 'UNAVAILABLE', alertState: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+        imdArchive: { name: 'IMD Archive', status: 'UNAVAILABLE', providerTransport: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
       };
       this.lastKnownProviderHealth = health;
       this.lastVerifiedCycloneStatus = 'UNAVAILABLE';
       this.lastVerifiedAlertStatus = 'UNAVAILABLE';
+      this.lastAlertState = 'UNAVAILABLE';
+      this.lastCycloneSynopticState = 'UNAVAILABLE';
       this.lastVerifiedNoActiveCyclone = false;
       this.lastDataStatus = 'UNAVAILABLE';
       return {
@@ -1520,6 +2119,8 @@ export class CycloneIngestionService {
         dataState: 'UNAVAILABLE',
         verifiedCycloneStatus: 'UNAVAILABLE',
         verifiedAlertStatus: 'UNAVAILABLE',
+        alertState: 'UNAVAILABLE',
+        cycloneSynopticState: 'UNAVAILABLE',
       };
     }
   }
@@ -1593,6 +2194,26 @@ export class CycloneIngestionService {
     return newestIso;
   }
 
+  private capAlertsToRssItems(alerts: ParsedCapAlert[], sourceName: string): ParsedCapRssItem[] {
+    const items: ParsedCapRssItem[] = [];
+    for (const alert of alerts) {
+      const info = alert.infos[0];
+      const areas = info?.areas?.map((a) => a.areaDesc).filter(Boolean).join(', ') || '';
+      const title = info?.headline || info?.event || `CAP Alert ${alert.identifier}`;
+      const description = [info?.description || info?.event || title, areas ? `Area: ${areas}` : '']
+        .filter(Boolean)
+        .join(' ');
+      items.push({
+        title,
+        description,
+        link: 'https://sachet.ndma.gov.in/',
+        pubDate: alert.sent,
+        sourceName,
+      });
+    }
+    return items;
+  }
+
   private async evaluateRssFeedResult(
     settled: PromiseSettledResult<UpstreamFetchResult>,
     sourceLabel: string,
@@ -1604,16 +2225,406 @@ export class CycloneIngestionService {
   ): Promise<{ health: CycloneProviderHealth; items: ParsedCapRssItem[] }> {
     const sanitizedEndpoint = sanitizeUrl(endpoint);
     const displayName = providerKey === 'sachet' ? 'SACHET' : 'IMD CAP';
+    const isSachet = providerKey === 'sachet';
     const lastSuccess = this.lastSuccessfulByProvider[providerKey];
     const cached = this.rssCache[providerKey];
+
+    const evaluateDocumentBody = async (
+      body: string,
+      contentType: string | null,
+      httpStatus: number | null,
+      latencyMs: number | null,
+      etag: string | null,
+      lastModified: string | null,
+      finalUrl: string,
+      notModified: boolean,
+      rawBodyPrefix: string | null,
+      previousAlerts?: ParsedCapAlert[]
+    ): Promise<{ health: CycloneProviderHealth; items: ParsedCapRssItem[] }> => {
+      const nowMs = Date.now();
+      const trimmedBody = (body || '').trim();
+      const hasCapAlertRoot = /<(?:[a-z0-9_-]+:)?alert\b/i.test(trimmedBody);
+      const hasRssOrAtomRoot = /<(?:rss|feed)\b/i.test(trimmedBody);
+
+      // Native CAP XML <alert> evaluation (primary format for SACHET FetchXMLFile)
+      if (isSachet && hasCapAlertRoot && !hasRssOrAtomRoot) {
+        const cap = parseCapAlertDocument(body, {
+          contentType,
+          nowMs,
+          maxAgeHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          previousAlerts: notModified ? [] : previousAlerts,
+        });
+        const items = this.capAlertsToRssItems(cap.activeAlerts, sourceNameForItems);
+
+        if (!cap.valid) {
+          return {
+            health: {
+              name: displayName,
+              status: 'UNAVAILABLE',
+              providerTransport: httpStatus && httpStatus >= 200 && httpStatus < 400 ? 'LIVE' : 'ERROR',
+              documentState: cap.documentState,
+              alertState: 'UNAVAILABLE',
+              feedState: 'UNAVAILABLE',
+              latencyMs,
+              lastFetch: null,
+              lastCheckedAt: fetchTimestamp,
+              lastSuccessfulFetch: lastSuccess,
+              httpStatus,
+              endpoint: sanitizedEndpoint,
+              finalUrl,
+              contentType,
+              freshnessStatus: 'UNAVAILABLE',
+              verifiedTimestamp: null,
+              newestItemAt: null,
+              channelPubDate: null,
+              itemCount: 0,
+              ageHours: null,
+              freshnessLimitHours: cap.freshnessLimitHours,
+              etag,
+              notModified,
+              bodyPrefix: rawBodyPrefix || sanitizeBodyPrefix(body),
+              error: cap.error || `${sourceLabel} returned invalid CAP XML.`,
+            },
+            items: [],
+          };
+        }
+
+        if (cap.alertState === 'EMPTY') {
+          if (!notModified) {
+            this.rssCache[providerKey] = {
+              etag,
+              lastModified,
+              body,
+              contentType,
+              finalUrl,
+              items: [],
+              format: 'CAP',
+              capAlerts: cap.activeAlerts,
+              resolvedNewestItemAt: null,
+              lastParsedAt: fetchTimestamp,
+            };
+          }
+          return {
+            health: {
+              name: displayName,
+              status: 'LIVE',
+              providerTransport: 'LIVE',
+              documentState: 'EMPTY',
+              alertState: 'EMPTY',
+              feedState: 'EMPTY',
+              latencyMs,
+              lastFetch: fetchTimestamp,
+              lastCheckedAt: fetchTimestamp,
+              lastSuccessfulFetch: lastSuccess,
+              httpStatus,
+              endpoint: sanitizedEndpoint,
+              finalUrl,
+              contentType,
+              freshnessStatus: 'EMPTY',
+              verifiedTimestamp: null,
+              newestItemAt: null,
+              channelPubDate: null,
+              itemCount: cap.activeAlerts.length,
+              ageHours: null,
+              freshnessLimitHours: cap.freshnessLimitHours,
+              etag,
+              notModified,
+              bodyPrefix: null,
+              error: null,
+            },
+            items,
+          };
+        }
+
+        if (cap.alertState === 'STALE') {
+          if (!notModified && (etag || lastModified)) {
+            this.rssCache[providerKey] = {
+              etag,
+              lastModified,
+              body,
+              contentType,
+              finalUrl,
+              items,
+              format: 'CAP',
+              capAlerts: cap.activeAlerts,
+              resolvedNewestItemAt: cap.newestSentAt,
+              lastParsedAt: fetchTimestamp,
+            };
+          }
+          return {
+            health: {
+              name: displayName,
+              status: 'STALE',
+              providerTransport: 'LIVE',
+              documentState: 'STALE',
+              alertState: 'STALE',
+              feedState: 'POPULATED',
+              latencyMs,
+              lastFetch: null,
+              lastCheckedAt: fetchTimestamp,
+              lastSuccessfulFetch: lastSuccess,
+              httpStatus,
+              endpoint: sanitizedEndpoint,
+              finalUrl,
+              contentType,
+              freshnessStatus: 'STALE',
+              verifiedTimestamp: cap.newestSentAt,
+              newestItemAt: cap.newestSentAt,
+              channelPubDate: null,
+              itemCount: cap.totalAlertCount,
+              ageHours: cap.ageHours,
+              freshnessLimitHours: cap.freshnessLimitHours,
+              etag,
+              notModified,
+              bodyPrefix: null,
+              error: cap.error || `${sourceLabel} CAP alerts are stale.`,
+            },
+            items: [],
+          };
+        }
+
+        this.lastSuccessfulByProvider[providerKey] = fetchTimestamp;
+        if (!notModified) {
+          this.rssCache[providerKey] = {
+            etag,
+            lastModified,
+            body,
+            contentType,
+            finalUrl,
+            items,
+            format: 'CAP',
+            capAlerts: cap.activeAlerts,
+            resolvedNewestItemAt: cap.newestSentAt,
+            lastParsedAt: fetchTimestamp,
+          };
+        }
+        return {
+          health: {
+            name: displayName,
+            status: 'LIVE',
+            providerTransport: 'LIVE',
+            documentState: 'VALID',
+            alertState: 'LIVE',
+            feedState: cap.activeAlerts.length > 0 ? 'POPULATED' : 'EMPTY',
+            latencyMs,
+            lastFetch: fetchTimestamp,
+            lastCheckedAt: fetchTimestamp,
+            lastSuccessfulFetch: fetchTimestamp,
+            httpStatus,
+            endpoint: sanitizedEndpoint,
+            finalUrl,
+            contentType,
+            freshnessStatus: 'LIVE',
+            verifiedTimestamp: cap.newestSentAt,
+            newestItemAt: cap.newestSentAt,
+            channelPubDate: null,
+            itemCount: cap.activeAlerts.length,
+            ageHours: cap.ageHours,
+            freshnessLimitHours: cap.freshnessLimitHours,
+            etag,
+            notModified,
+            bodyPrefix: null,
+            error: null,
+          },
+          items,
+        };
+      }
+
+      let validation = validateRssDocument(body, {
+        contentType,
+        maxAgeHours: DEFAULT_RSS_MAX_AGE_HOURS,
+        nowMs,
+        provider: isSachet ? 'SACHET' : 'IMD_CAP',
+      });
+
+      const parsedItems =
+        !validation.isHtml && hasRssOrAtomRoot ? parseRssItems(body, sourceNameForItems) : [];
+
+      // If items exist but lacked item-level pubDate, use cached resolvedNewestItemAt on 304 or probe linked official CAP XML <sent>.
+      if (validation.itemCount > 0 && !validation.newestItemAt && !validation.isHtml) {
+        const capSentIso = notModified
+          ? cached?.resolvedNewestItemAt || null
+          : parsedItems.length > 0
+          ? await this.resolveLinkedCapNewestTimestamp(parsedItems, nowMs, getRemainingMs)
+          : null;
+        if (capSentIso) {
+          const capMs = Date.parse(capSentIso);
+          const capAgeHours = Math.max(0, Number(((nowMs - capMs) / (1000 * 60 * 60)).toFixed(1)));
+          const isFresh = capAgeHours <= DEFAULT_RSS_MAX_AGE_HOURS;
+          validation = {
+            ...validation,
+            valid: true,
+            fresh: isFresh,
+            status: isFresh ? 'LIVE' : 'STALE',
+            latestTimestamp: capSentIso,
+            newestItemAt: capSentIso,
+            ageHours: capAgeHours,
+            error: isFresh
+              ? null
+              : `Newest CAP item <sent> timestamp is stale (${Math.round(capAgeHours)}h old; max ${DEFAULT_RSS_MAX_AGE_HOURS}h).`,
+          };
+        }
+      }
+
+      if (validation.status === 'EMPTY') {
+        if (!notModified) {
+          this.rssCache[providerKey] = {
+            etag,
+            lastModified,
+            body,
+            contentType,
+            finalUrl,
+            items: [],
+            format: 'RSS',
+            resolvedNewestItemAt: null,
+            lastParsedAt: fetchTimestamp,
+          };
+        }
+        return {
+          health: {
+            name: displayName,
+            status: 'LIVE',
+            providerTransport: 'LIVE',
+            documentState: 'EMPTY',
+            alertState: 'EMPTY',
+            feedState: 'EMPTY',
+            latencyMs,
+            lastFetch: fetchTimestamp,
+            lastCheckedAt: fetchTimestamp,
+            lastSuccessfulFetch: lastSuccess,
+            httpStatus,
+            endpoint: sanitizedEndpoint,
+            finalUrl,
+            contentType,
+            freshnessStatus: 'EMPTY',
+            verifiedTimestamp: null,
+            newestItemAt: null,
+            channelPubDate: validation.channelPubDate,
+            itemCount: 0,
+            ageHours: null,
+            freshnessLimitHours: validation.freshnessLimitHours,
+            etag,
+            notModified,
+            bodyPrefix: null,
+            error: null,
+          },
+          items: [],
+        };
+      }
+
+      if (validation.status !== 'LIVE') {
+        const docState: FeedDocumentState = validation.isHtml
+          ? 'HTML'
+          : validation.status === 'STALE'
+          ? 'STALE'
+          : 'MALFORMED';
+        const transportState: ProviderTransportState =
+          httpStatus && httpStatus >= 200 && httpStatus < 400 ? 'LIVE' : 'ERROR';
+
+        if (!notModified && validation.valid && (etag || lastModified)) {
+          this.rssCache[providerKey] = {
+            etag,
+            lastModified,
+            body,
+            contentType,
+            finalUrl,
+            items: parsedItems,
+            format: 'RSS',
+            resolvedNewestItemAt: validation.newestItemAt,
+            lastParsedAt: fetchTimestamp,
+          };
+        }
+
+        return {
+          health: {
+            name: displayName,
+            status: validation.status,
+            providerTransport: transportState,
+            documentState: docState,
+            alertState: validation.status === 'STALE' ? 'STALE' : 'UNAVAILABLE',
+            feedState: validation.itemCount > 0 ? 'POPULATED' : 'UNAVAILABLE',
+            latencyMs,
+            lastFetch: null,
+            lastCheckedAt: fetchTimestamp,
+            lastSuccessfulFetch: lastSuccess,
+            httpStatus,
+            endpoint: sanitizedEndpoint,
+            finalUrl,
+            contentType,
+            freshnessStatus: validation.status,
+            verifiedTimestamp: validation.latestTimestamp,
+            newestItemAt: validation.newestItemAt,
+            channelPubDate: validation.channelPubDate,
+            itemCount: validation.itemCount,
+            ageHours: validation.ageHours,
+            freshnessLimitHours: validation.freshnessLimitHours,
+            etag,
+            notModified,
+            bodyPrefix: rawBodyPrefix || sanitizeBodyPrefix(body),
+            error: validation.error || `${sourceLabel} returned invalid or stale RSS data.`,
+          },
+          items: [],
+        };
+      }
+
+      this.lastSuccessfulByProvider[providerKey] = fetchTimestamp;
+      if (!notModified) {
+        this.rssCache[providerKey] = {
+          etag,
+          lastModified,
+          body,
+          contentType,
+          finalUrl,
+          items: parsedItems,
+          format: 'RSS',
+          resolvedNewestItemAt: validation.newestItemAt,
+          lastParsedAt: fetchTimestamp,
+        };
+      }
+
+      return {
+        health: {
+          name: displayName,
+          status: 'LIVE',
+          providerTransport: 'LIVE',
+          documentState: 'VALID',
+          alertState: 'LIVE',
+          feedState: 'POPULATED',
+          latencyMs,
+          lastFetch: fetchTimestamp,
+          lastCheckedAt: fetchTimestamp,
+          lastSuccessfulFetch: fetchTimestamp,
+          httpStatus,
+          endpoint: sanitizedEndpoint,
+          finalUrl,
+          contentType,
+          freshnessStatus: 'LIVE',
+          verifiedTimestamp: validation.latestTimestamp,
+          newestItemAt: validation.newestItemAt,
+          channelPubDate: validation.channelPubDate,
+          itemCount: validation.itemCount,
+          ageHours: validation.ageHours,
+          freshnessLimitHours: validation.freshnessLimitHours,
+          etag,
+          notModified,
+          bodyPrefix: null,
+          error: null,
+        },
+        items: notModified ? cached?.items || parsedItems : parsedItems,
+      };
+    };
 
     if (settled.status !== 'fulfilled') {
       return {
         health: {
           name: displayName,
           status: 'UNAVAILABLE',
+          providerTransport: 'ERROR',
+          alertState: 'UNAVAILABLE',
+          feedState: 'UNAVAILABLE',
           latencyMs: null,
           lastFetch: null,
+          lastCheckedAt: fetchTimestamp,
           lastSuccessfulFetch: lastSuccess,
           httpStatus: null,
           endpoint: sanitizedEndpoint,
@@ -1637,84 +2648,52 @@ export class CycloneIngestionService {
     const hasHttpResponse = res.status > 0;
     const finalUrl = res.finalUrl ? sanitizeUrl(res.finalUrl) : sanitizedEndpoint;
 
-    // HTTP 304 Not Modified: reuse last successfully parsed feed and re-check freshness!
-    if (res.status === 304 && cached) {
-      const nowMs = Date.now();
-      let validation = validateRssDocument(cached.body, {
-        contentType: cached.contentType,
-        maxAgeHours: DEFAULT_RSS_MAX_AGE_HOURS,
-        nowMs,
-        provider: providerKey === 'sachet' ? 'SACHET' : 'IMD_CAP',
-      });
-      if (validation.itemCount > 0 && !validation.newestItemAt && cached.resolvedNewestItemAt) {
-        const capMs = Date.parse(cached.resolvedNewestItemAt);
-        if (!Number.isNaN(capMs)) {
-          const capAgeHours = Math.max(0, Number(((nowMs - capMs) / (1000 * 60 * 60)).toFixed(1)));
-          const isFresh = capAgeHours <= DEFAULT_RSS_MAX_AGE_HOURS;
-          validation = {
-            ...validation,
-            valid: true,
-            fresh: isFresh,
-            status: isFresh ? 'LIVE' : 'STALE',
-            latestTimestamp: cached.resolvedNewestItemAt,
-            newestItemAt: cached.resolvedNewestItemAt,
-            ageHours: capAgeHours,
-            error: isFresh
-              ? null
-              : `Newest CAP item <sent> timestamp is stale (${Math.round(capAgeHours)}h old; max ${DEFAULT_RSS_MAX_AGE_HOURS}h).`,
-          };
-        }
+    // HTTP 304 Not Modified WITH cached validated body -> reuse immediately (never parse empty 304 body).
+    if (res.status === 304) {
+      if (cached && cached.body && cached.body.trim().length > 0) {
+        return evaluateDocumentBody(
+          cached.body,
+          cached.contentType,
+          304,
+          hasHttpResponse ? res.latencyMs : null,
+          res.etag || cached.etag,
+          res.lastModified || cached.lastModified,
+          cached.finalUrl || finalUrl,
+          true,
+          null,
+          cached.capAlerts
+        );
       }
-      if (validation.status === 'LIVE') {
-        this.lastSuccessfulByProvider[providerKey] = fetchTimestamp;
-        return {
-          health: {
-            name: displayName,
-            status: 'LIVE',
-            latencyMs: hasHttpResponse ? res.latencyMs : null,
-            lastFetch: fetchTimestamp,
-            lastSuccessfulFetch: fetchTimestamp,
-            httpStatus: 304,
-            endpoint: sanitizedEndpoint,
-            finalUrl: cached.finalUrl || finalUrl,
-            contentType: cached.contentType,
-            freshnessStatus: 'LIVE',
-            verifiedTimestamp: validation.latestTimestamp,
-            newestItemAt: validation.newestItemAt,
-            channelPubDate: validation.channelPubDate,
-            itemCount: validation.itemCount,
-            ageHours: validation.ageHours,
-            freshnessLimitHours: validation.freshnessLimitHours,
-            etag: res.etag || cached.etag,
-            notModified: true,
-            bodyPrefix: null,
-            error: null,
-          },
-          items: cached.items,
-        };
-      }
+
+      // HTTP 304 WITHOUT cached validated body -> explicit ERROR/UNAVAILABLE (never infer empty feed!).
       return {
         health: {
           name: displayName,
-          status: validation.status,
+          status: 'ERROR',
+          providerTransport: 'ERROR',
+          alertState: 'UNAVAILABLE',
+          feedState: 'UNAVAILABLE',
           latencyMs: hasHttpResponse ? res.latencyMs : null,
           lastFetch: null,
+          lastCheckedAt: fetchTimestamp,
           lastSuccessfulFetch: lastSuccess,
           httpStatus: 304,
           endpoint: sanitizedEndpoint,
-          finalUrl: cached.finalUrl || finalUrl,
-          contentType: cached.contentType,
-          freshnessStatus: validation.status,
-          verifiedTimestamp: validation.latestTimestamp,
-          newestItemAt: validation.newestItemAt,
-          channelPubDate: validation.channelPubDate,
-          itemCount: validation.itemCount,
-          ageHours: validation.ageHours,
-          freshnessLimitHours: validation.freshnessLimitHours,
-          etag: res.etag || cached.etag,
+          finalUrl,
+          contentType: res.contentType,
+          freshnessStatus: 'UNAVAILABLE',
+          verifiedTimestamp: null,
+          newestItemAt: null,
+          channelPubDate: null,
+          itemCount: 0,
+          ageHours: null,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          etag: res.etag || null,
           notModified: true,
           bodyPrefix: null,
-          error: validation.error || `${sourceLabel} not modified and cached feed is stale.`,
+          error: isSachet
+            ? SACHET_304_NO_CACHE_ERROR
+            : `${sourceLabel} returned HTTP 304 without a cached validated feed body.`,
         },
         items: [],
       };
@@ -1725,8 +2704,12 @@ export class CycloneIngestionService {
         health: {
           name: displayName,
           status: 'UNAVAILABLE',
+          providerTransport: hasHttpResponse ? 'ERROR' : 'UNAVAILABLE',
+          alertState: 'UNAVAILABLE',
+          feedState: 'UNAVAILABLE',
           latencyMs: hasHttpResponse ? res.latencyMs : null,
           lastFetch: null,
+          lastCheckedAt: fetchTimestamp,
           lastSuccessfulFetch: lastSuccess,
           httpStatus: hasHttpResponse ? res.status : null,
           endpoint: sanitizedEndpoint,
@@ -1746,122 +2729,18 @@ export class CycloneIngestionService {
       };
     }
 
-    const nowMs = Date.now();
-    let validation = validateRssDocument(res.body, {
-      contentType: res.contentType,
-      maxAgeHours: DEFAULT_RSS_MAX_AGE_HOURS,
-      nowMs,
-      provider: providerKey === 'sachet' ? 'SACHET' : 'IMD_CAP',
-    });
-
-    const parsedItems =
-      !validation.isHtml && (/<rss\b/i.test(res.body) || /<feed\b/i.test(res.body))
-        ? parseRssItems(res.body, sourceNameForItems)
-        : [];
-
-    // If items exist but lacked item-level pubDate, probe linked official CAP XML <sent> timestamps.
-    if (
-      validation.itemCount > 0 &&
-      !validation.newestItemAt &&
-      parsedItems.length > 0 &&
-      !validation.isHtml
-    ) {
-      const capSentIso = await this.resolveLinkedCapNewestTimestamp(parsedItems, nowMs, getRemainingMs);
-      if (capSentIso) {
-        const capMs = Date.parse(capSentIso);
-        const capAgeHours = Math.max(0, Number(((nowMs - capMs) / (1000 * 60 * 60)).toFixed(1)));
-        const isFresh = capAgeHours <= DEFAULT_RSS_MAX_AGE_HOURS;
-        validation = {
-          ...validation,
-          valid: true,
-          fresh: isFresh,
-          status: isFresh ? 'LIVE' : 'STALE',
-          latestTimestamp: capSentIso,
-          newestItemAt: capSentIso,
-          ageHours: capAgeHours,
-          error: isFresh
-            ? null
-            : `Newest CAP item <sent> timestamp is stale (${Math.round(capAgeHours)}h old; max ${DEFAULT_RSS_MAX_AGE_HOURS}h).`,
-        };
-      }
-    }
-
-    if (validation.status !== 'LIVE') {
-      // Retain ETag/Last-Modified if the XML itself was structurally valid (e.g. STALE), so 304 works later.
-      if (validation.valid && (res.etag || res.lastModified)) {
-        this.rssCache[providerKey] = {
-          etag: res.etag || null,
-          lastModified: res.lastModified || null,
-          body: res.body,
-          contentType: res.contentType,
-          finalUrl,
-          items: parsedItems,
-          resolvedNewestItemAt: validation.newestItemAt,
-          lastParsedAt: fetchTimestamp,
-        };
-      }
-      return {
-        health: {
-          name: displayName,
-          status: validation.status,
-          latencyMs: hasHttpResponse ? res.latencyMs : null,
-          lastFetch: null,
-          lastSuccessfulFetch: lastSuccess,
-          httpStatus: hasHttpResponse ? res.status : null,
-          endpoint: sanitizedEndpoint,
-          finalUrl,
-          contentType: res.contentType,
-          freshnessStatus: validation.status,
-          verifiedTimestamp: validation.latestTimestamp,
-          newestItemAt: validation.newestItemAt,
-          channelPubDate: validation.channelPubDate,
-          itemCount: validation.itemCount,
-          ageHours: validation.ageHours,
-          freshnessLimitHours: validation.freshnessLimitHours,
-          etag: res.etag || null,
-          bodyPrefix: res.bodyPrefix || sanitizeBodyPrefix(res.body),
-          error: validation.error || `${sourceLabel} returned invalid or stale RSS data.`,
-        },
-        items: [],
-      };
-    }
-
-    this.lastSuccessfulByProvider[providerKey] = fetchTimestamp;
-    this.rssCache[providerKey] = {
-      etag: res.etag || null,
-      lastModified: res.lastModified || null,
-      body: res.body,
-      contentType: res.contentType,
+    return evaluateDocumentBody(
+      res.body,
+      res.contentType,
+      hasHttpResponse ? res.status : null,
+      hasHttpResponse ? res.latencyMs : null,
+      res.etag || null,
+      res.lastModified || null,
       finalUrl,
-      items: parsedItems,
-      resolvedNewestItemAt: validation.newestItemAt,
-      lastParsedAt: fetchTimestamp,
-    };
-
-    return {
-      health: {
-        name: displayName,
-        status: 'LIVE',
-        latencyMs: hasHttpResponse ? res.latencyMs : null,
-        lastFetch: fetchTimestamp,
-        lastSuccessfulFetch: fetchTimestamp,
-        httpStatus: hasHttpResponse ? res.status : null,
-        endpoint: sanitizedEndpoint,
-        finalUrl,
-        contentType: res.contentType,
-        freshnessStatus: 'LIVE',
-        verifiedTimestamp: validation.latestTimestamp,
-        newestItemAt: validation.newestItemAt,
-        channelPubDate: validation.channelPubDate,
-        itemCount: validation.itemCount,
-        ageHours: validation.ageHours,
-        freshnessLimitHours: validation.freshnessLimitHours,
-        etag: res.etag || null,
-        bodyPrefix: null,
-        error: null,
-      },
-      items: parsedItems,
-    };
+      false,
+      res.bodyPrefix || null,
+      cached?.capAlerts
+    );
   }
 
   /**
@@ -2286,6 +3165,251 @@ export class CycloneIngestionService {
     };
   }
 
+  private async evaluateImdCycloneInfo(
+    infoRes: UpstreamFetchResult,
+    fetchTimestamp: string,
+    getRemainingMs: () => number
+  ): Promise<ImdArchiveEvaluation | null> {
+    const endpoint = sanitizeUrl(this.getImdCycloneInfoUrl());
+    const hasHttp = infoRes.status > 0;
+    const infoFinalUrl = infoRes.finalUrl ? sanitizeUrl(infoRes.finalUrl) : endpoint;
+    const nowMs = Date.now();
+
+    if (!infoRes.ok || !infoRes.body) {
+      return null;
+    }
+
+    const parsed = parseImdCycloneInformationHtml(infoRes.body, infoFinalUrl || endpoint, nowMs);
+
+    // Inline dated outlook text on cycloneinformation.php
+    if (parsed.inlineText && parsed.inlineIssuedAt) {
+      const issuedMs = Date.parse(parsed.inlineIssuedAt);
+      const ageHours = Math.max(0, Number(((nowMs - issuedMs) / (1000 * 60 * 60)).toFixed(1)));
+      if (ageHours > DEFAULT_RSS_MAX_AGE_HOURS) {
+        return {
+          record: null,
+          system: null,
+          verifiedNoActiveCyclone: false,
+          health: {
+            name: 'RSMC',
+            status: 'STALE',
+            providerTransport: 'LIVE',
+            documentState: 'STALE',
+            latencyMs: hasHttp ? infoRes.latencyMs : null,
+            lastFetch: null,
+            lastCheckedAt: fetchTimestamp,
+            lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
+            httpStatus: hasHttp ? infoRes.status : null,
+            endpoint,
+            finalUrl: infoFinalUrl,
+            contentType: infoRes.contentType,
+            freshnessStatus: 'STALE',
+            verifiedTimestamp: parsed.inlineIssuedAt,
+            issuedAt: parsed.inlineIssuedAt,
+            ageHours,
+            freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+            error: `IMD cyclone outlook is stale (${Math.round(ageHours)}h old; max ${DEFAULT_RSS_MAX_AGE_HOURS}h).`,
+          },
+        };
+      }
+
+      const evalRes = evaluateBulletinText(parsed.inlineText, {
+        title: 'IMD Cyclone Information Outlook',
+        issuedAt: parsed.inlineIssuedAt,
+        documentUrl: infoFinalUrl,
+        fetchedAt: fetchTimestamp,
+        bulletinType: 'TROPICAL_OUTLOOK',
+      });
+      if (!evalRes.valid || !evalRes.record) {
+        return null;
+      }
+
+      this.lastSuccessfulByProvider.imdCyclone = fetchTimestamp;
+      return {
+        record: evalRes.record,
+        system: evalRes.system,
+        verifiedNoActiveCyclone: evalRes.verifiedNoActiveCyclone,
+        health: {
+          name: 'RSMC',
+          status: 'LIVE',
+          providerTransport: 'LIVE',
+          documentState: 'VALID',
+          latencyMs: hasHttp ? infoRes.latencyMs : null,
+          lastFetch: fetchTimestamp,
+          lastCheckedAt: fetchTimestamp,
+          lastSuccessfulFetch: fetchTimestamp,
+          httpStatus: hasHttp ? infoRes.status : null,
+          endpoint,
+          finalUrl: infoFinalUrl,
+          contentType: infoRes.contentType,
+          freshnessStatus: 'LIVE',
+          verifiedTimestamp: evalRes.record.issuedAt,
+          issuedAt: evalRes.record.issuedAt,
+          documentUrl: evalRes.record.documentUrl,
+          bulletinType: evalRes.record.bulletinType,
+          ageHours,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: null,
+        },
+      };
+    }
+
+    if (!parsed.candidate) {
+      return null;
+    }
+
+    const candidate = parsed.candidate;
+    const issuedMs = Date.parse(candidate.issuedAt);
+    const ageHours = Math.max(0, Number(((nowMs - issuedMs) / (1000 * 60 * 60)).toFixed(1)));
+    if (ageHours > DEFAULT_RSS_MAX_AGE_HOURS) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'RSMC',
+          status: 'STALE',
+          providerTransport: 'LIVE',
+          documentState: 'STALE',
+          latencyMs: hasHttp ? infoRes.latencyMs : null,
+          lastFetch: null,
+          lastCheckedAt: fetchTimestamp,
+          lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
+          httpStatus: hasHttp ? infoRes.status : null,
+          endpoint,
+          finalUrl: candidate.documentUrl,
+          contentType: infoRes.contentType,
+          freshnessStatus: 'STALE',
+          verifiedTimestamp: candidate.issuedAt,
+          issuedAt: candidate.issuedAt,
+          documentUrl: candidate.documentUrl,
+          bulletinType: candidate.bulletinType,
+          ageHours,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: `Latest IMD cyclone outlook is stale (${Math.round(ageHours)}h old; max ${DEFAULT_RSS_MAX_AGE_HOURS}h).`,
+        },
+      };
+    }
+
+    if (!isAllowedOfficialImdUrl(candidate.documentUrl)) {
+      return null;
+    }
+
+    const rem = getRemainingMs();
+    if (rem <= 200) {
+      return null;
+    }
+    const isPdfUrl = /\.pdf(?:$|[?#])/i.test(candidate.documentUrl);
+    let extractedText = '';
+    let docFinalUrl = candidate.documentUrl;
+    let docContentType: string | null = null;
+    let docHttpStatus: number | null = hasHttp ? infoRes.status : null;
+
+    if (isPdfUrl) {
+      const pdfRes = await this.fetchBinaryWithTimeout(candidate.documentUrl, Math.min(2500, rem));
+      if (pdfRes.finalUrl && !isAllowedOfficialImdUrl(pdfRes.finalUrl)) return null;
+      if (!pdfRes.ok || !pdfRes.data || !isValidPdfBuffer(pdfRes.data, pdfRes.contentType)) return null;
+      docFinalUrl = pdfRes.finalUrl ? sanitizeUrl(pdfRes.finalUrl) : candidate.documentUrl;
+      docContentType = pdfRes.contentType;
+      docHttpStatus = pdfRes.status > 0 ? pdfRes.status : docHttpStatus;
+      try {
+        extractedText = await extractPdfTextFromBuffer(pdfRes.data);
+      } catch {
+        return null;
+      }
+    } else {
+      const docRes = await this.fetchWithTimeout(candidate.documentUrl, Math.min(2500, rem), {
+        accept: 'application/xml, text/xml, text/plain, text/html;q=0.7',
+      });
+      if (docRes.finalUrl && !isAllowedOfficialImdUrl(docRes.finalUrl)) return null;
+      if (!docRes.ok || !docRes.body) return null;
+      docFinalUrl = docRes.finalUrl ? sanitizeUrl(docRes.finalUrl) : candidate.documentUrl;
+      docContentType = docRes.contentType;
+      docHttpStatus = docRes.status > 0 ? docRes.status : docHttpStatus;
+      extractedText = decodeXmlText(docRes.body);
+    }
+
+    // Prefer an issue timestamp embedded INSIDE the bulletin document itself when present.
+    const innerDate = normalizeOfficialIstDate(extractedText.slice(0, 600), nowMs);
+    const effectiveIssuedAt = innerDate.iso || candidate.issuedAt;
+    const effectiveAgeHours = Math.max(
+      0,
+      Number(((nowMs - Date.parse(effectiveIssuedAt)) / (1000 * 60 * 60)).toFixed(1))
+    );
+    if (innerDate.rejectedReason && /future-dated/i.test(innerDate.rejectedReason)) {
+      return null;
+    }
+    if (effectiveAgeHours > DEFAULT_RSS_MAX_AGE_HOURS) {
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'RSMC',
+          status: 'STALE',
+          providerTransport: 'LIVE',
+          documentState: 'STALE',
+          latencyMs: hasHttp ? infoRes.latencyMs : null,
+          lastFetch: null,
+          lastCheckedAt: fetchTimestamp,
+          lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
+          httpStatus: docHttpStatus,
+          endpoint,
+          finalUrl: docFinalUrl,
+          contentType: docContentType,
+          freshnessStatus: 'STALE',
+          verifiedTimestamp: effectiveIssuedAt,
+          issuedAt: effectiveIssuedAt,
+          documentUrl: docFinalUrl,
+          bulletinType: candidate.bulletinType,
+          ageHours: effectiveAgeHours,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: `IMD cyclone bulletin timestamp is stale (${Math.round(effectiveAgeHours)}h old; max ${DEFAULT_RSS_MAX_AGE_HOURS}h).`,
+        },
+      };
+    }
+
+    const evalRes = evaluateBulletinText(extractedText, {
+      title: candidate.title,
+      issuedAt: effectiveIssuedAt,
+      documentUrl: docFinalUrl,
+      fetchedAt: fetchTimestamp,
+      bulletinType: candidate.bulletinType,
+    });
+    if (!evalRes.valid || !evalRes.record) {
+      return null;
+    }
+
+    this.lastSuccessfulByProvider.imdCyclone = fetchTimestamp;
+    return {
+      record: evalRes.record,
+      system: evalRes.system,
+      verifiedNoActiveCyclone: evalRes.verifiedNoActiveCyclone,
+      health: {
+        name: 'RSMC',
+        status: 'LIVE',
+        providerTransport: 'LIVE',
+        documentState: 'VALID',
+        latencyMs: hasHttp ? infoRes.latencyMs : null,
+        lastFetch: fetchTimestamp,
+        lastCheckedAt: fetchTimestamp,
+        lastSuccessfulFetch: fetchTimestamp,
+        httpStatus: docHttpStatus,
+        endpoint,
+        finalUrl: docFinalUrl,
+        contentType: docContentType,
+        freshnessStatus: 'LIVE',
+        verifiedTimestamp: evalRes.record.issuedAt,
+        issuedAt: evalRes.record.issuedAt,
+        documentUrl: evalRes.record.documentUrl,
+        bulletinType: evalRes.record.bulletinType,
+        ageHours: effectiveAgeHours,
+        freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+        error: null,
+      },
+    };
+  }
+
   private async ingestLiveCycloneData(
     _forceRefresh = false,
     requestId?: string
@@ -2300,6 +3424,7 @@ export class CycloneIngestionService {
         etag?: string | null;
         lastModified?: string | null;
         accept?: string;
+        userAgent?: string;
       } = {}
     ): Promise<UpstreamFetchResult> => {
       const rem = remaining();
@@ -2321,7 +3446,8 @@ export class CycloneIngestionService {
 
     const useAuthApi = isImdApiConfigured();
     const imdCapRssUrl = this.getImdCapRssUrl();
-    const sachetRssUrl = this.getSachetRssUrl();
+    const sachetValidation = validateSachetFeedUrl(process.env.MAUSAM_SACHET_RSS_URL);
+    const sachetRssUrl = sachetValidation.url;
 
     let imdCycloneHealth: CycloneProviderHealth;
     let liveSystems: WeatherSystemEvent[] = [];
@@ -2360,24 +3486,37 @@ export class CycloneIngestionService {
           })()
         : Promise.resolve(null);
 
+    // Never send an HTTP request to SACHET unless a real FetchXMLFile?identifier=... URL is configured.
+    const sachetFetchPromise: Promise<UpstreamFetchResult> | null = sachetRssUrl
+      ? boundedFetch(sachetRssUrl, {
+          etag: this.rssCache.sachet?.etag,
+          lastModified: this.rssCache.sachet?.lastModified,
+          accept: 'application/xml, text/xml, application/cap+xml',
+          userAgent: SACHET_USER_AGENT,
+        })
+      : null;
+
     // Launch all independent providers concurrently under a single bounded budget.
     // Slow IMD archive PDF scraping is intentionally decoupled into ?mode=archive.
-    const [rsmcRes, imdCapRes, sachetRes, authRes] = await Promise.allSettled([
+    const [rsmcRes, imdInfoRes, imdCapRes, sachetRes, authRes] = await Promise.allSettled([
       boundedFetch(this.rsmcUrl, {
         accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8, */*;q=0.5',
       }),
+      useAuthApi
+        ? Promise.resolve<UpstreamFetchResult | null>(null)
+        : boundedFetch(this.getImdCycloneInfoUrl(), {
+            accept: 'text/html, application/xhtml+xml, application/xml;q=0.8, */*;q=0.5',
+          }),
       boundedFetch(imdCapRssUrl, {
         etag: this.rssCache.imdWarnings?.etag,
         lastModified: this.rssCache.imdWarnings?.lastModified,
         accept: 'application/rss+xml, application/xml, text/xml, */*',
       }),
-      boundedFetch(sachetRssUrl, {
-        etag: this.rssCache.sachet?.etag,
-        lastModified: this.rssCache.sachet?.lastModified,
-        accept: 'application/rss+xml, application/xml, text/xml, */*',
-      }),
+      sachetFetchPromise || Promise.resolve<UpstreamFetchResult | null>(null),
       authApiPromise,
     ]);
+
+    let verifiedNoActiveFromOutlook = false;
 
     if (useAuthApi) {
       if (authRes.status === 'fulfilled' && authRes.value) {
@@ -2386,8 +3525,11 @@ export class CycloneIngestionService {
         imdCycloneHealth = {
           name: 'RSMC',
           status: 'LIVE',
+          providerTransport: 'LIVE',
+          documentState: 'VALID',
           latencyMs: authRes.value.latencyMs,
           lastFetch: fetchTimestamp,
+          lastCheckedAt: fetchTimestamp,
           lastSuccessfulFetch: fetchTimestamp,
           httpStatus: 200,
           endpoint: sanitizeUrl(imdApiProvider.getBaseUrl()),
@@ -2402,8 +3544,10 @@ export class CycloneIngestionService {
         imdCycloneHealth = {
           name: 'RSMC',
           status: 'UNAVAILABLE',
+          providerTransport: 'ERROR',
           latencyMs: null,
           lastFetch: null,
+          lastCheckedAt: fetchTimestamp,
           lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
           httpStatus: null,
           endpoint: sanitizeUrl(imdApiProvider.getBaseUrl()),
@@ -2413,65 +3557,126 @@ export class CycloneIngestionService {
           error: sanitizeErrorMessage(err, 'IMD API unreachable'),
         };
       }
-    } else if (rsmcRes.status === 'fulfilled') {
-      const rsmc = rsmcRes.value;
-      const hasHttp = rsmc.status > 0;
-      // Do NOT treat an accessible RSMC HTML homepage as proof of a verified cyclone bulletin.
-      imdCycloneHealth = {
-        name: 'RSMC',
-        status: 'UNAVAILABLE',
-        latencyMs: hasHttp ? rsmc.latencyMs : null,
-        lastFetch: null,
-        lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
-        httpStatus: hasHttp ? rsmc.status : null,
-        endpoint: sanitizeUrl(this.rsmcUrl),
-        finalUrl: rsmc.finalUrl ? sanitizeUrl(rsmc.finalUrl) : sanitizeUrl(this.rsmcUrl),
-        contentType: rsmc.contentType,
-        freshnessStatus: 'UNAVAILABLE',
-        verifiedTimestamp: null,
-        freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
-        error: rsmc.ok
-          ? 'RSMC homepage reachable, but no current parseable cyclone bulletin was verified.'
-          : rsmc.error || 'RSMC New Delhi endpoint unreachable',
-      };
     } else {
-      imdCycloneHealth = {
-        name: 'RSMC',
-        status: 'UNAVAILABLE',
-        latencyMs: null,
-        lastFetch: null,
-        lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
-        httpStatus: null,
-        endpoint: sanitizeUrl(this.rsmcUrl),
-        finalUrl: null,
-        contentType: null,
-        freshnessStatus: 'UNAVAILABLE',
-        verifiedTimestamp: null,
-        freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
-        error: sanitizeErrorMessage(rsmcRes.reason, 'RSMC New Delhi endpoint unreachable'),
-      };
+      // Check official IMD Cyclone Information / Daily Outlook adapter first; NEVER trust bare RSMC homepage HTML.
+      const outlookEval =
+        imdInfoRes.status === 'fulfilled' && imdInfoRes.value
+          ? await this.evaluateImdCycloneInfo(imdInfoRes.value, fetchTimestamp, remaining)
+          : null;
+
+      if (outlookEval) {
+        imdCycloneHealth = outlookEval.health;
+        if (outlookEval.system) {
+          liveSystems.push(outlookEval.system);
+        }
+        if (outlookEval.verifiedNoActiveCyclone) {
+          verifiedNoActiveFromOutlook = true;
+        }
+      } else if (rsmcRes.status === 'fulfilled') {
+        const rsmc = rsmcRes.value;
+        const hasHttp = rsmc.status > 0;
+        const isHtml = (rsmc.contentType || '').toLowerCase().includes('text/html') || /<html/i.test(rsmc.body || '');
+        // Do NOT treat an accessible RSMC HTML homepage as proof of a verified cyclone bulletin.
+        imdCycloneHealth = {
+          name: 'RSMC',
+          status: 'UNAVAILABLE',
+          providerTransport: rsmc.ok ? 'LIVE' : hasHttp ? 'ERROR' : 'UNAVAILABLE',
+          ...(isHtml ? { documentState: 'HTML' as FeedDocumentState } : {}),
+          latencyMs: hasHttp ? rsmc.latencyMs : null,
+          lastFetch: null,
+          lastCheckedAt: fetchTimestamp,
+          lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
+          httpStatus: hasHttp ? rsmc.status : null,
+          endpoint: sanitizeUrl(this.rsmcUrl),
+          finalUrl: rsmc.finalUrl ? sanitizeUrl(rsmc.finalUrl) : sanitizeUrl(this.rsmcUrl),
+          contentType: rsmc.contentType,
+          freshnessStatus: 'UNAVAILABLE',
+          verifiedTimestamp: null,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: rsmc.ok
+            ? 'RSMC homepage reachable, but no current parseable cyclone bulletin was verified.'
+            : rsmc.error || 'RSMC New Delhi endpoint unreachable',
+        };
+      } else {
+        imdCycloneHealth = {
+          name: 'RSMC',
+          status: 'UNAVAILABLE',
+          providerTransport: 'ERROR',
+          latencyMs: null,
+          lastFetch: null,
+          lastCheckedAt: fetchTimestamp,
+          lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
+          httpStatus: null,
+          endpoint: sanitizeUrl(this.rsmcUrl),
+          finalUrl: null,
+          contentType: null,
+          freshnessStatus: 'UNAVAILABLE',
+          verifiedTimestamp: null,
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: sanitizeErrorMessage(rsmcRes.reason, 'RSMC New Delhi endpoint unreachable'),
+        };
+      }
     }
 
-    const [imdCapEval, sachetEval] = await Promise.all([
-      this.evaluateRssFeedResult(
-        imdCapRes,
-        'IMD CAP RSS feed',
-        'imdWarnings',
-        'IMD CAP RSS',
-        imdCapRssUrl,
-        fetchTimestamp,
-        remaining
-      ),
-      this.evaluateRssFeedResult(
-        sachetRes,
-        'NDMA SACHET RSS feed',
-        'sachet',
-        'NDMA SACHET CAP RSS',
-        sachetRssUrl,
-        fetchTimestamp,
-        remaining
-      ),
-    ]);
+    const imdCapEval = await this.evaluateRssFeedResult(
+      imdCapRes,
+      'IMD CAP RSS feed',
+      'imdWarnings',
+      'IMD CAP RSS',
+      imdCapRssUrl,
+      fetchTimestamp,
+      remaining
+    );
+
+    const sachetEval: { health: CycloneProviderHealth; items: ParsedCapRssItem[] } =
+      sachetRssUrl && sachetRes.status === 'fulfilled' && sachetRes.value
+        ? await this.evaluateRssFeedResult(
+            { status: 'fulfilled', value: sachetRes.value },
+            'NDMA SACHET CAP feed',
+            'sachet',
+            'NDMA SACHET CAP',
+            sachetRssUrl,
+            fetchTimestamp,
+            remaining
+          )
+        : sachetRssUrl && sachetRes.status === 'rejected'
+        ? await this.evaluateRssFeedResult(
+            sachetRes,
+            'NDMA SACHET CAP feed',
+            'sachet',
+            'NDMA SACHET CAP',
+            sachetRssUrl,
+            fetchTimestamp,
+            remaining
+          )
+        : {
+            health: {
+              name: 'SACHET',
+              status: 'UNAVAILABLE',
+              providerTransport: 'UNAVAILABLE',
+              alertState: 'UNAVAILABLE',
+              feedState: 'UNAVAILABLE',
+              latencyMs: null,
+              lastFetch: null,
+              lastCheckedAt: fetchTimestamp,
+              lastSuccessfulFetch: this.lastSuccessfulByProvider.sachet,
+              httpStatus: null,
+              endpoint: 'https://sachet.ndma.gov.in/cap_public_website/FetchXMLFile',
+              finalUrl: null,
+              contentType: null,
+              freshnessStatus: 'UNAVAILABLE',
+              verifiedTimestamp: null,
+              newestItemAt: null,
+              channelPubDate: null,
+              itemCount: 0,
+              ageHours: null,
+              freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+              bodyPrefix: null,
+              error: sachetValidation.reason || SACHET_NOT_CONFIGURED_ERROR,
+            },
+            items: [],
+          };
+
     const archiveEval = this.getCachedArchiveEvaluation(Date.now());
     const imdWarningsHealth = imdCapEval.health;
     parsedCapItems.push(...imdCapEval.items);
@@ -2488,8 +3693,18 @@ export class CycloneIngestionService {
           budgetMs: this.TOTAL_INGESTION_BUDGET_MS,
           providers: {
             rsmc: { status: imdCycloneHealth.status, latencyMs: imdCycloneHealth.latencyMs },
-            imdCap: { status: imdWarningsHealth.status, latencyMs: imdWarningsHealth.latencyMs },
-            sachet: { status: sachetHealth.status, latencyMs: sachetHealth.latencyMs },
+            imdCap: {
+              status: imdWarningsHealth.status,
+              documentState: imdWarningsHealth.documentState,
+              alertState: imdWarningsHealth.alertState,
+              latencyMs: imdWarningsHealth.latencyMs,
+            },
+            sachet: {
+              status: sachetHealth.status,
+              documentState: sachetHealth.documentState,
+              alertState: sachetHealth.alertState,
+              latencyMs: sachetHealth.latencyMs,
+            },
             imdArchive: { status: archiveEval.health.status, cached: Boolean(this.archiveCache) },
           },
         })
@@ -2537,23 +3752,44 @@ export class CycloneIngestionService {
     const verifiedCycloneStatus: VerificationStatus =
       imdCycloneHealth.status === 'LIVE' || imdArchiveHealth.status === 'LIVE' || parsedCycloneFromCap
         ? 'LIVE'
-        : imdArchiveHealth.status === 'STALE'
+        : imdCycloneHealth.status === 'STALE' || imdArchiveHealth.status === 'STALE'
         ? 'STALE'
         : imdArchiveHealth.status === 'ERROR'
         ? 'ERROR'
         : 'UNAVAILABLE';
 
+    // Separated alert feed status: distinguish LIVE (populated fresh alerts) vs EMPTY vs STALE vs UNAVAILABLE.
+    const alertStates = [imdWarningsHealth.alertState, sachetHealth.alertState];
+    const alertState: AlertFeedState = alertStates.includes('LIVE')
+      ? 'LIVE'
+      : alertStates.includes('STALE')
+      ? 'STALE'
+      : alertStates.includes('EMPTY')
+      ? 'EMPTY'
+      : 'UNAVAILABLE';
+
     const verifiedAlertStatus: VerificationStatus =
-      imdWarningsHealth.status === 'LIVE' || sachetHealth.status === 'LIVE'
+      alertState === 'LIVE'
         ? 'LIVE'
-        : imdWarningsHealth.status === 'STALE' || sachetHealth.status === 'STALE'
+        : alertState === 'STALE'
         ? 'STALE'
         : 'UNAVAILABLE';
 
     const verifiedNoActiveCyclone =
       verifiedCycloneStatus === 'LIVE' &&
       liveSystems.length === 0 &&
-      (archiveEval.verifiedNoActiveCyclone || imdCycloneHealth.status === 'LIVE');
+      (archiveEval.verifiedNoActiveCyclone ||
+        verifiedNoActiveFromOutlook ||
+        (useAuthApi && imdCycloneHealth.status === 'LIVE'));
+
+    const cycloneSynopticState: CycloneSynopticState =
+      verifiedCycloneStatus === 'LIVE' && liveSystems.length > 0
+        ? 'LIVE'
+        : verifiedNoActiveCyclone
+        ? 'NO_SYSTEM_VERIFIED'
+        : verifiedCycloneStatus === 'STALE'
+        ? 'STALE'
+        : 'UNAVAILABLE';
 
     const anyLive =
       imdCycloneHealth.status === 'LIVE' ||
@@ -2587,6 +3823,8 @@ export class CycloneIngestionService {
         dataState: 'UNAVAILABLE',
         verifiedCycloneStatus,
         verifiedAlertStatus,
+        alertState,
+        cycloneSynopticState,
         verifiedNoActiveCyclone: false,
         providerHealth: {
           imdCyclone: imdCycloneHealth,
@@ -2600,7 +3838,21 @@ export class CycloneIngestionService {
     const regionalWarnings =
       parsedCapItems.length > 0
         ? deriveRegionalWarningsFromCapItems(parsedCapItems, fetchTimestamp)
-        : undefined;
+        : verifiedNoActiveCyclone || imdCycloneHealth.status === 'LIVE' || imdArchiveHealth.status === 'LIVE'
+        ? undefined
+        : ALL_36_INDIA_REGIONS.map((region) => ({
+            regionCode: region.code,
+            regionName: region.name,
+            regionType: region.type,
+            warningLevel: 'UNKNOWN' as WarningLevel,
+            hazards: [],
+            affectedDistricts: [],
+            sourceWarnings: [],
+            validFrom: '',
+            validUntil: 'Official cyclone bulletin unverified (no active CAP alerts received)',
+            lastUpdated: fetchTimestamp,
+            status: 'DATA_UNAVAILABLE' as RegionalWarningState,
+          }));
 
     const payload = this.buildTruthfulSynopticPayload(
       fetchTimestamp,
@@ -2618,6 +3870,8 @@ export class CycloneIngestionService {
       ...payload,
       verifiedCycloneStatus,
       verifiedAlertStatus,
+      alertState,
+      cycloneSynopticState,
       verifiedNoActiveCyclone,
     };
   }
@@ -2687,6 +3941,7 @@ export class CycloneIngestionService {
       etag?: string | null;
       lastModified?: string | null;
       accept?: string;
+      userAgent?: string;
       retryTransientOnce?: boolean;
     } = {}
   ): Promise<UpstreamFetchResult> {
@@ -2731,7 +3986,9 @@ export class CycloneIngestionService {
       }, timeoutMs);
 
       const headers: Record<string, string> = {
-        'User-Agent': 'MAUSAM-Atmospheric-Intelligence/1.0 (+https://mausamgovt.vercel.app)',
+        'User-Agent':
+          options.userAgent ||
+          'MAUSAM-Atmospheric-Intelligence/1.0 (+https://mausamgovt.vercel.app)',
         Accept:
           options.accept ||
           'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8, */*;q=0.5',
@@ -2918,6 +4175,13 @@ export class CycloneIngestionService {
 
 export const cycloneIngestionService = CycloneIngestionService.getInstance();
 
+export const SERVER_RESPONSE_BUDGET_MS = 10_000;
+let activeServerResponseBudgetMs = SERVER_RESPONSE_BUDGET_MS;
+
+export function setServerResponseBudgetMsForTesting(ms: number | null): void {
+  activeServerResponseBudgetMs = ms !== null && ms > 0 ? ms : SERVER_RESPONSE_BUDGET_MS;
+}
+
 /**
  * Primary Vercel & Express API Handler (/api/cyclone)
  */
@@ -2943,6 +4207,8 @@ export default async function cycloneHandler(req: any, res: any) {
   const requestId =
     rawRequestId.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 64) ||
     `ms-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const handlerStartedAt = Date.now();
+  const serverTimingHeader = () => `app;dur=${Date.now() - handlerStartedAt}`;
 
   const query = parseQuery(req);
   const mode = (query.mode || 'bundle').toString().toLowerCase();
@@ -2954,6 +4220,7 @@ export default async function cycloneHandler(req: any, res: any) {
     return sendJson(res, 200, snapshot, {
       'Cache-Control': 'no-cache, no-store, must-revalidate',
       'X-MAUSAM-Request-ID': requestId,
+      'Server-Timing': serverTimingHeader(),
     });
   }
 
@@ -2979,6 +4246,7 @@ export default async function cycloneHandler(req: any, res: any) {
         {
           'Cache-Control': 'no-cache, no-store, must-revalidate',
           'X-MAUSAM-Request-ID': requestId,
+          'Server-Timing': serverTimingHeader(),
         }
       );
     } catch (err: unknown) {
@@ -2996,17 +4264,71 @@ export default async function cycloneHandler(req: any, res: any) {
         {
           'Cache-Control': 'no-cache, no-store, must-revalidate',
           'X-MAUSAM-Request-ID': requestId,
+          'Server-Timing': serverTimingHeader(),
         }
       );
     }
   }
 
   try {
-    const payload = await cycloneIngestionService.getCyclonePayload(force, requestId);
+    const responseBudgetMs = activeServerResponseBudgetMs;
+    const pendingPayload = cycloneIngestionService.getCyclonePayload(force, requestId);
+    // Prevent late rejections from becoming unhandledRejection if the deadline wins.
+    pendingPayload.catch(() => {});
+
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+    let payloadOrDeadline: CyclonePayload | null;
+    try {
+      payloadOrDeadline = await Promise.race<CyclonePayload | null>([
+        pendingPayload,
+        new Promise<null>((resolve) => {
+          deadlineTimer = setTimeout(() => resolve(null), responseBudgetMs);
+        }),
+      ]);
+    } finally {
+      if (deadlineTimer) clearTimeout(deadlineTimer);
+    }
+
+    if (payloadOrDeadline === null) {
+      const fallback = cycloneIngestionService.getDeadlineFallbackPayload();
+
+      console.warn(
+        JSON.stringify({
+          event: 'cyclone_gateway_response_deadline',
+          requestId,
+          mode,
+          budgetMs: responseBudgetMs,
+          durationMs: Date.now() - handlerStartedAt,
+          at: new Date().toISOString(),
+          fallbackStatus: fallback.dataStatus,
+        })
+      );
+
+      return sendJson(res, 200, fallback, {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'X-MAUSAM-Request-ID': requestId,
+        'X-MAUSAM-Gateway-Deadline': String(responseBudgetMs),
+        'Server-Timing': serverTimingHeader(),
+      });
+    }
+
+    const payload = payloadOrDeadline;
     const cacheHeader =
       force || payload.dataStatus !== 'LIVE'
         ? 'no-cache, no-store, must-revalidate'
         : 'public, s-maxage=60, stale-while-revalidate=300';
+
+    if (process.env.NODE_ENV !== 'test') {
+      console.info(
+        JSON.stringify({
+          event: 'cyclone_gateway_response',
+          requestId,
+          mode,
+          durationMs: Date.now() - handlerStartedAt,
+          status: payload.dataStatus,
+        })
+      );
+    }
 
     switch (mode) {
       case 'system':
@@ -3022,6 +4344,7 @@ export default async function cycloneHandler(req: any, res: any) {
             {
               'Cache-Control': 'no-cache, no-store, must-revalidate',
               'X-MAUSAM-Request-ID': requestId,
+              'Server-Timing': serverTimingHeader(),
             }
           );
         }
@@ -3037,6 +4360,7 @@ export default async function cycloneHandler(req: any, res: any) {
             {
               'Cache-Control': 'no-cache, no-store, must-revalidate',
               'X-MAUSAM-Request-ID': requestId,
+              'Server-Timing': serverTimingHeader(),
             }
           );
         }
@@ -3047,7 +4371,11 @@ export default async function cycloneHandler(req: any, res: any) {
             status: 'NO_ACTIVE_SYSTEM',
             message: 'No active cyclonic disturbance in Indian seas',
           },
-          { 'Cache-Control': cacheHeader, 'X-MAUSAM-Request-ID': requestId }
+          {
+            'Cache-Control': cacheHeader,
+            'X-MAUSAM-Request-ID': requestId,
+            'Server-Timing': serverTimingHeader(),
+          }
         );
       }
 
@@ -3056,6 +4384,7 @@ export default async function cycloneHandler(req: any, res: any) {
         return sendJson(res, 200, payload.regionalWarnings, {
           'Cache-Control': cacheHeader,
           'X-MAUSAM-Request-ID': requestId,
+          'Server-Timing': serverTimingHeader(),
         });
       }
 
@@ -3064,6 +4393,7 @@ export default async function cycloneHandler(req: any, res: any) {
         return sendJson(res, 200, payload, {
           'Cache-Control': cacheHeader,
           'X-MAUSAM-Request-ID': requestId,
+          'Server-Timing': serverTimingHeader(),
         });
       }
     }
@@ -3079,6 +4409,7 @@ export default async function cycloneHandler(req: any, res: any) {
       {
         'Cache-Control': 'no-cache, no-store, must-revalidate',
         'X-MAUSAM-Request-ID': requestId,
+        'Server-Timing': serverTimingHeader(),
       }
     );
   }

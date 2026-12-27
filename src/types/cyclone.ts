@@ -45,6 +45,11 @@ export type SourceStatus =
   | 'ERROR'
   | 'UNKNOWN';
 
+export type ProviderTransportState = 'LIVE' | 'ERROR' | 'UNAVAILABLE';
+export type FeedDocumentState = 'VALID' | 'EMPTY' | 'MALFORMED' | 'HTML' | 'STALE';
+export type AlertFeedState = 'LIVE' | 'EMPTY' | 'STALE' | 'UNAVAILABLE';
+export type CycloneSynopticState = 'LIVE' | 'NO_SYSTEM_VERIFIED' | 'STALE' | 'UNAVAILABLE';
+
 export interface WeatherSystemForecastPoint {
   time: string;
   latitude: number;
@@ -143,12 +148,17 @@ export interface CycloneProviderHealth {
   status: SourceStatus;
   latencyMs: number | null;
   lastFetch: string | null;
+  lastCheckedAt?: string | null;
   httpStatus?: number | null;
   endpoint?: string;
   finalUrl?: string | null;
   error?: string | null;
   contentType?: string | null;
-  freshnessStatus?: 'LIVE' | 'STALE' | 'UNAVAILABLE';
+  freshnessStatus?: 'LIVE' | 'STALE' | 'EMPTY' | 'UNAVAILABLE';
+  providerTransport?: ProviderTransportState;
+  documentState?: FeedDocumentState;
+  alertState?: AlertFeedState;
+  feedState?: 'EMPTY' | 'POPULATED' | 'UNAVAILABLE';
   verifiedTimestamp?: string | null;
   newestItemAt?: string | null;
   issuedAt?: string | null;
@@ -195,6 +205,8 @@ export interface CycloneGatewayHealthResponse {
   };
   verifiedCycloneStatus?: VerificationStatus;
   verifiedAlertStatus?: VerificationStatus;
+  alertState?: AlertFeedState;
+  cycloneSynopticState?: CycloneSynopticState;
   verifiedNoActiveCyclone?: boolean;
   cacheAvailable?: boolean;
   cacheLastVerifiedAt?: string | null;
@@ -207,6 +219,7 @@ export interface CycloneGatewayHealthResponse {
   sachet?: CycloneProviderHealth;
   imdArchive?: CycloneProviderHealth;
   requestId?: string;
+  serverTiming?: string | null;
   error?: string | null;
 }
 
@@ -223,6 +236,8 @@ export interface CyclonePayload {
   dataState?: CycloneDataState;
   verifiedCycloneStatus?: VerificationStatus;
   verifiedAlertStatus?: VerificationStatus;
+  alertState?: AlertFeedState;
+  cycloneSynopticState?: CycloneSynopticState;
   verifiedNoActiveCyclone?: boolean;
   providerHealth: CycloneProviderHealthMap;
 }

@@ -1,0 +1,248 @@
+/* ============================================================================
+ * MAUSAM — Explore Responsive Layout Repair (Imported LAST in src/main.tsx)
+ * Repairs 1236x795 vertical temperature wrapping, Weather HUD right-column
+ * balance, timeline overlap defense, and full viewport matrix behavior
+ * without transform: scale() hacks or hiding essential controls.
+ * ============================================================================ */
+
+/* 1. Intrinsic sizing & grid/flex shrink safety */
+#mausam-explore-workspace.mausam-explore-stage,
+#mausam-explore-workspace .explore-workspace-body,
+#mausam-explore-workspace .explore-map-stage,
+#mausam-explore-workspace .explore-layer-rail,
+#mausam-explore-workspace .explore-weather-hud,
+#mausam-explore-workspace .explore-weather-hud-card,
+#mausam-explore-workspace .explore-weather-hud-body,
+#mausam-explore-workspace .explore-timeline-dock,
+#mausam-explore-workspace .explore-forecast-timeline {
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+/* 2. Primary Temperature Reading — prevents vertical digit wrapping ("1 / 9 / °") */
+.weather-primary-reading {
+  display: grid;
+  grid-template-columns: minmax(76px, auto) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 2px;
+  min-width: 0;
+  width: 100%;
+}
+
+.weather-primary-value {
+  display: inline-block;
+  min-width: 76px;
+  white-space: nowrap;
+  word-break: keep-all;
+  overflow-wrap: normal;
+  font-size: clamp(28px, 2.3vw, 36px);
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  flex-shrink: 0;
+  font-family: var(--font-display);
+}
+
+.weather-primary-meta {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.weather-condition {
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+/* Keep mobile sheet primary reading comfortable even on 320px screens */
+.ms-mobile-sheet .weather-primary-reading {
+  grid-template-columns: minmax(76px, auto) minmax(0, 1fr);
+  column-gap: 12px;
+}
+
+.ms-mobile-sheet .weather-primary-value {
+  font-size: clamp(30px, 8vw, 38px);
+}
+
+/* 3. Desktop 1200px+: Balanced 3-column grid (Left Rail | Map Stage | Right HUD) */
+@media (min-width: 1200px) and (min-height: 541px) {
+  :root {
+    --explore-left-rail-w: clamp(216px, 17.5vw, 248px);
+    --explore-right-hud-w: clamp(276px, 22vw, 320px);
+  }
+
+  #mausam-explore-workspace .explore-workspace-body {
+    grid-template-columns:
+      minmax(204px, clamp(216px, 17.5vw, 248px))
+      minmax(360px, 1fr)
+      minmax(270px, clamp(270px, 22vw, 320px));
+    grid-template-areas: 'layers stage weather';
+    gap: 10px;
+  }
+
+  #mausam-explore-workspace .explore-workspace-body:has(> .explore-layer-rail[data-collapsed='true']) {
+    grid-template-columns: minmax(360px, 1fr) minmax(270px, clamp(270px, 22vw, 320px));
+    grid-template-areas: 'stage weather';
+  }
+
+  #mausam-explore-workspace .explore-workspace-body:has(> .explore-weather-hud[data-collapsed='true']) {
+    grid-template-columns: minmax(204px, clamp(216px, 17.5vw, 248px)) minmax(360px, 1fr);
+    grid-template-areas: 'layers stage';
+  }
+
+  #mausam-explore-workspace .explore-workspace-body:has(> .explore-layer-rail[data-collapsed='true']):has(> .explore-weather-hud[data-collapsed='true']) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'stage';
+  }
+
+  #root .ms-force-app .explore-weather-hud-card {
+    padding: 12px 13px !important;
+  }
+
+  #root .ms-force-app .explore-weather-hud-title {
+    font-size: 14.5px;
+    line-height: 1.24;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  #root .ms-force-app .explore-forecast-timeline {
+    max-width: min(860px, calc(100% - 12px)) !important;
+  }
+}
+
+/* 4. Compact Laptop 900px–1199px: Wide stage with floating/constrained right HUD safety */
+@media (min-width: 900px) and (max-width: 1199px) and (min-height: 541px) {
+  :root {
+    --explore-left-rail-w: clamp(192px, 19vw, 220px);
+    --explore-right-hud-w: clamp(256px, 24.5vw, 286px);
+  }
+
+  #mausam-explore-workspace .explore-workspace-body {
+    grid-template-columns:
+      minmax(188px, var(--explore-left-rail-w))
+      minmax(320px, 1fr)
+      minmax(248px, var(--explore-right-hud-w));
+    gap: 8px;
+  }
+
+  .weather-primary-reading {
+    grid-template-columns: minmax(70px, auto) minmax(0, 1fr);
+    column-gap: 8px;
+  }
+
+  .weather-primary-value {
+    min-width: 70px;
+    font-size: 27px;
+  }
+}
+
+/* 5. Tablet Portrait / Split-Screen 640px–899px: Stacked stage + lower layers/weather row */
+@media (min-width: 640px) and (max-width: 899px) and (min-height: 541px) {
+  #mausam-explore-workspace .explore-workspace-body {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .weather-primary-value {
+    min-width: 76px;
+  }
+}
+
+/* 6. Phones <= 639px: Preserve full-bleed map & MobileObservatoryDock sheet clearance */
+@media (max-width: 639px) {
+  #mausam-explore-workspace.mausam-explore-stage {
+    overflow-x: clip;
+  }
+
+  .ms-mobile-sheet {
+    max-height: min(72dvh, calc(100dvh - var(--ms-mobile-dock-h, 60px) - 72px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .ms-mobile-sheet .weather-primary-reading {
+    grid-template-columns: minmax(76px, auto) minmax(0, 1fr);
+  }
+}
+
+/* 7. Landscape phones & short heights (<= 540px) */
+@media (max-height: 540px) {
+  #mausam-explore-workspace .explore-timeline-dock {
+    padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .ms-mobile-sheet {
+    max-height: min(64dvh, calc(100dvh - var(--ms-mobile-dock-h, 46px) - 52px));
+    overflow-y: auto;
+  }
+
+  .weather-primary-value {
+    font-size: 26px;
+    min-width: 66px;
+  }
+}
+
+/* 8. Short Desktop (541px–720px height, >= 900px width) */
+@media (min-width: 900px) and (min-height: 541px) and (max-height: 720px) {
+  #root .ms-force-app .explore-weather-hud-card {
+    padding: 9px 11px !important;
+  }
+
+  #mausam-explore-workspace .explore-timeline-dock {
+    padding-top: 2px;
+    padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .explore-header-spacer {
+    height: calc(var(--explore-header-height, 80px) + 6px);
+  }
+}
+
+/* 9. Ultrawide >= 1440px & tall portrait desktop monitors */
+@media (min-width: 1440px) and (min-height: 541px) {
+  #mausam-explore-workspace .explore-workspace-body,
+  #mausam-explore-workspace .explore-timeline-dock {
+    max-width: 2400px;
+    margin-inline: auto;
+  }
+}
+
+@media (min-width: 900px) and (min-height: 900px) and (max-aspect-ratio: 4/5) {
+  #mausam-explore-workspace .explore-workspace-body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.45fr) minmax(260px, 0.9fr);
+    grid-template-areas:
+      'stage stage'
+      'layers weather';
+  }
+}
+
+/* 10. Timeline wrapping safety + reduced-motion + focus-visible */
+#mausam-explore-workspace .explore-timeline-dock {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  overflow: visible;
+}
+
+#mausam-explore-workspace .explore-forecast-timeline {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#mausam-explore-workspace :where(button, a, input, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--m-accent, #3b82f6);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mausam-explore-workspace .weather-primary-reading *,
+  #mausam-explore-workspace .explore-weather-hud * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

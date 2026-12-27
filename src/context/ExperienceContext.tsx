@@ -21,16 +21,83 @@ export type ExperienceMode = 'explore' | 'analyze' | 'classic';
 export type SurfaceTheme = 'paper' | 'dark';
 export type DisplayProfile = 'standard' | 'projector' | 'tv';
 export type ForecastModelId = 'google' | 'open-meteo' | 'ecmwf' | 'gfs';
+export type ForecastSourceKey =
+  | 'google_weather_api'
+  | 'open_meteo_best_match'
+  | 'open_meteo_ecmwf_ifs'
+  | 'open_meteo_gfs';
 
-export const FORECAST_MODEL_OPTIONS: ReadonlyArray<{
+export interface ForecastSourceOption {
   id: ForecastModelId;
+  sourceKey: ForecastSourceKey;
+  modelId: string;
+  productId: string;
   label: string;
   shortLabel: string;
-}> = [
-  { id: 'google', label: 'Google Weather', shortLabel: 'Google' },
-  { id: 'open-meteo', label: 'Open-Meteo', shortLabel: 'Open-Meteo' },
-  { id: 'ecmwf', label: 'ECMWF', shortLabel: 'ECMWF' },
-  { id: 'gfs', label: 'GFS', shortLabel: 'GFS' },
+  providerKind: 'direct-api' | 'open-meteo-composite' | 'open-meteo-proxy';
+  upstreamEndpoint: string;
+  trainingPermitted: boolean;
+  description: string;
+}
+
+/**
+ * Only lists forecast sources with real live integrations in this deployment.
+ * Direct ECMWF Open Data (ecmwf_open_data_ifs) and native NOAA GFS
+ * (noaa_gfs_native) are intentionally omitted until direct GRIB2 adapters exist.
+ */
+export const FORECAST_MODEL_OPTIONS: ReadonlyArray<ForecastSourceOption> = [
+  {
+    id: 'google',
+    sourceKey: 'google_weather_api',
+    modelId: 'google_weather_internal',
+    productId: 'weather_api_v1',
+    label: 'Google Weather API',
+    shortLabel: 'Google Weather API',
+    providerKind: 'direct-api',
+    upstreamEndpoint: 'https://weather.googleapis.com/v1',
+    trainingPermitted: false,
+    description:
+      'Proprietary Google Weather API (combines global models/observations; WeatherNext is a primary source). Not trainable by MAUSAM; review API terms before archiving/training.',
+  },
+  {
+    id: 'open-meteo',
+    sourceKey: 'open_meteo_best_match',
+    modelId: 'best_match',
+    productId: 'open_meteo_composite_forecast',
+    label: 'Open-Meteo Best Match',
+    shortLabel: 'Open-Meteo Best Match',
+    providerKind: 'open-meteo-composite',
+    upstreamEndpoint: 'https://api.open-meteo.com/v1/forecast?models=best_match',
+    trainingPermitted: true,
+    description:
+      'Composite/dynamic model selection managed by Open-Meteo (not a single fixed NWP model).',
+  },
+  {
+    id: 'ecmwf',
+    sourceKey: 'open_meteo_ecmwf_ifs',
+    modelId: 'ecmwf_ifs025',
+    productId: 'open_meteo_ifs_open_data',
+    label: 'ECMWF IFS (Open-Meteo)',
+    shortLabel: 'ECMWF IFS (Open-Meteo)',
+    providerKind: 'open-meteo-proxy',
+    upstreamEndpoint: 'https://api.open-meteo.com/v1/forecast?models=ecmwf_ifs025',
+    trainingPermitted: true,
+    description:
+      'ECMWF IFS 0.25° open data via Open-Meteo. Direct GRIB2 Open Data ingestion is not implemented.',
+  },
+  {
+    id: 'gfs',
+    sourceKey: 'open_meteo_gfs',
+    modelId: 'gfs_seamless',
+    productId: 'open_meteo_gfs_seamless',
+    label: 'NOAA GFS (Open-Meteo)',
+    shortLabel: 'NOAA GFS (Open-Meteo)',
+    providerKind: 'open-meteo-proxy',
+    upstreamEndpoint: 'https://api.open-meteo.com/v1/forecast?models=gfs_seamless',
+    trainingPermitted: true,
+    description:
+      'NOAA GFS seamless stream via Open-Meteo. Native NOAA GRIB2 ingestion is not implemented.',
+  },
 ];
 
 export type SpatialLayerId =
@@ -124,13 +191,13 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
   {
     id: 'radar',
     category: 'Precipitation',
-    label: 'Global Radar Composite',
+    label: 'Global Radar Mosaic',
     shortLabel: 'Radar',
     icon: 'radar',
-    unit: 'dBZ',
-    source: 'RainViewer Global Radar / IMD DWR',
+    unit: 'mosaic',
+    source: 'RainViewer Raster Mosaic Tiles (raw DWR dBZ unavailable)',
     coverage: 'global',
-    description: 'Multi-frame observed & nowcast radar reflectivity where radar coverage exists worldwide.',
+    description: 'External colorized radar mosaic tiles & nowcast frames. Not raw volumetric DWR dBZ reflectivity.',
     legendMin: 'Light',
     legendMid: 'Moderate',
     legendMax: 'Severe',
@@ -144,9 +211,9 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     shortLabel: 'Clouds',
     icon: 'cloud',
     unit: '% cover',
-    source: 'Open-Meteo Global Cloud Analysis',
+    source: 'Open-Meteo Cloud Analysis (external NWP guidance)',
     coverage: 'global',
-    description: 'Planetary tropospheric cloud deck opacity and synoptic moisture bands.',
+    description: 'Planetary tropospheric cloud deck opacity (0–100%) from external NWP guidance.',
     legendMin: '0%',
     legendMid: '50%',
     legendMax: '100%',
@@ -160,10 +227,10 @@ export const SPATIAL_LAYERS: SpatialLayerDefinition[] = [
     shortLabel: 'MOSDAC',
     icon: 'satellite_alt',
     unit: 'TIR / VIS',
-    source: 'ISRO MOSDAC · INSAT-3D/3DR',
+    source: 'ISRO MOSDAC / IMD · INSAT-3D/3DR Imagery',
     coverage: 'regional-india',
     description:
-      'Geostationary INSAT-3D/3DR cloud-top thermal infrared, visible, water vapor & RGB imagery across India and the North Indian Ocean.',
+      'Satellite imagery product (not an NWP or ML model): INSAT-3D/3DR cloud-top thermal infrared, visible, water vapor & RGB sector views.',
     legendMin: 'Clear / Warm',
     legendMid: 'Mid Cloud',
     legendMax: 'Deep Conv.',

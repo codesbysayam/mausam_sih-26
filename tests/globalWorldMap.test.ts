@@ -869,3 +869,76 @@ test('reverseGeocodeMapLocation validates coordinates, caches quantized lookups,
     globalThis.fetch = originalFetch;
   }
 });
+
+test('CycloneLiveDataService keeps 15s abort safeguard, retains request ID in warnings, and does not claim upstream outage without JSON', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const originalSetTimeout = globalThis.setTimeout;
+  const capturedWarnings: string[] = [];
+  console.warn = (...args: unknown[]) => {
+    capturedWarnings.push(args.map(String).join(' '));
+  };
+
+  try {
+    const svc = Object.create(CycloneLiveDataService.prototype) as any;
+    svc.cachedPayload = null;
+    svc.lastFetchTime = 0;
+    svc.CACHE_TTL_MS = 5 * 60 * 1000;
+    svc.FAILURE_COOLDOWN_MS = 5 * 60 * 1000;
+    svc.MAX_BACKOFF_MS = 15 * 60 * 1000;
+    svc.REQUEST_TIMEOUT_MS = 15000;
+    svc.inFlightPromise = null;
+    svc.abortController = null;
+    svc.cancelReason = 'none';
+    svc.lastFailureTime = 0;
+    svc.cooldownUntil = 0;
+    svc.lastFailureState = 'UNAVAILABLE';
+    svc.lastFailureMessage = '';
+    svc.lastWarningTime = 0;
+    svc.lastResponseDiagnostics = { requestId: null, serverTiming: null };
+    svc.listeners = new Set();
+
+    // (7) Verify client schedules a 15,000ms abort timer and aborts if API never responds
+    let scheduledMs: number | null = null;
+    let sentRequestId = '';
+    globalThis.setTimeout = ((fn: (...args: any[]) => void, ms?: number, ...args: any[]) => {
+      if (ms === 15000) {
+        scheduledMs = ms;
+        return originalSetTimeout(() => fn(...args), 25);
+      }
+      return originalSetTimeout(() => fn(...args), ms);
+    }) as typeof setTimeout;
+
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const hdrs = (init?.headers || {}) as Record<string, string>;
+      sentRequestId = hdrs['X-MAUSAM-Request-ID'] || '';
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    }) as typeof fetch;
+
+    const payload = await svc.fetchCycloneData(true);
+    assert.equal(scheduledMs, 15000, 'Client must keep REQUEST_TIMEOUT_MS at 15000');
+    assert.ok(sentRequestId.length > 0, 'Client must attach X-MAUSAM-Request-ID');
+    assert.equal(payload.dataStatus, 'UNAVAILABLE');
+
+    // (8) Error message & warning log retain request ID and do NOT claim upstream provider outage when no JSON arrived
+    assert.match(
+      svc.lastFailureMessage,
+      /did not respond within 15 seconds.*request id/i
+    );
+    assert.doesNotMatch(svc.lastFailureMessage, /upstream provider outage/i);
+    assert.ok(
+      capturedWarnings.some((w) => w.includes(`requestId=${sentRequestId}`)),
+      'Warning log must include matching requestId'
+    );
+  } finally {
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
+});

@@ -13,7 +13,10 @@ export interface NWPModelMetadata {
   physicsSchemes: string;
   updateCycle: string;
   primaryApplication: string;
-  confidenceScore: number;
+  /** Held-out verification score; null until evaluated against matched observations. */
+  confidenceScore: number | null;
+  evaluationStatus: 'NOT_EVALUATED' | 'VERIFIED_HOLDOUT';
+  isExternalProxy: boolean;
   badgeColor: string;
   description: string;
   sourceProvider: string;
@@ -57,20 +60,22 @@ export const NWP_TIMEZONE = 'Asia/Kolkata';
 export const NWP_MODELS: Record<NWPModelType, NWPModelMetadata> = {
   WRF: {
     id: 'WRF',
-    fullName: 'IMD High-Resolution Mesoscale WRF Model (ARW Core)',
-    shortName: 'IMD WRF 3km',
-    agency: 'India Meteorological Department (IMD) / Ministry of Earth Sciences (MoES)',
-    gridResolution: '3.0 km Regional Convection-Permitting Grid',
-    verticalLevels: '61 Vertical Sigma Levels (Surface to 10 hPa)',
-    coreType: 'Non-Hydrostatic Advanced Research WRF (ARW v4.3.3)',
-    physicsSchemes: 'Morrison 2-Moment Microphysics • YSU PBL • Noah-MP LSM',
-    updateCycle: '00Z & 12Z Operational IMD NWP Pipeline',
-    primaryApplication: 'Mesoscale severe convection, local cloudbursts, squall lines, coastal sea-breeze fronts',
-    confidenceScore: 94,
+    fullName: 'WRF-ARW Profile (Open-Meteo best_match Proxy)',
+    shortName: 'WRF Proxy',
+    agency: 'External NWP via Open-Meteo (IMD/NCMRWF institutional feed not directly connected)',
+    gridResolution: 'Provider-selected best_match grid (not direct IMD 3 km WRF)',
+    verticalLevels: 'Reference spec: 61 Sigma Levels (direct output unavailable)',
+    coreType: 'External NWP proxy stream (not run or trained by MAUSAM)',
+    physicsSchemes: 'Provider-managed operational physics',
+    updateCycle: 'Upstream Open-Meteo cycle',
+    primaryApplication: 'Short-range surface & convective guidance reference',
+    confidenceScore: null,
+    evaluationStatus: 'NOT_EVALUATED',
+    isExternalProxy: true,
     badgeColor: '#3B82F6',
     description:
-      'Convection-permitting 3km dynamical downscaling over India. Explicitly resolves convective updrafts and localized precipitation cells without hydrostatic assumptions.',
-    sourceProvider: 'IMD Numerical Weather Prediction Division / NCMRWF High Performance Computing Grid',
+      'Served from Open-Meteo best_match as an accessible regional proxy. Direct authenticated IMD HPC 3 km WRF-ARW output is not connected in this deployment.',
+    sourceProvider: 'Open-Meteo Multi-Model API (external proxy)',
     sourceEndpoint: 'Open-Meteo best_match Forecast Stream (regional proxy)',
     rawVariablesAvailable: [
       '2m Temperature',
@@ -82,20 +87,22 @@ export const NWP_MODELS: Record<NWPModelType, NWPModelMetadata> = {
   },
   GEFS: {
     id: 'GEFS',
-    fullName: 'Global Ensemble Forecast System (GEFS v12 / IMD-NCEP)',
-    shortName: 'GEFS 12km Ensemble',
-    agency: 'National Weather Forecasting Centre / NCEP NOAA Collaborative',
-    gridResolution: '12.0 km Global Grid (31 Ensemble Members)',
-    verticalLevels: '64 Hybrid Sigma-Pressure Levels',
-    coreType: 'Stochastic Perturbed Physics Tendencies (SPPT) Global Core',
-    physicsSchemes: 'Eddy-Diffusivity Mass Flux (EDMF) • Scale-Aware SAS Convection',
-    updateCycle: '00Z, 06Z, 12Z, 18Z Four-Cycle Global Assimilation',
-    primaryApplication: 'Probabilistic precipitation bounds, ensemble spread uncertainty & cyclogenesis tracking',
-    confidenceScore: 89,
+    fullName: 'GFS/GEFS Family Guidance (Open-Meteo gfs_seamless Proxy)',
+    shortName: 'GFS Seamless',
+    agency: 'NOAA/NCEP via Open-Meteo (31-member ensemble spread not ingested)',
+    gridResolution: 'Open-Meteo gfs_seamless grid (deterministic blend)',
+    verticalLevels: 'Reference spec: 64 Hybrid Levels (direct ensemble unavailable)',
+    coreType: 'External NWP proxy stream (not run or trained by MAUSAM)',
+    physicsSchemes: 'Provider-managed operational physics',
+    updateCycle: '00Z, 06Z, 12Z, 18Z upstream cycles',
+    primaryApplication: 'Medium-range global synoptic reference guidance',
+    confidenceScore: null,
+    evaluationStatus: 'NOT_EVALUATED',
+    isExternalProxy: true,
     badgeColor: '#3B82F6',
     description:
-      '31-member probabilistic ensemble system that quantifies forecast uncertainty, computing member spreads and standard deviation envelopes for risk mitigation.',
-    sourceProvider: 'NOAA NCEP Environmental Modeling Center / IMD National Weather Forecasting Centre',
+      'Served from Open-Meteo gfs_seamless. Individual 31-member GEFS perturbations and calibrated ensemble spread are not directly ingested.',
+    sourceProvider: 'Open-Meteo / NOAA NCEP GFS Seamless (external proxy)',
     sourceEndpoint: 'Open-Meteo gfs_seamless Forecast Stream',
     rawVariablesAvailable: [
       'Temperature',
@@ -107,20 +114,22 @@ export const NWP_MODELS: Record<NWPModelType, NWPModelMetadata> = {
   },
   ECMWF: {
     id: 'ECMWF',
-    fullName: 'ECMWF Integrated Forecasting System (IFS HRES Cy48r1)',
-    shortName: 'ECMWF IFS 9km',
-    agency: 'European Centre for Medium-Range Weather Forecasts (Reading, UK / Bologna Data Center)',
-    gridResolution: '9.0 km Global High-Resolution Deterministic Grid',
-    verticalLevels: '137 Vertical Levels (Surface to 0.01 hPa)',
-    coreType: 'Continuous 4D-Var Data Assimilation Semi-Lagrangian Spectral Core',
-    physicsSchemes: 'Dual Mass-Flux Convective Scheme • HTESSEL Carbon/Energy LSM',
-    updateCycle: '00Z & 12Z Global Synchronized Runs',
-    primaryApplication: 'Global benchmark for planetary waves, monsoon trough progression & medium-range synoptics',
-    confidenceScore: 96,
+    fullName: 'ECMWF IFS Open Data (Open-Meteo ecmwf_ifs025)',
+    shortName: 'ECMWF 0.25°',
+    agency: 'ECMWF Open Data via Open-Meteo',
+    gridResolution: '0.25° (~25 km) Open Data Subset (native 9 km HRES not ingested)',
+    verticalLevels: 'Surface & standard open-data levels',
+    coreType: 'External NWP open-data stream (not run or trained by MAUSAM)',
+    physicsSchemes: 'Provider-managed IFS operational physics',
+    updateCycle: '00Z & 12Z upstream cycles',
+    primaryApplication: 'Medium-range planetary wave & synoptic pressure reference',
+    confidenceScore: null,
+    evaluationStatus: 'NOT_EVALUATED',
+    isExternalProxy: true,
     badgeColor: '#E67E22',
     description:
-      'Recognized globally as the premier medium-range numerical prediction benchmark, ingesting millions of daily satellite radiance observations with continuous 4D-Var assimilation.',
-    sourceProvider: 'European Centre for Medium-Range Weather Forecasts (ECMWF Open Data IFS)',
+      'Served from Open-Meteo ecmwf_ifs025 open data. Accuracy has not yet been evaluated by MAUSAM against independent held-out station observations.',
+    sourceProvider: 'ECMWF Open Data via Open-Meteo',
     sourceEndpoint: 'Open-Meteo ecmwf_ifs025 Forecast Stream',
     rawVariablesAvailable: [
       '2m Temperature',
