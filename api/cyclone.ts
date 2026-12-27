@@ -12,6 +12,8 @@ import {
   WeatherSystemEvent,
   RegionalWarningStatus,
   CyclonePayload,
+  CycloneFeedState,
+  CycloneGatewayHealthResponse,
   CycloneProviderHealth,
   OfficialBulletinRecord,
   VerificationStatus,
@@ -88,7 +90,7 @@ function sendJson(res: any, status: number, data: any, customHeaders: Record<str
     'Content-Length': Buffer.byteLength(payload, 'utf8').toString(),
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Requested-With, X-MAUSAM-Request-ID',
     'X-Cyclone-Engine-Version': CYCLONE_ENGINE_VERSION,
     ...customHeaders,
   };
@@ -1303,6 +1305,16 @@ export class CycloneIngestionService {
   private archiveCache: ArchiveCacheEntry | null = null;
   private readonly CACHE_TTL_MS = 60 * 1000; // 60s
   private readonly STALE_TTL_MS = 15 * 60 * 1000; // 15 mins
+  private readonly TOTAL_INGESTION_BUDGET_MS = 8500;
+  private readonly PROVIDER_TIMEOUT_MS = 3500;
+
+  private ingestionStatus: 'IDLE' | 'RUNNING' | 'COMPLETE' | 'FAILED' = 'IDLE';
+  private lastIngestionDurationMs = 0;
+  private lastKnownProviderHealth: CyclonePayload['providerHealth'] | null = null;
+  private lastVerifiedCycloneStatus: VerificationStatus = 'UNAVAILABLE';
+  private lastVerifiedAlertStatus: VerificationStatus = 'UNAVAILABLE';
+  private lastVerifiedNoActiveCyclone = false;
+  private lastDataStatus: CycloneFeedState = 'UNAVAILABLE';
 
   private rsmcUrl = 'https://rsmcnewdelhi.imd.gov.in';
 
@@ -1340,6 +1352,13 @@ export class CycloneIngestionService {
     this.lastVerifiedSync = null;
     this.rssCache = {};
     this.archiveCache = null;
+    this.ingestionStatus = 'IDLE';
+    this.lastIngestionDurationMs = 0;
+    this.lastKnownProviderHealth = null;
+    this.lastVerifiedCycloneStatus = 'UNAVAILABLE';
+    this.lastVerifiedAlertStatus = 'UNAVAILABLE';
+    this.lastVerifiedNoActiveCyclone = false;
+    this.lastDataStatus = 'UNAVAILABLE';
     this.lastSuccessfulByProvider = {
       imdCyclone: null,
       imdWarnings: null,
@@ -1357,14 +1376,104 @@ export class CycloneIngestionService {
     };
   }
 
-  public async getCyclonePayload(forceRefresh = false): Promise<CyclonePayload> {
+  /**
+   * Fast, zero-upstream-fetch health snapshot for GET /api/cyclone?mode=health.
+   */
+  public getFastHealthSnapshot(requestId?: string): CycloneGatewayHealthResponse {
+    const checkedAt = new Date().toISOString();
+    const cacheMeta = this.getCacheMeta();
+    const providers: CyclonePayload['providerHealth'] = this.lastKnownProviderHealth || {
+      imdCyclone: {
+        name: 'RSMC',
+        status: 'UNKNOWN',
+        latencyMs: null,
+        lastFetch: null,
+        lastSuccessfulFetch: this.lastSuccessfulByProvider.imdCyclone,
+        error: null,
+      },
+      imdWarnings: {
+        name: 'IMD CAP',
+        status: 'UNKNOWN',
+        latencyMs: null,
+        lastFetch: null,
+        lastSuccessfulFetch: this.lastSuccessfulByProvider.imdWarnings,
+        error: null,
+      },
+      sachet: {
+        name: 'SACHET',
+        status: 'UNKNOWN',
+        latencyMs: null,
+        lastFetch: null,
+        lastSuccessfulFetch: this.lastSuccessfulByProvider.sachet,
+        error: null,
+      },
+      imdArchive: {
+        name: 'IMD Archive',
+        status: 'UNKNOWN',
+        latencyMs: null,
+        lastFetch: null,
+        lastSuccessfulFetch: this.lastSuccessfulByProvider.imdArchive,
+        error: null,
+      },
+    };
+
+    const status: CycloneFeedState = this.cachedPayload
+      ? this.lastDataStatus === 'LIVE' && Date.now() - this.lastFetchTime < this.CACHE_TTL_MS
+        ? 'LIVE'
+        : 'CACHED'
+      : this.lastDataStatus;
+
+    return {
+      apiGatewayReachable: true,
+      gatewayStatus: 'LIVE',
+      gateway: {
+        status: 'LIVE',
+        checkedAt,
+        ...(requestId ? { requestId } : {}),
+      },
+      ingestion: {
+        status: this.ingestionStatus,
+        lastDurationMs: this.lastIngestionDurationMs,
+      },
+      cache: {
+        available: cacheMeta.staleCacheAvailable,
+        lastVerifiedAt: cacheMeta.lastVerifiedSync,
+      },
+      status,
+      verifiedCycloneStatus: this.lastVerifiedCycloneStatus,
+      verifiedAlertStatus: this.lastVerifiedAlertStatus,
+      verifiedNoActiveCyclone: this.lastVerifiedNoActiveCyclone,
+      cacheAvailable: cacheMeta.staleCacheAvailable,
+      cacheLastVerifiedAt: cacheMeta.lastVerifiedSync,
+      lastVerifiedSync: cacheMeta.lastVerifiedSync,
+      staleCacheAvailable: cacheMeta.staleCacheAvailable,
+      checkedAt,
+      providers,
+      imdCyclone: providers.imdCyclone,
+      imdWarnings: providers.imdWarnings,
+      sachet: providers.sachet,
+      imdArchive: providers.imdArchive,
+      ...(requestId ? { requestId } : {}),
+    };
+  }
+
+  public async getCyclonePayload(forceRefresh = false, requestId?: string): Promise<CyclonePayload> {
     const now = Date.now();
     if (!forceRefresh && this.cachedPayload && now - this.lastFetchTime < this.CACHE_TTL_MS) {
       return this.cachedPayload;
     }
 
+    const startedAt = Date.now();
+    this.ingestionStatus = 'RUNNING';
     try {
-      const payload = await this.ingestLiveCycloneData(forceRefresh);
+      const payload = await this.ingestLiveCycloneData(forceRefresh, requestId);
+      this.lastIngestionDurationMs = Date.now() - startedAt;
+      this.ingestionStatus = 'COMPLETE';
+      this.lastKnownProviderHealth = payload.providerHealth;
+      this.lastVerifiedCycloneStatus = payload.verifiedCycloneStatus || 'UNAVAILABLE';
+      this.lastVerifiedAlertStatus = payload.verifiedAlertStatus || 'UNAVAILABLE';
+      this.lastVerifiedNoActiveCyclone = Boolean(payload.verifiedNoActiveCyclone);
+
       const anyLive =
         payload.providerHealth.imdCyclone.status === 'LIVE' ||
         payload.providerHealth.imdWarnings.status === 'LIVE' ||
@@ -1375,26 +1484,38 @@ export class CycloneIngestionService {
         this.cachedPayload = payload;
         this.lastFetchTime = now;
         this.lastVerifiedSync = payload.lastSync;
+        this.lastDataStatus = 'LIVE';
         return payload;
       }
 
       if (this.cachedPayload && now - this.lastFetchTime < this.STALE_TTL_MS) {
+        this.lastDataStatus = 'CACHED';
         return this.buildCachedFallbackPayload(payload.providerHealth);
       }
 
+      this.lastDataStatus = payload.dataStatus || 'UNAVAILABLE';
       return payload;
     } catch (err: unknown) {
+      this.lastIngestionDurationMs = Date.now() - startedAt;
+      this.ingestionStatus = 'FAILED';
       if (this.cachedPayload && now - this.lastFetchTime < this.STALE_TTL_MS) {
+        this.lastDataStatus = 'CACHED';
         return this.buildCachedFallbackPayload();
       }
       const errMsg = sanitizeErrorMessage(err, 'Upstream cyclone & bulletin feed unreachable');
+      const health: CyclonePayload['providerHealth'] = {
+        imdCyclone: { name: 'RSMC', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+        imdWarnings: { name: 'IMD CAP', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+        sachet: { name: 'SACHET', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+        imdArchive: { name: 'IMD Archive', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
+      };
+      this.lastKnownProviderHealth = health;
+      this.lastVerifiedCycloneStatus = 'UNAVAILABLE';
+      this.lastVerifiedAlertStatus = 'UNAVAILABLE';
+      this.lastVerifiedNoActiveCyclone = false;
+      this.lastDataStatus = 'UNAVAILABLE';
       return {
-        ...this.buildTruthfulSynopticPayload(new Date().toISOString(), {
-          imdCyclone: { name: 'RSMC', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
-          imdWarnings: { name: 'IMD CAP', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
-          sachet: { name: 'SACHET', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
-          imdArchive: { name: 'IMD Archive', status: 'UNAVAILABLE', latencyMs: null, lastFetch: null, error: errMsg },
-        }),
+        ...this.buildTruthfulSynopticPayload(new Date().toISOString(), health),
         dataStatus: 'UNAVAILABLE',
         dataState: 'UNAVAILABLE',
         verifiedCycloneStatus: 'UNAVAILABLE',
@@ -1440,7 +1561,8 @@ export class CycloneIngestionService {
 
   private async resolveLinkedCapNewestTimestamp(
     items: ParsedCapRssItem[],
-    nowMs = Date.now()
+    nowMs = Date.now(),
+    getRemainingMs?: () => number
   ): Promise<string | null> {
     const capLinks = items
       .map((item) => item.link?.trim())
@@ -1454,7 +1576,9 @@ export class CycloneIngestionService {
     let newestIso: string | null = null;
 
     for (const link of capLinks) {
-      const capRes = await this.fetchWithTimeout(link, CAP_XML_TIMEOUT_MS, {
+      const rem = getRemainingMs ? getRemainingMs() : CAP_XML_TIMEOUT_MS;
+      if (rem <= 200) break;
+      const capRes = await this.fetchWithTimeout(link, Math.min(2000, rem), {
         accept: 'application/xml, text/xml, */*;q=0.1',
       });
       if (!capRes.ok || !capRes.body) continue;
@@ -1475,7 +1599,8 @@ export class CycloneIngestionService {
     providerKey: 'imdWarnings' | 'sachet',
     sourceNameForItems: string,
     endpoint: string,
-    fetchTimestamp: string
+    fetchTimestamp: string,
+    getRemainingMs?: () => number
   ): Promise<{ health: CycloneProviderHealth; items: ParsedCapRssItem[] }> {
     const sanitizedEndpoint = sanitizeUrl(endpoint);
     const displayName = providerKey === 'sachet' ? 'SACHET' : 'IMD CAP';
@@ -1641,7 +1766,7 @@ export class CycloneIngestionService {
       parsedItems.length > 0 &&
       !validation.isHtml
     ) {
-      const capSentIso = await this.resolveLinkedCapNewestTimestamp(parsedItems, nowMs);
+      const capSentIso = await this.resolveLinkedCapNewestTimestamp(parsedItems, nowMs, getRemainingMs);
       if (capSentIso) {
         const capMs = Date.parse(capSentIso);
         const capAgeHours = Math.max(0, Number(((nowMs - capMs) / (1000 * 60 * 60)).toFixed(1)));
@@ -2099,8 +2224,101 @@ export class CycloneIngestionService {
     return archiveEvalResult;
   }
 
-  private async ingestLiveCycloneData(forceRefresh = false): Promise<CyclonePayload> {
-    const fetchTimestamp = new Date().toISOString();
+  private getCachedArchiveEvaluation(nowMs = Date.now()): ImdArchiveEvaluation {
+    if (this.archiveCache) {
+      const cached = this.archiveCache.evaluation;
+      const issuedAt = cached.record?.issuedAt || cached.health.issuedAt || null;
+      const ageHours = issuedAt
+        ? Math.max(0, Number(((nowMs - Date.parse(issuedAt)) / (1000 * 60 * 60)).toFixed(1)))
+        : cached.health.ageHours ?? null;
+      const cacheFresh = nowMs - this.archiveCache.cachedAtMs < ARCHIVE_CACHE_TTL_MS;
+      const stillFresh =
+        cached.health.status === 'LIVE' &&
+        cacheFresh &&
+        ageHours !== null &&
+        ageHours <= DEFAULT_RSS_MAX_AGE_HOURS;
+
+      if (stillFresh) {
+        return {
+          ...cached,
+          health: {
+            ...cached.health,
+            ageHours,
+          },
+        };
+      }
+      if (cached.health.status === 'LIVE') {
+        return {
+          record: null,
+          system: null,
+          verifiedNoActiveCyclone: false,
+          health: {
+            ...cached.health,
+            status: 'STALE',
+            freshnessStatus: 'STALE',
+            ageHours,
+            error:
+              ageHours !== null && ageHours > DEFAULT_RSS_MAX_AGE_HOURS
+                ? `Cached IMD archive bulletin is stale (${Math.round(ageHours)}h old; max ${DEFAULT_RSS_MAX_AGE_HOURS}h).`
+                : 'Cached IMD archive snapshot expired; refresh via /api/cyclone?mode=archive.',
+          },
+        };
+      }
+      return cached;
+    }
+
+    return {
+      record: null,
+      system: null,
+      verifiedNoActiveCyclone: false,
+      health: {
+        name: 'IMD Archive',
+        status: 'UNAVAILABLE',
+        latencyMs: null,
+        lastFetch: null,
+        lastSuccessfulFetch: this.lastSuccessfulByProvider.imdArchive,
+        httpStatus: null,
+        endpoint: sanitizeUrl(this.getImdArchiveUrl()),
+        freshnessStatus: 'UNAVAILABLE',
+        freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+        error: 'Archive bulletin refresh is decoupled from bundle requests (/api/cyclone?mode=archive).',
+      },
+    };
+  }
+
+  private async ingestLiveCycloneData(
+    _forceRefresh = false,
+    requestId?: string
+  ): Promise<CyclonePayload> {
+    const startedAt = Date.now();
+    const fetchTimestamp = new Date(startedAt).toISOString();
+    const remaining = () =>
+      Math.max(0, this.TOTAL_INGESTION_BUDGET_MS - (Date.now() - startedAt));
+    const boundedFetch = (
+      url: string,
+      options: {
+        etag?: string | null;
+        lastModified?: string | null;
+        accept?: string;
+      } = {}
+    ): Promise<UpstreamFetchResult> => {
+      const rem = remaining();
+      if (rem <= 100) {
+        return Promise.resolve({
+          ok: false,
+          status: 0,
+          body: '',
+          latencyMs: null,
+          contentType: null,
+          finalUrl: sanitizeUrl(url),
+          bodyPrefix: null,
+          retryCount: 0,
+          error: 'TIME_BUDGET_EXCEEDED: skipped request to honor total 8.5s ingestion budget.',
+        });
+      }
+      return this.fetchWithTimeout(url, Math.min(this.PROVIDER_TIMEOUT_MS, rem), options);
+    };
+
     const useAuthApi = isImdApiConfigured();
     const imdCapRssUrl = this.getImdCapRssUrl();
     const sachetRssUrl = this.getSachetRssUrl();
@@ -2109,37 +2327,66 @@ export class CycloneIngestionService {
     let liveSystems: WeatherSystemEvent[] = [];
     const parsedCapItems: ParsedCapRssItem[] = [];
 
-    // Probe all official sources independently so one outage never blocks another valid source.
-    const [rsmcRes, imdCapRes, sachetRes, archiveRes] = await Promise.allSettled([
-      this.fetchWithTimeout(this.rsmcUrl, 8000, {
-        accept: 'application/rss+xml, application/xml, text/xml, text/html;q=0.5, */*;q=0.1',
+    const authApiPromise: Promise<{ systems: WeatherSystemEvent[]; latencyMs: number } | null> =
+      useAuthApi
+        ? (async () => {
+            const rem = remaining();
+            if (rem <= 100) {
+              throw new Error('TIME_BUDGET_EXCEEDED: skipped authenticated IMD API.');
+            }
+            const timeoutMs = Math.min(this.PROVIDER_TIMEOUT_MS, rem);
+            const authStart = Date.now();
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            try {
+              const fetched = await Promise.race([
+                imdApiProvider.fetchSystems(),
+                new Promise<never>((_, reject) => {
+                  timer = setTimeout(
+                    () => reject(new Error(`Timed out after ${timeoutMs}ms`)),
+                    timeoutMs
+                  );
+                }),
+              ]);
+              if (!Array.isArray(fetched)) {
+                throw new Error('IMD structured API returned an invalid response shape');
+              }
+              return {
+                systems: fetched as WeatherSystemEvent[],
+                latencyMs: Math.max(1, Date.now() - authStart),
+              };
+            } finally {
+              if (timer) clearTimeout(timer);
+            }
+          })()
+        : Promise.resolve(null);
+
+    // Launch all independent providers concurrently under a single bounded budget.
+    // Slow IMD archive PDF scraping is intentionally decoupled into ?mode=archive.
+    const [rsmcRes, imdCapRes, sachetRes, authRes] = await Promise.allSettled([
+      boundedFetch(this.rsmcUrl, {
+        accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8, */*;q=0.5',
       }),
-      this.fetchWithTimeout(imdCapRssUrl, 8000, {
+      boundedFetch(imdCapRssUrl, {
         etag: this.rssCache.imdWarnings?.etag,
         lastModified: this.rssCache.imdWarnings?.lastModified,
         accept: 'application/rss+xml, application/xml, text/xml, */*',
       }),
-      this.fetchWithTimeout(sachetRssUrl, 8000, {
+      boundedFetch(sachetRssUrl, {
         etag: this.rssCache.sachet?.etag,
         lastModified: this.rssCache.sachet?.lastModified,
         accept: 'application/rss+xml, application/xml, text/xml, */*',
       }),
-      this.fetchImdBulletinArchive(fetchTimestamp, Date.now(), forceRefresh),
+      authApiPromise,
     ]);
 
     if (useAuthApi) {
-      const startTime = Date.now();
-      try {
-        const fetched = await imdApiProvider.fetchSystems();
-        if (!Array.isArray(fetched)) {
-          throw new Error('IMD structured API returned an invalid response shape');
-        }
-        liveSystems = fetched as WeatherSystemEvent[];
+      if (authRes.status === 'fulfilled' && authRes.value) {
+        liveSystems = authRes.value.systems;
         this.lastSuccessfulByProvider.imdCyclone = fetchTimestamp;
         imdCycloneHealth = {
           name: 'RSMC',
           status: 'LIVE',
-          latencyMs: Math.max(1, Date.now() - startTime),
+          latencyMs: authRes.value.latencyMs,
           lastFetch: fetchTimestamp,
           lastSuccessfulFetch: fetchTimestamp,
           httpStatus: 200,
@@ -2150,7 +2397,8 @@ export class CycloneIngestionService {
           freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
           error: null,
         };
-      } catch (err: unknown) {
+      } else {
+        const err = authRes.status === 'rejected' ? authRes.reason : 'IMD API unreachable';
         imdCycloneHealth = {
           name: 'RSMC',
           status: 'UNAVAILABLE',
@@ -2211,7 +2459,8 @@ export class CycloneIngestionService {
         'imdWarnings',
         'IMD CAP RSS',
         imdCapRssUrl,
-        fetchTimestamp
+        fetchTimestamp,
+        remaining
       ),
       this.evaluateRssFeedResult(
         sachetRes,
@@ -2219,34 +2468,33 @@ export class CycloneIngestionService {
         'sachet',
         'NDMA SACHET CAP RSS',
         sachetRssUrl,
-        fetchTimestamp
+        fetchTimestamp,
+        remaining
       ),
     ]);
+    const archiveEval = this.getCachedArchiveEvaluation(Date.now());
     const imdWarningsHealth = imdCapEval.health;
     parsedCapItems.push(...imdCapEval.items);
     const sachetHealth = sachetEval.health;
     parsedCapItems.push(...sachetEval.items);
 
-    const archiveEval: ImdArchiveEvaluation =
-      archiveRes.status === 'fulfilled'
-        ? archiveRes.value
-        : {
-            record: null,
-            system: null,
-            verifiedNoActiveCyclone: false,
-            health: {
-              name: 'IMD Archive',
-              status: 'UNAVAILABLE',
-              latencyMs: null,
-              lastFetch: null,
-              lastSuccessfulFetch: this.lastSuccessfulByProvider.imdArchive,
-              httpStatus: null,
-              endpoint: sanitizeUrl(this.getImdArchiveUrl()),
-              freshnessStatus: 'UNAVAILABLE',
-              freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
-              error: sanitizeErrorMessage(archiveRes.reason, 'IMD bulletin archive unreachable'),
-            },
-          };
+    const totalMs = Date.now() - startedAt;
+    if (process.env.NODE_ENV !== 'test') {
+      console.info(
+        JSON.stringify({
+          event: 'cyclone_ingestion_complete',
+          requestId: requestId || null,
+          durationMs: totalMs,
+          budgetMs: this.TOTAL_INGESTION_BUDGET_MS,
+          providers: {
+            rsmc: { status: imdCycloneHealth.status, latencyMs: imdCycloneHealth.latencyMs },
+            imdCap: { status: imdWarningsHealth.status, latencyMs: imdWarningsHealth.latencyMs },
+            sachet: { status: sachetHealth.status, latencyMs: sachetHealth.latencyMs },
+            imdArchive: { status: archiveEval.health.status, cached: Boolean(this.archiveCache) },
+          },
+        })
+      );
+    }
 
     if (archiveEval.system) {
       liveSystems.push(archiveEval.system);
@@ -2434,7 +2682,7 @@ export class CycloneIngestionService {
 
   private async fetchWithTimeout(
     url: string,
-    timeoutMs = 8000,
+    timeoutMs = 4500,
     options: {
       etag?: string | null;
       lastModified?: string | null;
@@ -2442,6 +2690,20 @@ export class CycloneIngestionService {
       retryTransientOnce?: boolean;
     } = {}
   ): Promise<UpstreamFetchResult> {
+    if (timeoutMs <= 0) {
+      return {
+        ok: false,
+        status: 0,
+        body: '',
+        latencyMs: 0,
+        contentType: null,
+        finalUrl: sanitizeUrl(url),
+        bodyPrefix: null,
+        retryCount: 0,
+        error: 'TIME_BUDGET_EXCEEDED: no remaining request budget.',
+      };
+    }
+
     const maxAttempts = options.retryTransientOnce ? 2 : 1;
     let lastResult: UpstreamFetchResult | null = null;
 
@@ -2453,76 +2715,95 @@ export class CycloneIngestionService {
 
       const start = Date.now();
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let didTimeout = false;
+      let rejectAbort: ((reason: Error) => void) | null = null;
+      const abortPromise = new Promise<never>((_, reject) => {
+        rejectAbort = reject;
+      });
+      const timer = setTimeout(() => {
+        didTimeout = true;
+        controller.abort();
+        if (rejectAbort) {
+          const timeoutErr = new Error(`Timed out after ${timeoutMs}ms`);
+          timeoutErr.name = 'AbortError';
+          rejectAbort(timeoutErr);
+        }
+      }, timeoutMs);
 
       const headers: Record<string, string> = {
         'User-Agent': 'MAUSAM-Atmospheric-Intelligence/1.0 (+https://mausamgovt.vercel.app)',
-        Accept: options.accept || 'application/rss+xml, application/xml, text/xml, */*',
+        Accept:
+          options.accept ||
+          'application/rss+xml, application/atom+xml, application/xml, text/xml, text/html;q=0.8, */*;q=0.5',
       };
       if (options.etag) headers['If-None-Match'] = options.etag;
       if (options.lastModified) headers['If-Modified-Since'] = options.lastModified;
 
       try {
-        const res = await fetch(url, {
-          method: 'GET',
-          redirect: 'follow',
-          headers,
-          signal: controller.signal,
-        });
+        const result = await Promise.race([
+          (async (): Promise<UpstreamFetchResult> => {
+            const res = await fetch(url, {
+              method: 'GET',
+              redirect: 'follow',
+              headers,
+              signal: controller.signal,
+            });
 
-        clearTimeout(timer);
-        const latencyMs = Date.now() - start;
-        const contentType = res.headers?.get?.('content-type') || null;
-        const etag = res.headers?.get?.('etag') || null;
-        const lastModified = res.headers?.get?.('last-modified') || null;
-        const finalUrl = sanitizeUrl(res.url || url);
+            const contentType = res.headers?.get?.('content-type') || null;
+            const etag = res.headers?.get?.('etag') || null;
+            const lastModified = res.headers?.get?.('last-modified') || null;
+            const finalUrl = sanitizeUrl(res.url || url);
 
-        if (res.status === 304) {
-          return {
-            ok: false,
-            status: 304,
-            body: '',
-            latencyMs,
-            contentType,
-            finalUrl,
-            etag,
-            lastModified,
-            notModified: true,
-            bodyPrefix: null,
-            retryCount: attempt,
-            error: null,
-          };
-        }
+            if (res.status === 304) {
+              return {
+                ok: false,
+                status: 304,
+                body: '',
+                latencyMs: Date.now() - start,
+                contentType,
+                finalUrl,
+                etag,
+                lastModified,
+                notModified: true,
+                bodyPrefix: null,
+                retryCount: attempt,
+                error: null,
+              };
+            }
 
-        const text = await res.text();
-        const result: UpstreamFetchResult = {
-          ok: res.ok,
-          status: res.status,
-          body: text,
-          latencyMs,
-          contentType,
-          finalUrl,
-          etag,
-          lastModified,
-          bodyPrefix: sanitizeBodyPrefix(text),
-          retryCount: attempt,
-          error: res.ok
-            ? null
-            : sanitizeErrorMessage(
-                `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`,
-                'HTTP error'
-              ),
-        };
+            // IMPORTANT: keep the abort timer active while reading the body so stalls abort too.
+            const text = await res.text();
+            return {
+              ok: res.ok,
+              status: res.status,
+              body: text,
+              latencyMs: Date.now() - start,
+              contentType,
+              finalUrl,
+              etag,
+              lastModified,
+              bodyPrefix: sanitizeBodyPrefix(text),
+              retryCount: attempt,
+              error: res.ok
+                ? null
+                : sanitizeErrorMessage(
+                    `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`,
+                    'HTTP error'
+                  ),
+            };
+          })(),
+          abortPromise,
+        ]);
 
-        // Retry ONCE only on 5xx transient errors; never retry on 4xx.
-        if (!res.ok && res.status >= 500 && attempt + 1 < maxAttempts) {
+        // Retry ONCE only on 5xx transient errors when explicitly opted in; never retry on 4xx.
+        if (!result.ok && result.status >= 500 && attempt + 1 < maxAttempts) {
           lastResult = result;
           continue;
         }
         return result;
       } catch (err: unknown) {
-        clearTimeout(timer);
         const isAbort =
+          didTimeout ||
           (err instanceof Error && err.name === 'AbortError') ||
           (typeof DOMException !== 'undefined' &&
             err instanceof DOMException &&
@@ -2531,9 +2812,9 @@ export class CycloneIngestionService {
           ok: false,
           status: 0,
           body: '',
-          latencyMs: null,
+          latencyMs: Date.now() - start,
           contentType: null,
-          finalUrl: null,
+          finalUrl: sanitizeUrl(url),
           bodyPrefix: null,
           retryCount: attempt,
           error: isAbort
@@ -2544,6 +2825,8 @@ export class CycloneIngestionService {
           continue;
         }
         return lastResult;
+      } finally {
+        clearTimeout(timer);
       }
     }
 
@@ -2569,8 +2852,6 @@ export class CycloneIngestionService {
         signal: controller.signal,
       });
 
-      clearTimeout(timer);
-      const latencyMs = Date.now() - start;
       const contentType = res.headers?.get?.('content-type') || null;
       const finalUrl = sanitizeUrl(res.url || url);
 
@@ -2579,7 +2860,7 @@ export class CycloneIngestionService {
           ok: false,
           status: res.status,
           data: null,
-          latencyMs,
+          latencyMs: Date.now() - start,
           contentType,
           finalUrl,
           error: sanitizeErrorMessage(
@@ -2590,6 +2871,7 @@ export class CycloneIngestionService {
       }
 
       const arrayBuf = await res.arrayBuffer();
+      const latencyMs = Date.now() - start;
       if (arrayBuf.byteLength > MAX_PDF_BYTES) {
         return {
           ok: false,
@@ -2612,7 +2894,6 @@ export class CycloneIngestionService {
         error: null,
       };
     } catch (err: unknown) {
-      clearTimeout(timer);
       const isAbort =
         (err instanceof Error && err.name === 'AbortError') ||
         (typeof DOMException !== 'undefined' &&
@@ -2629,6 +2910,8 @@ export class CycloneIngestionService {
           ? `PDF request timed out after ${timeoutMs}ms`
           : sanitizeErrorMessage(err, 'PDF download failed'),
       };
+    } finally {
+      clearTimeout(timer);
     }
   }
 }
@@ -2652,12 +2935,74 @@ export default async function cycloneHandler(req: any, res: any) {
     );
   }
 
+  const rawRequestId =
+    (typeof req.headers?.['x-mausam-request-id'] === 'string' &&
+      req.headers['x-mausam-request-id']) ||
+    (typeof req.headers?.get === 'function' && req.headers.get('x-mausam-request-id')) ||
+    '';
+  const requestId =
+    rawRequestId.replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 64) ||
+    `ms-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
   const query = parseQuery(req);
   const mode = (query.mode || 'bundle').toString().toLowerCase();
   const force = query.force === '1' || query.refresh === 'true';
 
+  // Fast health endpoint: NEVER invokes ingestLiveCycloneData() or external upstream fetches.
+  if (mode === 'health') {
+    const snapshot = cycloneIngestionService.getFastHealthSnapshot(requestId);
+    return sendJson(res, 200, snapshot, {
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'X-MAUSAM-Request-ID': requestId,
+    });
+  }
+
+  // Dedicated archive refresh endpoint: isolated from synchronous bundle requests.
+  if (mode === 'archive') {
+    try {
+      const evalResult = await cycloneIngestionService.fetchImdBulletinArchive(
+        new Date().toISOString(),
+        Date.now(),
+        force
+      );
+      return sendJson(
+        res,
+        200,
+        {
+          status: evalResult.health.status,
+          verifiedNoActiveCyclone: evalResult.verifiedNoActiveCyclone,
+          hasSystem: Boolean(evalResult.system),
+          system: evalResult.system,
+          health: evalResult.health,
+          requestId,
+        },
+        {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'X-MAUSAM-Request-ID': requestId,
+        }
+      );
+    } catch (err: unknown) {
+      return sendJson(
+        res,
+        200,
+        {
+          status: 'UNAVAILABLE',
+          verifiedNoActiveCyclone: false,
+          hasSystem: false,
+          system: null,
+          error: sanitizeErrorMessage(err, 'IMD archive refresh failed'),
+          requestId,
+        },
+        {
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'X-MAUSAM-Request-ID': requestId,
+        }
+      );
+    }
+  }
+
   try {
-    const payload = await cycloneIngestionService.getCyclonePayload(force);
+    const payload = await cycloneIngestionService.getCyclonePayload(force, requestId);
     const cacheHeader =
       force || payload.dataStatus !== 'LIVE'
         ? 'no-cache, no-store, must-revalidate'
@@ -2674,7 +3019,10 @@ export default async function cycloneHandler(req: any, res: any) {
               status: 'DATA_UNAVAILABLE',
               message: 'Live cyclone bulletin could not be verified from upstream RSMC/IMD/SACHET servers.',
             },
-            { 'Cache-Control': 'no-cache, no-store, must-revalidate' }
+            {
+              'Cache-Control': 'no-cache, no-store, must-revalidate',
+              'X-MAUSAM-Request-ID': requestId,
+            }
           );
         }
         const active = payload.systems.find((s) => s.status === 'ACTIVE') || null;
@@ -2686,7 +3034,10 @@ export default async function cycloneHandler(req: any, res: any) {
               status: 'DATA_UNAVAILABLE',
               message: 'No active cyclone bulletin verified. Alert feed alone does not confirm an all-clear.',
             },
-            { 'Cache-Control': 'no-cache, no-store, must-revalidate' }
+            {
+              'Cache-Control': 'no-cache, no-store, must-revalidate',
+              'X-MAUSAM-Request-ID': requestId,
+            }
           );
         }
         return sendJson(
@@ -2696,7 +3047,7 @@ export default async function cycloneHandler(req: any, res: any) {
             status: 'NO_ACTIVE_SYSTEM',
             message: 'No active cyclonic disturbance in Indian seas',
           },
-          { 'Cache-Control': cacheHeader }
+          { 'Cache-Control': cacheHeader, 'X-MAUSAM-Request-ID': requestId }
         );
       }
 
@@ -2704,42 +3055,15 @@ export default async function cycloneHandler(req: any, res: any) {
       case 'states': {
         return sendJson(res, 200, payload.regionalWarnings, {
           'Cache-Control': cacheHeader,
+          'X-MAUSAM-Request-ID': requestId,
         });
-      }
-
-      case 'health': {
-        const cacheMeta = cycloneIngestionService.getCacheMeta();
-        return sendJson(
-          res,
-          200,
-          {
-            apiGatewayReachable: true,
-            gatewayStatus: 'LIVE',
-            status: payload.dataStatus || payload.dataState || 'UNAVAILABLE',
-            verifiedCycloneStatus: payload.verifiedCycloneStatus || 'UNAVAILABLE',
-            verifiedAlertStatus: payload.verifiedAlertStatus || 'UNAVAILABLE',
-            verifiedNoActiveCyclone: Boolean(payload.verifiedNoActiveCyclone),
-            cacheAvailable: cacheMeta.staleCacheAvailable,
-            cacheLastVerifiedAt: cacheMeta.lastVerifiedSync,
-            lastVerifiedSync: cacheMeta.lastVerifiedSync,
-            staleCacheAvailable: cacheMeta.staleCacheAvailable,
-            checkedAt: new Date().toISOString(),
-            providers: payload.providerHealth,
-            imdCyclone: payload.providerHealth.imdCyclone,
-            imdWarnings: payload.providerHealth.imdWarnings,
-            sachet: payload.providerHealth.sachet,
-            imdArchive: payload.providerHealth.imdArchive,
-          },
-          {
-            'Cache-Control': 'no-cache, no-store, must-revalidate',
-          }
-        );
       }
 
       case 'bundle':
       default: {
         return sendJson(res, 200, payload, {
           'Cache-Control': cacheHeader,
+          'X-MAUSAM-Request-ID': requestId,
         });
       }
     }
@@ -2750,8 +3074,12 @@ export default async function cycloneHandler(req: any, res: any) {
       {
         error: sanitizeErrorMessage(err, 'Cyclone service failure'),
         status: 'ERROR',
+        requestId,
       },
-      { 'Cache-Control': 'no-cache, no-store, must-revalidate' }
+      {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'X-MAUSAM-Request-ID': requestId,
+      }
     );
   }
 }

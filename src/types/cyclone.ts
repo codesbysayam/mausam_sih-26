@@ -42,7 +42,8 @@ export type SourceStatus =
   | 'RECENT'
   | 'STALE'
   | 'UNAVAILABLE'
-  | 'ERROR';
+  | 'ERROR'
+  | 'UNKNOWN';
 
 export interface WeatherSystemForecastPoint {
   time: string;
@@ -179,6 +180,19 @@ export interface CycloneGatewayHealthResponse {
   apiGatewayReachable: boolean;
   status: CycloneFeedState;
   gatewayStatus?: 'LIVE' | 'ERROR';
+  gateway?: {
+    status: 'LIVE' | 'ERROR';
+    checkedAt: string;
+    requestId?: string;
+  };
+  ingestion?: {
+    status: 'IDLE' | 'RUNNING' | 'COMPLETE' | 'FAILED';
+    lastDurationMs: number;
+  };
+  cache?: {
+    available: boolean;
+    lastVerifiedAt: string | null;
+  };
   verifiedCycloneStatus?: VerificationStatus;
   verifiedAlertStatus?: VerificationStatus;
   verifiedNoActiveCyclone?: boolean;
@@ -192,6 +206,7 @@ export interface CycloneGatewayHealthResponse {
   imdWarnings?: CycloneProviderHealth;
   sachet?: CycloneProviderHealth;
   imdArchive?: CycloneProviderHealth;
+  requestId?: string;
   error?: string | null;
 }
 

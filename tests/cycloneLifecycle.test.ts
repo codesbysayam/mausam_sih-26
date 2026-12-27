@@ -829,8 +829,10 @@ test('24. Cyclone failover & archive recovery patch — all 14 regression checks
       return new Response('Service Unavailable', { status: 503 });
     }) as typeof fetch;
 
+    const r1Bundle = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r1Bundle);
     const r1 = createMockRes();
-    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health&force=1', query: { mode: 'health', force: '1' } }, r1);
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health', query: { mode: 'health' } }, r1);
     const h1 = r1.getJson();
     assert.equal(h1.gatewayStatus, 'LIVE');
     assert.equal(h1.providers.sachet.status, 'UNAVAILABLE');
@@ -868,8 +870,10 @@ test('24. Cyclone failover & archive recovery patch — all 14 regression checks
       return new Response('Offline', { status: 503 });
     }) as typeof fetch;
 
+    const r2Bundle = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r2Bundle);
     const r2 = createMockRes();
-    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health&force=1', query: { mode: 'health', force: '1' } }, r2);
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health', query: { mode: 'health' } }, r2);
     const h2 = r2.getJson();
     assert.equal(h2.providers.sachet.status, 'LIVE');
     assert.equal(h2.providers.sachet.finalUrl, redirectedSachetUrl);
@@ -901,6 +905,11 @@ test('24. Cyclone failover & archive recovery patch — all 14 regression checks
       return new Response('Offline', { status: 503 });
     }) as typeof fetch;
 
+    // Refresh archive via dedicated ?mode=archive endpoint, then verify ?mode=bundle reuses it without blocking
+    const r5Arch = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=archive&force=1', query: { mode: 'archive', force: '1' } }, r5Arch);
+    assert.equal(r5Arch.getJson().status, 'LIVE');
+
     const r5 = createMockRes();
     await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r5);
     const b5 = r5.getJson();
@@ -913,6 +922,9 @@ test('24. Cyclone failover & archive recovery patch — all 14 regression checks
 
     // (11) Cached payload remains CACHED with original verified timestamp during subsequent outage
     const originalSync = b5.lastSync;
+    if ((cycloneIngestionService as any).archiveCache) {
+      (cycloneIngestionService as any).archiveCache.cachedAtMs = Date.now() - 6 * 60 * 1000;
+    }
     globalThis.fetch = (async () => new Response('Down', { status: 503 })) as typeof fetch;
     const r11 = createMockRes();
     await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r11);
@@ -1015,8 +1027,14 @@ test('24. Cyclone failover & archive recovery patch — all 14 regression checks
       return new Response('Offline', { status: 503 });
     }) as typeof fetch;
 
+    const r9Arch = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=archive&force=1', query: { mode: 'archive', force: '1' } }, r9Arch);
+    assert.equal(r9Arch.getJson().status, 'LIVE');
+
+    const r9Bundle = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r9Bundle);
     const r9 = createMockRes();
-    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health&force=1', query: { mode: 'health', force: '1' } }, r9);
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health', query: { mode: 'health' } }, r9);
     const h9 = r9.getJson();
     assert.equal(h9.verifiedCycloneStatus, 'LIVE');
     assert.equal(h9.verifiedNoActiveCyclone, true);
@@ -1181,8 +1199,10 @@ test('25. Item-level RSS freshness, linked CAP <sent>, ETag/304, bodyPrefix & ar
       return new Response('Offline', { status: 503 });
     }) as typeof fetch;
 
+    const rCapBundle = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, rCapBundle);
     const rCap = createMockRes();
-    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health&force=1', query: { mode: 'health', force: '1' } }, rCap);
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health', query: { mode: 'health' } }, rCap);
     const hCap = rCap.getJson();
     assert.equal(fetchedEvilCap, false, 'Untrusted CAP XML host must never be fetched');
     assert.equal(fetchedOfficialCap, true, 'Allowlisted CAP XML link must be fetched for missing pubDate');
@@ -1206,8 +1226,10 @@ test('25. Item-level RSS freshness, linked CAP <sent>, ETag/304, bodyPrefix & ar
       return new Response('Offline', { status: 503 });
     }) as typeof fetch;
 
+    const r304Bundle = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r304Bundle);
     const r304 = createMockRes();
-    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health&force=1', query: { mode: 'health', force: '1' } }, r304);
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=health', query: { mode: 'health' } }, r304);
     const h304 = r304.getJson();
     assert.equal(capturedIfNoneMatch, '"imd-v1"', 'Conditional request must send If-None-Match');
     assert.equal(h304.providers.imdWarnings.httpStatus, 304);
@@ -1286,6 +1308,291 @@ test('25. Item-level RSS freshness, linked CAP <sent>, ETag/304, bodyPrefix & ar
     assert.equal(arch404.health.httpStatus, 404);
     assert.equal(arch404.health.retryCount, 0);
   } finally {
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = originalFetch;
+    console.warn = originalWarn;
+  }
+});
+
+test('26. Gateway timeout protection, body-stall abort, 8.5s budget, fast health & error classification (12 checks)', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  const originalImdKey = process.env.IMD_API_KEY;
+  const originalImdUrl = process.env.IMD_API_URL;
+  console.warn = () => {};
+
+  const nowIso = new Date().toISOString();
+  const freshValidRss = `<?xml version="1.0" encoding="UTF-8"?>
+    <rss version="2.0"><channel><title>Official CAP</title><pubDate>${nowIso}</pubDate>
+    <item><title>Heavy Rain Alert</title><description>Heavy rain expected.</description><pubDate>${nowIso}</pubDate></item>
+    </channel></rss>`;
+
+  try {
+    // (1) fetch() resolves headers but response.text() never resolves -> aborts within configured timeout
+    globalThis.fetch = (async () =>
+      ({
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        url: 'https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml',
+        headers: new Headers({ 'content-type': 'application/rss+xml' }),
+        text: () => new Promise<string>(() => {}),
+      }) as unknown as Response) as typeof fetch;
+
+    const stallStart = Date.now();
+    const stallRes = await (cycloneIngestionService as any).fetchWithTimeout(
+      'https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml',
+      150
+    );
+    const stallElapsed = Date.now() - stallStart;
+    assert.equal(stallRes.ok, false);
+    assert.equal(stallRes.status, 0);
+    assert.match(stallRes.error || '', /timed out/i);
+    assert.ok(stallElapsed < 1000, `Stalled body read must abort quickly (took ${stallElapsed}ms)`);
+
+    // (2) fetch() rejects immediately with TypeError('Failed to fetch') -> structured failure, no throw
+    globalThis.fetch = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+    const netFailRes = await (cycloneIngestionService as any).fetchWithTimeout(
+      'https://cap-sources.s3.amazonaws.com/in-imd-en/rss.xml',
+      500
+    );
+    assert.equal(netFailRes.ok, false);
+    assert.equal(netFailRes.status, 0);
+    assert.match(netFailRes.error || '', /Failed to fetch/i);
+
+    // (3) One provider stalls, two respond quickly -> bundle completes within total budget
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('rsmcnewdelhi.imd.gov.in')) {
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        });
+      }
+      return mockResponseWithUrl(
+        freshValidRss,
+        { status: 200, headers: { 'Content-Type': 'application/rss+xml' } },
+        url
+      );
+    }) as typeof fetch;
+
+    const t3 = Date.now();
+    const r3 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r3);
+    const e3 = Date.now() - t3;
+    const b3 = r3.getJson();
+    assert.ok(e3 < 8500, `Bundle must finish within 8.5s budget (took ${e3}ms)`);
+    assert.equal(b3.dataStatus, 'LIVE');
+    assert.equal(b3.providerHealth.imdCyclone.status, 'UNAVAILABLE');
+    assert.equal(b3.providerHealth.imdWarnings.status, 'LIVE');
+    assert.equal(b3.providerHealth.sachet.status, 'LIVE');
+
+    // (4) & (8) All three providers stall with NO cache -> valid JSON UNAVAILABLE within 10s, never NO_ACTIVE_SYSTEM
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    }) as typeof fetch;
+
+    const t4 = Date.now();
+    const r4 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r4);
+    const e4 = Date.now() - t4;
+    const b4 = r4.getJson();
+    assert.ok(e4 < 10000, `All-stalled bundle must return within 10s (took ${e4}ms)`);
+    assert.equal(r4.getStatus(), 200);
+    assert.equal(b4.dataStatus, 'UNAVAILABLE');
+    assert.equal(b4.verifiedNoActiveCyclone, false);
+
+    // mode=active must also return DATA_UNAVAILABLE, never fabricated NO_ACTIVE_SYSTEM
+    const rAct = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=active&force=1', query: { mode: 'active', force: '1' } }, rAct);
+    assert.equal(rAct.getJson().status, 'DATA_UNAVAILABLE');
+
+    // (5) Archive provider is slow/never responds -> bundle does NOT call or wait for archive
+    cycloneIngestionService.resetCache();
+    let archiveCalledByBundle = false;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('cyclone_bulletin_archive.php')) {
+        archiveCalledByBundle = true;
+        return new Promise<Response>(() => {});
+      }
+      return mockResponseWithUrl(
+        freshValidRss,
+        { status: 200, headers: { 'Content-Type': 'application/rss+xml' } },
+        url
+      );
+    }) as typeof fetch;
+
+    const t5 = Date.now();
+    const r5 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r5);
+    assert.equal(archiveCalledByBundle, false, 'Bundle route must NEVER block on archive scraping');
+    assert.ok(Date.now() - t5 < 2000, 'Bundle route must finish promptly when public feeds are fast');
+    assert.equal(r5.getJson().dataStatus, 'LIVE');
+
+    // (6) Authenticated IMD API is slow -> runs concurrently; public providers still resolve inside budget
+    process.env.IMD_API_KEY = 'test-key-never-real';
+    process.env.IMD_API_URL = 'https://mock-imd-api.invalid';
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('mock-imd-api.invalid')) {
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            const err = new Error('aborted');
+            err.name = 'AbortError';
+            reject(err);
+          });
+        });
+      }
+      return mockResponseWithUrl(
+        freshValidRss,
+        { status: 200, headers: { 'Content-Type': 'application/rss+xml' } },
+        url
+      );
+    }) as typeof fetch;
+
+    const t6 = Date.now();
+    const r6 = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, r6);
+    const b6 = r6.getJson();
+    assert.ok(Date.now() - t6 < 8500, 'Slow auth IMD API must stay within total budget');
+    assert.equal(b6.dataStatus, 'LIVE');
+    assert.equal(b6.providerHealth.imdCyclone.status, 'UNAVAILABLE');
+    assert.equal(b6.providerHealth.sachet.status, 'LIVE');
+    delete process.env.IMD_API_KEY;
+    delete process.env.IMD_API_URL;
+
+    // (7) Cached payload exists and providers stall -> returns CACHED with original lastSync timestamp
+    cycloneIngestionService.resetCache();
+    globalThis.fetch = (async (input: RequestInfo | URL) =>
+      mockResponseWithUrl(
+        freshValidRss,
+        { status: 200, headers: { 'Content-Type': 'application/rss+xml' } },
+        String(input)
+      )) as typeof fetch;
+    const rSeed = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, rSeed);
+    const originalVerifiedSync = rSeed.getJson().lastSync;
+
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    }) as typeof fetch;
+    const rCached = createMockRes();
+    await cycloneHandler({ method: 'GET', url: '/api/cyclone?mode=bundle&force=1', query: { mode: 'bundle', force: '1' } }, rCached);
+    const bCached = rCached.getJson();
+    assert.equal(bCached.dataStatus, 'CACHED');
+    assert.equal(bCached.lastSync, originalVerifiedSync);
+
+    // (9) mode=health returns promptly with ZERO upstream fetches (even on cold cache -> UNKNOWN)
+    cycloneIngestionService.resetCache();
+    let healthUpstreamCalls = 0;
+    globalThis.fetch = (async () => {
+      healthUpstreamCalls += 1;
+      return new Response('Should not be called', { status: 500 });
+    }) as typeof fetch;
+
+    const t9 = Date.now();
+    const rHealth = createMockRes();
+    await cycloneHandler(
+      {
+        method: 'GET',
+        url: '/api/cyclone?mode=health',
+        query: { mode: 'health' },
+        headers: { 'x-mausam-request-id': 'req-test-health-1' },
+      },
+      rHealth
+    );
+    const hJson = rHealth.getJson();
+    assert.equal(healthUpstreamCalls, 0, 'mode=health must perform zero upstream fetches');
+    assert.ok(Date.now() - t9 < 250, 'mode=health must respond immediately');
+    assert.equal(hJson.gateway.status, 'LIVE');
+    assert.equal(hJson.gateway.requestId, 'req-test-health-1');
+    assert.equal(hJson.ingestion.status, 'IDLE');
+    assert.equal(hJson.cache.available, false);
+    assert.equal(hJson.providers.imdCyclone.status, 'UNKNOWN');
+
+    // (10) HTTP 200 application/json with provider UNAVAILABLE is classified as upstream outage, NOT gateway timeout
+    const client10 = createFreshService();
+    let capturedReqId = '';
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const hdrs = (init?.headers || {}) as Record<string, string>;
+      capturedReqId = hdrs['X-MAUSAM-Request-ID'] || '';
+      return new Response(JSON.stringify(createValidPayload([], nowIso, 'UNAVAILABLE')), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
+    const p10 = await client10.fetchCycloneData(true);
+    assert.ok(capturedReqId.length > 0, 'Client must send X-MAUSAM-Request-ID header');
+    assert.equal(p10.dataStatus, 'UNAVAILABLE');
+    assert.match(client10.lastFailureMessage, /upstream provider outage/i);
+    assert.doesNotMatch(client10.lastFailureMessage, /gateway timed out|15s/i);
+
+    // (11) HTTP 504 is classified as gateway/function timeout
+    const client11 = createFreshService();
+    globalThis.fetch = (async () =>
+      new Response('Gateway Timeout', { status: 504, statusText: 'Gateway Timeout' })) as typeof fetch;
+    const p11 = await client11.fetchCycloneData(true);
+    assert.equal(p11.dataStatus, 'UNAVAILABLE');
+    assert.match(client11.lastFailureMessage, /HTTP 504.*timeout/i);
+
+    // (12) Timeout timers are always cleared in finally (both success and error paths)
+    const activeTimers = new Set<any>();
+    globalThis.setTimeout = ((fn: (...args: any[]) => void, ms?: number, ...args: any[]) => {
+      const id = originalSetTimeout(() => {
+        activeTimers.delete(id);
+        fn(...args);
+      }, ms);
+      activeTimers.add(id);
+      return id;
+    }) as typeof setTimeout;
+    globalThis.clearTimeout = ((id: any) => {
+      activeTimers.delete(id);
+      originalClearTimeout(id);
+    }) as typeof clearTimeout;
+
+    globalThis.fetch = (async () =>
+      new Response('<rss version="2.0"><channel></channel></rss>', {
+        status: 200,
+        headers: { 'Content-Type': 'application/xml' },
+      })) as typeof fetch;
+    await (cycloneIngestionService as any).fetchWithTimeout('https://example.com/ok', 5000);
+    assert.equal(activeTimers.size, 0, 'Timer must be cleared on successful fetchWithTimeout');
+
+    globalThis.fetch = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+    await (cycloneIngestionService as any).fetchWithTimeout('https://example.com/fail', 5000);
+    assert.equal(activeTimers.size, 0, 'Timer must be cleared on failed fetchWithTimeout');
+  } finally {
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+    if (originalImdKey === undefined) delete process.env.IMD_API_KEY;
+    else process.env.IMD_API_KEY = originalImdKey;
+    if (originalImdUrl === undefined) delete process.env.IMD_API_URL;
+    else process.env.IMD_API_URL = originalImdUrl;
     cycloneIngestionService.resetCache();
     globalThis.fetch = originalFetch;
     console.warn = originalWarn;

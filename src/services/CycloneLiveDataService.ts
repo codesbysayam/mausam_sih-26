@@ -69,7 +69,7 @@ export class CycloneLiveDataService {
   private readonly CACHE_TTL_MS = 5 * 60 * 1000;
   private readonly FAILURE_COOLDOWN_MS = 5 * 60 * 1000;
   private readonly MAX_BACKOFF_MS = 15 * 60 * 1000;
-  private readonly REQUEST_TIMEOUT_MS = 12000;
+  private readonly REQUEST_TIMEOUT_MS = 15000;
 
   private inFlightPromise: Promise<CyclonePayload> | null = null;
   private abortController: AbortController | null = null;
@@ -128,9 +128,16 @@ export class CycloneLiveDataService {
     return url;
   }
 
+  private generateRequestId(): string {
+    if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
+      return globalThis.crypto.randomUUID();
+    }
+    return `ms-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
   private classifyClientError(error: unknown, isTimeout: boolean, isAbort: boolean): string {
     if (isTimeout) {
-      return 'Cyclone request timed out while contacting the MAUSAM API gateway (/api/cyclone).';
+      return 'MAUSAM API gateway (/api/cyclone) timed out (exceeded the 15s client timeout budget).';
     }
     if (isAbort) {
       return 'Cyclone request was cancelled.';
@@ -238,15 +245,16 @@ export class CycloneLiveDataService {
     };
   }
 
-  private logFailureOnce(message: string): void {
+  private logFailureOnce(message: string, requestId?: string): void {
     const now = Date.now();
     if (this.lastWarningTime && now - this.lastWarningTime < this.FAILURE_COOLDOWN_MS) {
       return;
     }
 
     this.lastWarningTime = now;
+    const suffix = requestId ? ` [requestId=${requestId}]` : '';
     console.warn(
-      '[MAUSAM] Cyclone live feed unavailable. Verified live data is not currently available. Using cached data if available.',
+      `[MAUSAM] Cyclone live feed unavailable. Verified live data is not currently available. Using cached data if available.${suffix}`,
       message
     );
   }
@@ -297,6 +305,7 @@ export class CycloneLiveDataService {
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
       let failureState: 'UNAVAILABLE' | 'ERROR' = 'UNAVAILABLE';
       let backoffMs = this.FAILURE_COOLDOWN_MS;
+      const requestId = this.generateRequestId();
 
       try {
         const targetUrl = this.resolveTargetUrl(forceRefresh);
@@ -310,6 +319,7 @@ export class CycloneLiveDataService {
           method: 'GET',
           headers: {
             Accept: 'application/json',
+            'X-MAUSAM-Request-ID': requestId,
           },
           cache: 'no-store',
           signal: controller.signal,
@@ -324,6 +334,13 @@ export class CycloneLiveDataService {
             backoffMs = this.parseRetryAfterMs(response.headers.get('retry-after'));
             throw new Error(
               `Cyclone API gateway rate limited (HTTP 429). Retrying after cooldown.`
+            );
+          } else if (response.status === 502 || response.status === 503 || response.status === 504) {
+            failureState = 'UNAVAILABLE';
+            throw new Error(
+              response.status === 504
+                ? `Cyclone API gateway timed out (HTTP 504 serverless function/gateway timeout).`
+                : `Cyclone API gateway unavailable (HTTP ${response.status} serverless gateway error).`
             );
           } else if (response.status >= 500) {
             failureState = 'UNAVAILABLE';
@@ -365,7 +382,7 @@ export class CycloneLiveDataService {
           this.cooldownUntil = now + this.FAILURE_COOLDOWN_MS;
           this.lastFailureState = 'UNAVAILABLE';
           this.lastFailureMessage = upstreamError;
-          this.logFailureOnce(upstreamError);
+          this.logFailureOnce(upstreamError, requestId);
 
           if (this.cachedPayload) {
             return {
@@ -422,7 +439,7 @@ export class CycloneLiveDataService {
         this.cooldownUntil = now + backoffMs;
         this.lastFailureState = failureState;
 
-        this.logFailureOnce(this.lastFailureMessage);
+        this.logFailureOnce(this.lastFailureMessage, requestId);
 
         return this.getFallbackPayload(failureState, this.lastFailureMessage);
       } finally {
@@ -446,11 +463,15 @@ export class CycloneLiveDataService {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 8000);
     const checkedAt = new Date().toISOString();
+    const requestId = this.generateRequestId();
 
     try {
       const response = await fetch(this.resolveTargetUrl(false, 'health'), {
         method: 'GET',
-        headers: { Accept: 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          'X-MAUSAM-Request-ID': requestId,
+        },
         cache: 'no-store',
         signal: controller.signal,
       });
@@ -499,7 +520,21 @@ export class CycloneLiveDataService {
 
       return {
         apiGatewayReachable: Boolean(data.apiGatewayReachable ?? true),
-        gatewayStatus: data.gatewayStatus || (data.apiGatewayReachable === false ? 'ERROR' : 'LIVE'),
+        gatewayStatus:
+          data.gatewayStatus ||
+          data.gateway?.status ||
+          (data.apiGatewayReachable === false ? 'ERROR' : 'LIVE'),
+        gateway: data.gateway || {
+          status: data.gatewayStatus || 'LIVE',
+          checkedAt: data.checkedAt || checkedAt,
+          requestId: data.requestId || requestId,
+        },
+        ingestion: data.ingestion,
+        cache: data.cache || {
+          available: Boolean(data.cacheAvailable ?? data.staleCacheAvailable ?? this.cachedPayload),
+          lastVerifiedAt:
+            data.cacheLastVerifiedAt ?? data.lastVerifiedSync ?? this.cachedPayload?.lastSync ?? null,
+        },
         status: data.status || 'UNAVAILABLE',
         verifiedCycloneStatus: data.verifiedCycloneStatus,
         verifiedAlertStatus: data.verifiedAlertStatus,
@@ -515,6 +550,7 @@ export class CycloneLiveDataService {
         imdWarnings: providers.imdWarnings,
         sachet: providers.sachet,
         imdArchive: providers.imdArchive,
+        requestId: data.requestId || requestId,
         error: data.error ?? null,
       };
     } catch (error) {
