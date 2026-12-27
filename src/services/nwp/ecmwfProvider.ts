@@ -3,10 +3,10 @@
 // ECMWF Provider - European Centre for Medium-Range Weather Forecasts Adapter
 //
 // Rules enforced:
-// 1. Strictly interfaces with authentic ECMWF IFS HRES (0.1° / 9 km native resolution).
-// 2. Explicitly labeled as 'ECMWF IFS HRES' and attributes delivery provider (ECMWF Open Data via Open-Meteo).
+// 1. Fetches ECMWF IFS 0.25° open-data subset (`ecmwf_ifs025`) via Open-Meteo.
+// 2. Does NOT claim native 9 km IFS HRES resolution (not ingested directly).
 // 3. NEVER labels ECMWF data as 'direct IMD data'.
-// 4. Extracts full physical suite: temp, dew point, RH, precip, MSLP, wind, cloud layers, CAPE, visibility.
+// 4. Extracts physical suite: temp, dew point, RH, precip, MSLP, wind, cloud layers, CAPE, visibility.
 // ====================================================================
 
 import { NWPModelRun, NWPForecastPoint } from '../../types/nwp';
@@ -14,7 +14,7 @@ import { NWPProvider } from './wrfProvider';
 import { sanitizePoint } from './nwpNormalizer';
 
 export class ECMWFProvider implements NWPProvider {
-  public readonly name = 'ECMWF IFS HRES Provider';
+  public readonly name = 'ECMWF IFS 0.25° Provider (via Open-Meteo)';
 
   private readonly endpoint = 'https://api.open-meteo.com/v1/forecast';
 
@@ -119,18 +119,18 @@ export class ECMWFProvider implements NWPProvider {
         );
       }
 
-      const runTime = times[0] ? new Date(times[0]).toISOString() : nowIso;
-
+      // Open-Meteo does not expose the upstream IFS initialization cycle timestamp;
+      // leave runTime empty instead of presenting validFrom as the run init time.
       return {
         model: 'ECMWF',
-        provider: 'European Centre for Medium-Range Weather Forecasts (ECMWF)',
-        runTime,
-        validFrom: times[0] || nowIso,
-        validUntil: times[times.length - 1] || nowIso,
-        resolution: '9 km Native (0.1° / 0.25° Operational Stream)',
+        provider: 'European Centre for Medium-Range Weather Forecasts (via Open-Meteo)',
+        runTime: '',
+        validFrom: times[0] || '',
+        validUntil: times[times.length - 1] || '',
+        resolution: '0.25° (~25 km Open Data Subset via Open-Meteo ecmwf_ifs025)',
         forecastHours: times.length,
         status: 'LIVE',
-        source: 'Open-Meteo → ECMWF IFS HRES',
+        source: 'Open-Meteo → ECMWF IFS 0.25° (ecmwf_ifs025)',
         fetchedAt: nowIso,
         points,
       };
@@ -138,16 +138,16 @@ export class ECMWFProvider implements NWPProvider {
       if (err.name === 'AbortError') throw err;
       return {
         model: 'ECMWF',
-        provider: 'European Centre for Medium-Range Weather Forecasts (ECMWF)',
+        provider: 'European Centre for Medium-Range Weather Forecasts (via Open-Meteo)',
         runTime: '',
         validFrom: '',
         validUntil: '',
-        resolution: '9 km',
+        resolution: '0.25° (~25 km Open Data Subset)',
         status: 'UNAVAILABLE',
-        source: 'ECMWF Open Data IFS',
+        source: 'Open-Meteo → ECMWF IFS 0.25° (ecmwf_ifs025)',
         fetchedAt: nowIso,
         points: [],
-        unavailableReason: `ECMWF IFS source unavailable: ${err.message || 'Network failure'}`,
+        unavailableReason: `ECMWF IFS (Open-Meteo) source unavailable: ${err.message || 'Network failure'}`,
       };
     }
   }

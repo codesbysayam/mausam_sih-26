@@ -13,6 +13,10 @@ export type CanonicalForecastSourceId =
 
 export type FutureNativeSourceId = 'ecmwf_open_data_ifs' | 'noaa_gfs_native';
 
+export type AnyForecastSourceId = CanonicalForecastSourceId | FutureNativeSourceId;
+
+export type SourceIntegrationStatus = 'INTEGRATED' | 'NOT_INTEGRATED';
+
 export type ForecastCalibrationStatus =
   | 'CALIBRATED'
   | 'NOT CALIBRATED'
@@ -28,12 +32,12 @@ export type ObservationType =
   | 'OTHER';
 
 export interface RawForecastRecord {
-  sourceId: CanonicalForecastSourceId;
+  sourceId: AnyForecastSourceId;
   provider: string;
   modelId: string;
   productId: string;
-  modelRun: string;
-  issuedAt: string;
+  modelRun: string | null;
+  issuedAt: string | null;
   validAt: string;
   leadHours: number;
   latitude: number;
@@ -46,6 +50,14 @@ export interface RawForecastRecord {
   fetchedAt: string;
   sourceUrl: string;
   qualityFlags: string[];
+}
+
+export interface ImmutableRawForecastRecord extends RawForecastRecord {
+  readonly schemaVersion: '1.0.0';
+  readonly recordId: string;
+  readonly checksum: string;
+  readonly isImmutable: true;
+  readonly preCalibration: true;
 }
 
 export interface ObservationRecord {
@@ -73,12 +85,12 @@ export interface ForecastRequest {
 }
 
 export interface ForecastProvenance {
-  sourceId: CanonicalForecastSourceId;
+  sourceId: AnyForecastSourceId;
   provider: string;
   modelId: string;
   productId: string;
-  modelRun: string;
-  issuedAt: string;
+  modelRun: string | null;
+  issuedAt: string | null;
   validAt: string;
   leadHours: number;
   gridResolutionKm: number | null;
@@ -108,7 +120,7 @@ export interface CalibrationContext {
 }
 
 export interface CalibratedForecast {
-  sourceId: CanonicalForecastSourceId;
+  sourceId: AnyForecastSourceId;
   rawRecord: RawForecastRecord;
   servedValue: number | null;
   rawValue: number | null;
@@ -122,7 +134,7 @@ export interface CalibratedForecast {
 }
 
 export interface ForecastObservationPairs {
-  sourceId: CanonicalForecastSourceId;
+  sourceId: AnyForecastSourceId;
   variable: string;
   records: Array<{
     forecast: RawForecastRecord;
@@ -131,7 +143,8 @@ export interface ForecastObservationPairs {
 }
 
 export interface ForecastSourceAdapter {
-  readonly sourceId: CanonicalForecastSourceId;
+  readonly sourceId: AnyForecastSourceId;
+  readonly integrationStatus: SourceIntegrationStatus;
   readonly provider: string;
   readonly modelId: string;
   readonly productId: string;

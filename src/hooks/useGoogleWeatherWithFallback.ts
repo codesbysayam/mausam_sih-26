@@ -1,30 +1,42 @@
 // ====================================================================
-// MAUSAM — Unified Weather Hook (Google Weather Primary + Open-Meteo Fallback)
-// Queries the secure /api/weather/google server proxy first and automatically
-// falls back to Open-Meteo timezone=auto when the server key is unconfigured.
+// MAUSAM — Source-Respecting Google Weather Hook
+// Queries the secure /api/weather/google server proxy ONLY when enabled.
+// When `allowFallback` is false (explicitly selected Google Weather API),
+// it reports an explicit unavailable error instead of silently returning
+// Open-Meteo data mislabeled as Google.
 // ====================================================================
 
 import { useEffect, useRef, useState } from 'react';
+import type { HourlyForecastItem } from '../types';
 
 export interface UnifiedWeather {
   source: 'GOOGLE_WEATHER' | 'OPEN_METEO';
+  sourceLabel: string;
   lat: number;
   lon: number;
   tempC: number;
-  feelsLikeC: number;
+  feelsLikeC: number | null;
   dewPointC: number | null;
-  humidityPct: number;
-  windKmh: number;
-  windGustKmh: number;
+  humidityPct: number | null;
+  windKmh: number | null;
+  windGustKmh: number | null;
   windDirCardinal: string;
   pressureHpa: number | null;
   visibilityKm: number | null;
-  cloudCoverPct: number;
+  cloudCoverPct: number | null;
   uvIndex: number | null;
   rainProbPct: number | null;
   thunderstormProbPct: number | null;
   conditionText: string;
   updatedAt: string;
+  fetchedAt: string;
+  fallbackReason: string | null;
+  hourlySeries: HourlyForecastItem[];
+}
+
+export interface UseGoogleWeatherOptions {
+  enabled?: boolean;
+  allowFallback?: boolean;
 }
 
 const numOrNull = (v: unknown): number | null =>
@@ -42,9 +54,41 @@ function matchHourIndex(hourlyTimes: string[], currentIso: string): number {
 }
 
 function degToCardinal(deg: unknown): string {
-  if (typeof deg !== 'number' || !Number.isFinite(deg)) return 'N';
+  if (typeof deg !== 'number' || !Number.isFinite(deg)) return '—';
   const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
   return dirs[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+}
+
+function parseGoogleHourly(rawHourly: any): HourlyForecastItem[] {
+  const list = Array.isArray(rawHourly?.forecastHours) ? rawHourly.forecastHours : [];
+  return list
+    .map((item: any, idx: number): HourlyForecastItem | null => {
+      const temp = numOrNull(item?.temperature?.degrees);
+      const startTime = item?.interval?.startTime;
+      if (temp === null || typeof startTime !== 'string') return null;
+      const d = new Date(startTime);
+      return {
+        time: startTime,
+        hourNumber: Number.isNaN(d.getTime()) ? idx : d.getHours(),
+        temp,
+        feelsLike: numOrNull(item?.feelsLikeTemperature?.degrees) ?? undefined,
+        humidity: numOrNull(item?.relativeHumidity),
+        precipitationProbability: numOrNull(item?.precipitation?.probability?.percent),
+        rainProb: numOrNull(item?.precipitation?.probability?.percent),
+        precipitation: numOrNull(item?.precipitation?.qpf?.quantity) ?? undefined,
+        windSpeed: numOrNull(item?.wind?.speed?.value),
+        windGusts: numOrNull(item?.wind?.gust?.value) ?? undefined,
+        windDirection: item?.wind?.direction?.cardinal ?? '—',
+        pressure: numOrNull(item?.airPressure?.meanSeaLevelMillibars) ?? undefined,
+        cloudCover: numOrNull(item?.cloudCover),
+        uv: numOrNull(item?.uvIndex),
+        condition: item?.weatherCondition?.description?.text ?? 'Not reported',
+        icon: 'cloudy',
+        aqi: null,
+        isNow: idx === 0,
+      };
+    })
+    .filter((x): x is HourlyForecastItem => x !== null);
 }
 
 const GOOGLE_WEATHER_COOLDOWN_KEY = 'mausam:google_weather_unavailable_until';
@@ -78,14 +122,23 @@ function setGoogleWeatherCooldown(durationMs: number): void {
   }
 }
 
-export function useGoogleWeatherWithFallback(lat: number | null, lon: number | null) {
+export function useGoogleWeatherWithFallback(
+  lat: number | null,
+  lon: number | null,
+  options: UseGoogleWeatherOptions = {}
+) {
+  const { enabled = true, allowFallback = true } = options;
   const [weather, setWeather] = useState<UnifiedWeather | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    if (lat === null || lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+    if (!enabled || lat === null || lon === null || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+      abortRef.current?.abort();
       setWeather(null);
+      setError(null);
+      setLoading(false);
       return;
     }
 
@@ -94,59 +147,84 @@ export function useGoogleWeatherWithFallback(lat: number | null, lon: number | n
     abortRef.current = controller;
     setLoading(true);
     setWeather(null);
+    setError(null);
 
     const load = async () => {
+      let failureReason: string | null = null;
+
       // 1) Try Google Weather via secure server proxy first
-      if (Date.now() >= getGoogleWeatherCooldownUntil()) {
-      try {
-        const gRes = await fetch(
-          `/api/weather/google?lat=${encodeURIComponent(lat.toFixed(6))}&lon=${encodeURIComponent(
-            lon.toFixed(6)
-          )}`,
-          { signal: controller.signal, headers: { Accept: 'application/json' } }
-        );
-        if (gRes.ok) {
-          const contentType = gRes.headers.get('content-type') || '';
-          if (contentType.includes('application/json')) {
-            const g = await gRes.json();
-            const c = g?.current || {};
-            if (typeof c?.temperature?.degrees === 'number') {
-              setWeather({
-                source: 'GOOGLE_WEATHER',
-                lat,
-                lon,
-                tempC: c.temperature.degrees,
-                feelsLikeC: c.feelsLikeTemperature?.degrees ?? c.temperature.degrees,
-                dewPointC: numOrNull(c.dewPoint?.degrees),
-                humidityPct: Number(c.relativeHumidity ?? 0),
-                windKmh: Number(c.wind?.speed?.value ?? 0),
-                windGustKmh: Number(c.wind?.gust?.value ?? 0),
-                windDirCardinal: c.wind?.direction?.cardinal ?? 'N',
-                pressureHpa: numOrNull(c.airPressure?.meanSeaLevelMillibars),
-                visibilityKm: numOrNull(c.visibility?.distance),
-                cloudCoverPct: Number(c.cloudCover ?? 0),
-                uvIndex: numOrNull(c.uvIndex),
-                rainProbPct: numOrNull(c.precipitation?.probability?.percent),
-                thunderstormProbPct: numOrNull(c.thunderstormProbability),
-                conditionText: c.weatherCondition?.description?.text ?? 'Current Conditions',
-                updatedAt: c.currentTime || g.fetchedAt || new Date().toISOString(),
-              });
-              return;
+      if (Date.now() < getGoogleWeatherCooldownUntil()) {
+        failureReason = 'Google Weather API key is not configured on the server (cooldown active).';
+      } else {
+        try {
+          const gRes = await fetch(
+            `/api/weather/google?lat=${encodeURIComponent(lat.toFixed(6))}&lon=${encodeURIComponent(
+              lon.toFixed(6)
+            )}`,
+            { signal: controller.signal, headers: { Accept: 'application/json' } }
+          );
+          if (gRes.ok) {
+            const contentType = gRes.headers.get('content-type') || '';
+            if (contentType.includes('application/json')) {
+              const g = await gRes.json();
+              const c = g?.current || {};
+              if (typeof c?.temperature?.degrees === 'number') {
+                const fetchedAt = typeof g.fetchedAt === 'string' ? g.fetchedAt : new Date().toISOString();
+                setWeather({
+                  source: 'GOOGLE_WEATHER',
+                  sourceLabel: 'Google Weather API',
+                  lat,
+                  lon,
+                  tempC: c.temperature.degrees,
+                  feelsLikeC: numOrNull(c.feelsLikeTemperature?.degrees),
+                  dewPointC: numOrNull(c.dewPoint?.degrees),
+                  humidityPct: numOrNull(c.relativeHumidity),
+                  windKmh: numOrNull(c.wind?.speed?.value),
+                  windGustKmh: numOrNull(c.wind?.gust?.value),
+                  windDirCardinal: c.wind?.direction?.cardinal ?? '—',
+                  pressureHpa: numOrNull(c.airPressure?.meanSeaLevelMillibars),
+                  visibilityKm: numOrNull(c.visibility?.distance),
+                  cloudCoverPct: numOrNull(c.cloudCover),
+                  uvIndex: numOrNull(c.uvIndex),
+                  rainProbPct: numOrNull(c.precipitation?.probability?.percent),
+                  thunderstormProbPct: numOrNull(c.thunderstormProbability),
+                  conditionText: c.weatherCondition?.description?.text ?? 'Not reported',
+                  updatedAt: c.currentTime || fetchedAt,
+                  fetchedAt,
+                  fallbackReason: null,
+                  hourlySeries: parseGoogleHourly(g.hourly),
+                });
+                return;
+              }
+              failureReason = 'Google Weather API payload missing temperature.';
+            } else {
+              failureReason = 'Google Weather proxy returned non-JSON response.';
             }
+          } else if (gRes.status === 503) {
+            setGoogleWeatherCooldown(10 * 60 * 1000);
+            failureReason = 'GOOGLE_WEATHER_API_KEY is not configured on the server.';
+          } else {
+            failureReason = `Google Weather API proxy returned HTTP ${gRes.status}.`;
           }
-        } else if (gRes.status === 503) {
-          setGoogleWeatherCooldown(10 * 60 * 1000);
+        } catch (err) {
+          if ((err as Error)?.name === 'AbortError') return;
+          setGoogleWeatherCooldown(60 * 1000);
+          failureReason = 'Failed to reach Google Weather API proxy.';
         }
-      } catch (err) {
-        if ((err as Error)?.name === 'AbortError') return;
-        setGoogleWeatherCooldown(60 * 1000);
-      }
       }
 
-      // 2) Automatic fallback to Open-Meteo if Google Weather proxy key isn't configured
+      if (!allowFallback) {
+        if (!controller.signal.aborted) {
+          setError(failureReason || 'Google Weather API is unavailable.');
+        }
+        return;
+      }
+
+      // 2) Explicit fallback to Open-Meteo Best Match when caller permits fallback
       const oUrl =
         `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat.toFixed(6))}` +
         `&longitude=${encodeURIComponent(lon.toFixed(6))}` +
+        `&models=best_match` +
         `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,cloud_cover,surface_pressure,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
         `&hourly=dew_point_2m,precipitation_probability,uv_index,visibility&forecast_days=2&timezone=auto`;
 
@@ -155,44 +233,52 @@ export function useGoogleWeatherWithFallback(lat: number | null, lon: number | n
       const o = await oRes.json();
       const c = o.current || {};
       const h = o.hourly || {};
-      const nowIso = typeof c.time === 'string' ? c.time : new Date().toISOString();
+      const fetchedAt = new Date().toISOString();
+      const nowIso = typeof c.time === 'string' ? c.time : fetchedAt;
       const idx = matchHourIndex(Array.isArray(h.time) ? h.time : [], nowIso);
       const isDay = c.is_day === 1;
       const rawUv = numOrNull(h.uv_index?.[idx]);
       const rawVis = numOrNull(h.visibility?.[idx]);
+      const tempVal = numOrNull(c.temperature_2m);
+      if (tempVal === null) return;
 
       setWeather({
         source: 'OPEN_METEO',
+        sourceLabel: 'Open-Meteo Best Match (fallback)',
         lat,
         lon,
-        tempC: Number(c.temperature_2m ?? 0),
-        feelsLikeC: Number(c.apparent_temperature ?? c.temperature_2m ?? 0),
+        tempC: tempVal,
+        feelsLikeC: numOrNull(c.apparent_temperature),
         dewPointC: numOrNull(h.dew_point_2m?.[idx]),
-        humidityPct: Number(c.relative_humidity_2m ?? 0),
-        windKmh: Number(c.wind_speed_10m ?? 0),
-        windGustKmh: Number(c.wind_gusts_10m ?? 0),
+        humidityPct: numOrNull(c.relative_humidity_2m),
+        windKmh: numOrNull(c.wind_speed_10m),
+        windGustKmh: numOrNull(c.wind_gusts_10m),
         windDirCardinal: degToCardinal(c.wind_direction_10m),
         pressureHpa: numOrNull(c.pressure_msl) ?? numOrNull(c.surface_pressure),
         visibilityKm: rawVis !== null ? Math.round(rawVis / 100) / 10 : null,
-        cloudCoverPct: Number(c.cloud_cover ?? 0),
+        cloudCoverPct: numOrNull(c.cloud_cover),
         uvIndex: rawUv !== null ? Math.round(rawUv * 10) / 10 : isDay ? null : 0,
         rainProbPct: numOrNull(h.precipitation_probability?.[idx]),
         thunderstormProbPct: null,
         conditionText: 'Model Grid Conditions',
         updatedAt: nowIso,
+        fetchedAt,
+        fallbackReason: failureReason,
+        hourlySeries: [],
       });
     };
 
     void load()
-      .catch(() => {
-        // Keep last valid weather state on transient network failure
+      .catch((err) => {
+        if ((err as Error)?.name === 'AbortError') return;
+        setError('Weather source request failed.');
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => controller.abort();
-  }, [lat, lon]);
+  }, [lat, lon, enabled, allowFallback]);
 
-  return { weather, loading };
+  return { weather, loading, error };
 }

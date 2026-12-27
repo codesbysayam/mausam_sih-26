@@ -12,6 +12,7 @@ import type { CurrentWeather, HourlyForecastItem } from '../../types';
 import type { RadarApiResponse } from '../../services/radarService';
 import {
   FORECAST_MODEL_OPTIONS,
+  UNINTEGRATED_FORECAST_SOURCE_OPTIONS,
   useExperience,
   type ForecastModelId,
 } from '../../context/ExperienceContext';
@@ -61,9 +62,12 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
   const { reducedMotion } = useMausamMotion();
   const [isScrubbing, setIsScrubbing] = useState(false);
 
+  const activeModelMeta =
+    FORECAST_MODEL_OPTIONS.find((m) => m.id === forecastModel) || FORECAST_MODEL_OPTIONS[1];
+
   const series = useMemo(
-    () => buildTimelineSeries(activeLayer, hourly, radarData, current),
-    [activeLayer, hourly, radarData, current]
+    () => buildTimelineSeries(activeLayer, hourly, radarData, current, activeModelMeta.label),
+    [activeLayer, hourly, radarData, current, activeModelMeta.label]
   );
 
   const totalSlots = series.frames.length;
@@ -72,6 +76,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
 
   const prevModeRef = useRef<TimelineSeriesKind>(series.modeKey);
   const prevLocationRef = useRef<string | undefined>(locationKey);
+  const prevModelRef = useRef<ForecastModelId>(forecastModel);
   const prevFramesRef = useRef<TimelineFrame[]>(series.frames);
   const timelineIndexRef = useRef<number>(safeIdx);
   const loopingRef = useRef<boolean>(isTimelineLooping);
@@ -81,15 +86,17 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
   loopingRef.current = isTimelineLooping;
   totalSlotsRef.current = totalSlots;
 
-  // Reset timeline index & pause cleanly on location or series mode switch;
+  // Reset timeline index & pause cleanly on location, model, or series mode switch;
   // preserve active timestamp slot across background refreshes within the same series.
   useEffect(() => {
     const modeChanged = prevModeRef.current !== series.modeKey;
     const locationChanged = prevLocationRef.current !== locationKey;
+    const modelChanged = prevModelRef.current !== forecastModel;
 
-    if (modeChanged || locationChanged) {
+    if (modeChanged || locationChanged || modelChanged) {
       prevModeRef.current = series.modeKey;
       prevLocationRef.current = locationKey;
+      prevModelRef.current = forecastModel;
       prevFramesRef.current = series.frames;
       setIsTimelinePlaying(false);
       setTimelineIndex(0);
@@ -177,9 +184,6 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
     return frame.timeLabel.includes('UTC') ? frame.timeLabel : `${frame.timeLabel} UTC`;
   };
 
-  const activeModelMeta =
-    FORECAST_MODEL_OPTIONS.find((m) => m.id === forecastModel) || FORECAST_MODEL_OPTIONS[1];
-
   const activeLabel = activeFrame
     ? {
         time: formatFrameClock(activeFrame),
@@ -206,9 +210,35 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
     return (
       <div
         role="status"
-        className="explore-forecast-timeline spatial-hud-surface rounded-[11px] px-4 py-2 text-xs text-[var(--m-text-muted)] font-mono max-w-[calc(100vw-20px)] text-center"
+        className="explore-forecast-timeline spatial-hud-surface rounded-[11px] px-4 py-2 text-xs text-[var(--m-text-muted)] font-mono max-w-[calc(100vw-20px)] text-center flex flex-wrap items-center justify-center gap-3"
       >
-        Timeline unavailable — awaiting verified hourly or radar time series.
+        <span>
+          {activeLayer === 'radar'
+            ? 'Radar timeline unavailable — no verified radar frames loaded (forecast hours are never substituted as radar).'
+            : `Timeline unavailable — awaiting verified hourly series for ${activeModelMeta.label}.`}
+        </span>
+        <select
+          value={forecastModel}
+          onChange={(e) => setForecastModel(e.target.value as ForecastModelId)}
+          aria-label="External forecast source"
+          title={`${activeModelMeta.label} — ${activeModelMeta.description}`}
+          className="min-h-[24px] max-w-[210px] px-1.5 rounded-md bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[10px] font-mono font-medium text-[var(--mausam-text)] cursor-pointer m-focus-ring"
+        >
+          <optgroup label="Integrated Sources">
+            {FORECAST_MODEL_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id} title={opt.description}>
+                {opt.label}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Not Integrated (Direct GRIB2)">
+            {UNINTEGRATED_FORECAST_SOURCE_OPTIONS.map((opt) => (
+              <option key={opt.id} value={opt.id} disabled title={opt.description}>
+                {opt.label}
+              </option>
+            ))}
+          </optgroup>
+        </select>
       </div>
     );
   }
@@ -447,16 +477,31 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
             title={`${activeModelMeta.label} — ${activeModelMeta.description}`}
             className="min-h-[24px] max-w-[185px] sm:max-w-[215px] px-1.5 rounded-md bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[10px] font-mono font-medium text-[var(--mausam-text)] hover:border-[var(--mausam-border-active)] focus:outline-none focus:border-[var(--mausam-accent)] cursor-pointer shrink-0 m-focus-ring"
           >
-            {FORECAST_MODEL_OPTIONS.map((opt) => (
-              <option
-                key={opt.id}
-                value={opt.id}
-                title={opt.description}
-                className="bg-[var(--mausam-surface-1)] text-[var(--mausam-text)]"
-              >
-                {opt.label}
-              </option>
-            ))}
+            <optgroup label="Integrated Sources">
+              {FORECAST_MODEL_OPTIONS.map((opt) => (
+                <option
+                  key={opt.id}
+                  value={opt.id}
+                  title={opt.description}
+                  className="bg-[var(--mausam-surface-1)] text-[var(--mausam-text)]"
+                >
+                  {opt.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Not Integrated (Direct GRIB2)">
+              {UNINTEGRATED_FORECAST_SOURCE_OPTIONS.map((opt) => (
+                <option
+                  key={opt.id}
+                  value={opt.id}
+                  disabled
+                  title={opt.description}
+                  className="bg-[var(--mausam-surface-1)] text-[var(--mausam-text-muted)]"
+                >
+                  {opt.label}
+                </option>
+              ))}
+            </optgroup>
           </select>
 
           <button

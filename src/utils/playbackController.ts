@@ -135,7 +135,8 @@ export function buildTimelineSeries(
   activeLayer: SpatialLayerId,
   hourly: readonly HourlyForecastItem[] | null | undefined,
   radarData?: RadarApiResponse | null,
-  current?: CurrentWeather | null
+  current?: CurrentWeather | null,
+  sourceLabel: string = 'Open-Meteo Model Grid'
 ): TimelineSeries {
   const pastFrames = Array.isArray(radarData?.pastFrames) ? radarData!.pastFrames : [];
   const nowcastFrames = Array.isArray(radarData?.nowcastFrames) ? radarData!.nowcastFrames : [];
@@ -149,6 +150,15 @@ export function buildTimelineSeries(
     return {
       modeKey: 'radar',
       frames,
+      source: 'IMD / RainViewer Radar',
+    };
+  }
+
+  // Strictly avoid substituting forecast hours when Radar layer has zero frames
+  if (activeLayer === 'radar' && !hasRadarFrames) {
+    return {
+      modeKey: 'radar',
+      frames: [],
       source: 'IMD / RainViewer Radar',
     };
   }
@@ -200,7 +210,7 @@ export function buildTimelineSeries(
             ? 'MODEL VALID'
             : 'FORECAST',
       detail: `${tempStr} · ${rainStr} · ${windStr}`,
-      source: 'Open-Meteo Model Grid',
+      source: sourceLabel,
       hourlyItem: h,
     };
   });
@@ -208,7 +218,7 @@ export function buildTimelineSeries(
   return {
     modeKey: 'forecast',
     frames,
-    source: 'Open-Meteo Model Grid',
+    source: sourceLabel,
   };
 }
 

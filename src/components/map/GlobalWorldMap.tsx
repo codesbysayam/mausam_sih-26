@@ -110,6 +110,7 @@ import {
 } from '../../services/radarService';
 import { formatAccuracyText, isCoarseAccuracy } from '../../services/accurateLocationAndPin';
 import type {
+  ForecastModelId,
   InspectedSpatialFeature,
   SpatialLayerId,
 } from '../../context/ExperienceContext';
@@ -130,6 +131,7 @@ export interface GlobalWorldMapProps {
   weatherBundle: WeatherDataBundle;
   radarData?: RadarApiResponse | null;
   activeLayer: SpatialLayerId;
+  forecastModel?: ForecastModelId;
   mosdacChannel?: MosdacChannelId;
   projection: GlobalMapProjection;
   onProjectionChange?: (projection: GlobalMapProjection) => void;
@@ -258,6 +260,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   selectedLocation,
   radarData,
   activeLayer,
+  forecastModel: _forecastModel = 'open-meteo',
   mosdacChannel = 'ir1',
   projection,
   onProjectionChange,
@@ -1292,11 +1295,8 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
           if (map.getLayer('mausam-mosdac-image-layer')) {
             map.setLayoutProperty('mausam-mosdac-image-layer', 'visibility', 'none');
           }
-          if (activeLayerRef.current === 'mosdac' && map.getLayer('mausam-cloud-veil')) {
-            map.setLayoutProperty('mausam-cloud-veil', 'visibility', 'visible');
-          }
         }
-        setOverlayNotice('ISRO MOSDAC direct image blocked by browser CORS · showing cloud cover grid');
+        setOverlayNotice('ISRO MOSDAC imagery unavailable or blocked by CORS — not substituting modeled cloud cover as satellite.');
         return;
       }
 
@@ -1875,9 +1875,9 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         setVis('mausam-thermal-glow', activeLayer === 'conditions' || activeLayer === 'agromet' || activeLayer === 'aqi');
         setVis(
           'mausam-cloud-veil',
-          showCloudOverlay || activeLayer === 'satellite' || (activeLayer === 'mosdac' && !mosdacUrl)
+          showCloudOverlay || activeLayer === 'satellite'
         );
-        setVis('mausam-mosdac-footprint-line', showCloudOverlay || activeLayer === 'mosdac');
+        setVis('mausam-mosdac-footprint-line', activeLayer === 'mosdac');
 
         const mosdacSourceId = 'mausam-mosdac-image-src';
         const mosdacLayerId = 'mausam-mosdac-image-layer';
@@ -2107,7 +2107,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         !disposed &&
           map &&
           !document.hidden &&
-          (showWindVectorsRef.current || showCloudOverlayRef.current) &&
+          showWindVectorsRef.current &&
           windFieldRef.current?.status === 'LIVE' &&
           !windPausedRef.current &&
           !reducedMotionRef.current &&
@@ -2146,7 +2146,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       if (!shouldAnimate() || !map) {
         if (
           !map ||
-          (!showWindVectorsRef.current && !showCloudOverlayRef.current) ||
+          !showWindVectorsRef.current ||
           windFieldRef.current?.status !== 'LIVE' ||
           mapIsMoving
         ) {
@@ -2244,18 +2244,6 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
             ctx.lineCap = 'round';
             ctx.stroke();
           }
-          if (showCloudOverlayRef.current && i % 2 === 0) {
-            const dx = nextPt.x - prevPt.x;
-            const dy = nextPt.y - prevPt.y;
-            const cloudAlpha = Math.min(0.42, (0.16 + speedRatio * 0.22) * Math.sin((p.age / p.maxAge) * Math.PI));
-            ctx.beginPath();
-            ctx.moveTo(prevPt.x - dx * 1.4, prevPt.y - dy * 1.4);
-            ctx.lineTo(nextPt.x + dx * 0.8, nextPt.y + dy * 0.8);
-            ctx.strokeStyle = `rgba(226, 232, 240, ${cloudAlpha.toFixed(3)})`;
-            ctx.lineWidth = 4.5 + speedRatio * 3.0;
-            ctx.lineCap = 'round';
-            ctx.stroke();
-          }
         }
 
         p.lng = nextLng;
@@ -2277,7 +2265,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
         stopWindAnimation();
         if (
           !map ||
-          (!showWindVectorsRef.current && !showCloudOverlayRef.current) ||
+          !showWindVectorsRef.current ||
           windFieldRef.current?.status !== 'LIVE' ||
           mapIsMoving
         ) {
@@ -2342,7 +2330,7 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   // Restart or stop wind streamline loop cleanly whenever layer, field, pause, or motion settings change
   useEffect(() => {
     syncWindLoopRef.current?.();
-  }, [activeLayer, globalField, windFlowPaused, showWindVectors, showCloudOverlay, reducedMotion, styleRevision]);
+  }, [activeLayer, globalField, windFlowPaused, showWindVectors, reducedMotion, styleRevision]);
 
   const handleRetryBasemap = () => {
     if (styleLoadTimeoutRef.current) {

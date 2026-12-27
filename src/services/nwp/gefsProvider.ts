@@ -65,24 +65,40 @@ export class GEFSProvider implements NWPProvider {
       const pressureMemberKeys = Object.keys(hourly).filter((k) => k.startsWith('surface_pressure_member'));
 
       const membersCount = tempMemberKeys.length;
+      if (membersCount === 0) {
+        return {
+          model: 'GEFS',
+          provider: 'NOAA / NCEP (via Open-Meteo Ensemble API)',
+          runTime: '',
+          validFrom: '',
+          validUntil: '',
+          resolution: '~0.25° (~25 km)',
+          status: 'UNAVAILABLE',
+          source: 'Open-Meteo Ensemble API (models=gfs025)',
+          fetchedAt: nowIso,
+          points: [],
+          unavailableReason:
+            'Upstream payload contained 0 individual GEFS ensemble member series; refusing to substitute deterministic GFS.',
+        };
+      }
 
       const points: NWPForecastPoint[] = [];
 
       for (let i = 0; i < Math.min(times.length, 120); i++) {
         const temps = tempMemberKeys.map((k) => hourly[k]?.[i]).filter((v): v is number => typeof v === 'number' && !isNaN(v));
-        const tempMean = temps.length > 0 ? temps.reduce((a, b) => a + b, 0) / temps.length : hourly.temperature_2m?.[i];
+        const tempMean = temps.length > 0 ? temps.reduce((a, b) => a + b, 0) / temps.length : undefined;
 
         const precips = precipMemberKeys.map((k) => hourly[k]?.[i]).filter((v): v is number => typeof v === 'number' && !isNaN(v));
-        const precipMean = precips.length > 0 ? precips.reduce((a, b) => a + b, 0) / precips.length : hourly.precipitation?.[i];
+        const precipMean = precips.length > 0 ? precips.reduce((a, b) => a + b, 0) / precips.length : undefined;
 
         const rainMembers = precips.filter((p) => p > 0.1).length;
-        const precipProb = precips.length > 0 ? Math.round((rainMembers / precips.length) * 100) : hourly.precipitation_probability?.[i];
+        const precipProb = precips.length > 0 ? Math.round((rainMembers / precips.length) * 100) : undefined;
 
         const winds = windMemberKeys.map((k) => hourly[k]?.[i]).filter((v): v is number => typeof v === 'number' && !isNaN(v));
-        const windMean = winds.length > 0 ? winds.reduce((a, b) => a + b, 0) / winds.length : hourly.wind_speed_10m?.[i];
+        const windMean = winds.length > 0 ? winds.reduce((a, b) => a + b, 0) / winds.length : undefined;
 
         const pressures = pressureMemberKeys.map((k) => hourly[k]?.[i]).filter((v): v is number => typeof v === 'number' && !isNaN(v));
-        const pressureMean = pressures.length > 0 ? pressures.reduce((a, b) => a + b, 0) / pressures.length : (hourly.pressure_msl?.[i] ?? hourly.surface_pressure?.[i]);
+        const pressureMean = pressures.length > 0 ? pressures.reduce((a, b) => a + b, 0) / pressures.length : undefined;
 
         points.push(
           sanitizePoint(
@@ -117,21 +133,19 @@ export class GEFSProvider implements NWPProvider {
       const ensembleStats: NWPEnsembleStats = {
         membersCount,
         tempSpread,
-        notes: `NOAA/NCEP GEFS v12 Global Ensemble (${membersCount} members, ~25 km resolution). Forecast uncertainty is quantified via member divergence.`,
+        notes: `Verified NOAA/NCEP GEFS member streams (${membersCount} members returned via Open-Meteo Ensemble API, ~25 km).`,
       };
-
-      const runTime = times[0] ? new Date(times[0]).toISOString() : nowIso;
 
       return {
         model: 'GEFS',
-        provider: 'National Oceanic and Atmospheric Administration (NOAA) / NCEP',
-        runTime,
-        validFrom: times[0] || nowIso,
-        validUntil: times[times.length - 1] || nowIso,
-        resolution: '25 km (~0.25° Global Grid)',
+        provider: 'NOAA / NCEP (via Open-Meteo Ensemble API)',
+        runTime: '',
+        validFrom: times[0] || '',
+        validUntil: times[times.length - 1] || '',
+        resolution: '~0.25° (~25 km Global Ensemble Grid)',
         forecastHours: times.length,
         status: 'LIVE',
-        source: 'NOAA/NCEP GEFS v12 31-Member Ensemble Stream',
+        source: `Open-Meteo Ensemble API → GEFS (${membersCount} verified members)`,
         fetchedAt: nowIso,
         points,
         ensembleStats,
@@ -140,13 +154,13 @@ export class GEFSProvider implements NWPProvider {
       if (err.name === 'AbortError') throw err;
       return {
         model: 'GEFS',
-        provider: 'NOAA / NCEP',
+        provider: 'NOAA / NCEP (via Open-Meteo Ensemble API)',
         runTime: '',
         validFrom: '',
         validUntil: '',
-        resolution: '25 km (31 Ensemble Members)',
+        resolution: '~0.25° (~25 km)',
         status: 'UNAVAILABLE',
-        source: 'NOAA/NCEP NOMADS / Open-Meteo Ensemble Service',
+        source: 'Open-Meteo Ensemble API (models=gfs025)',
         fetchedAt: nowIso,
         points: [],
         unavailableReason: 'NO VERIFIED GEFS RUN AVAILABLE',

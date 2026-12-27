@@ -110,14 +110,16 @@ export const NetworkStatusBanner: React.FC<NetworkStatusBannerProps> = ({
             <span className="font-bold text-[var(--m-text-primary)] tracking-wide">
               {t('offlineTelemetryActive', 'Read-Only Offline Mode')}
             </span>
-            <span className="text-[var(--m-text-secondary)] text-[11px] flex items-center gap-1">
-              <Database className="w-3 h-3 text-[var(--m-watch)]" />
-              {t('servingCachedBundle', 'Serving cached meteorological data from local service worker storage')}
-              {formattedLastSync && (
-                <span className="font-mono text-[var(--m-watch)] font-medium tabular-nums">
-                  (Last synced {formattedLastSync})
-                </span>
-              )}
+            <span className="text-[var(--m-text-secondary)] text-[11px] flex items-center gap-1 min-w-0">
+              <Database className="w-3 h-3 text-[var(--m-watch)] shrink-0" />
+              <span className="min-w-0 truncate">
+                {t('servingCachedBundle', 'Serving cached meteorological data from local service worker storage')}
+                {formattedLastSync && (
+                  <span className="font-mono text-[var(--m-watch)] font-medium tabular-nums ml-1">
+                    (Last synced {formattedLastSync})
+                  </span>
+                )}
+              </span>
             </span>
           </div>
         </div>

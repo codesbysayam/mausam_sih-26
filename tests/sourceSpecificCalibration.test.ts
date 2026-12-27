@@ -110,3 +110,79 @@ test('runtime calibrator hides skill when unsupported, blocks stale calibration 
   assert.equal(stale.isLiveData, false);
   assert.equal(stale.calibratedValue, null);
 });
+
+test('all six canonical/future sourceIds map to distinct adapters and native GRIB2 feeds refuse silent Open-Meteo sharing', async () => {
+  const ecmwfNative = resolveForecastSourceAdapter('ecmwf_open_data_ifs');
+  const gfsNative = resolveForecastSourceAdapter('noaa_gfs_native');
+
+  assert.equal(ecmwfNative.integrationStatus, 'NOT_INTEGRATED');
+  assert.doesNotMatch(ecmwfNative.buildRequestUrl(req), /open-meteo\.com/);
+  await assert.rejects(() => ecmwfNative.fetchForecast(req), /NOT_INTEGRATED/);
+
+  assert.equal(gfsNative.integrationStatus, 'NOT_INTEGRATED');
+  assert.doesNotMatch(gfsNative.buildRequestUrl(req), /open-meteo\.com/);
+  await assert.rejects(() => gfsNative.fetchForecast(req), /NOT_INTEGRATED/);
+
+  const urls = new Set([
+    resolveForecastSourceAdapter('google_weather_api').buildRequestUrl(req),
+    resolveForecastSourceAdapter('open_meteo_best_match').buildRequestUrl(req),
+    resolveForecastSourceAdapter('open_meteo_ecmwf_ifs').buildRequestUrl(req),
+    resolveForecastSourceAdapter('open_meteo_gfs').buildRequestUrl(req),
+    ecmwfNative.buildRequestUrl(req),
+    gfsNative.buildRequestUrl(req),
+  ]);
+  assert.equal(urls.size, 6);
+});
+
+test('ImmutableRawForecastStore freezes records, deduplicates by recordId, flags missing values, and rejects NaN/invalid ISO', async () => {
+  const { ImmutableRawForecastStore } = await import('../src/services/rawForecastSchema');
+  const store = new ImmutableRawForecastStore();
+  const base = makeRaw('open_meteo_ecmwf_ifs').record;
+
+  const first = store.append({ ...base, value: null, qualityFlags: ['RAW_UPSTREAM'] });
+  assert.equal(first.inserted, true);
+  assert.equal(Object.isFrozen(first.record), true);
+  assert.equal(Object.isFrozen(first.record.qualityFlags), true);
+  assert.equal(first.record.preCalibration, true);
+  assert.equal(first.record.isImmutable, true);
+  assert.ok(first.record.qualityFlags.includes('MISSING_VALUE'));
+  assert.equal(store.verifyIntegrity(first.record.recordId), true);
+
+  const dup = store.append({ ...base, value: null, qualityFlags: ['RAW_UPSTREAM'] });
+  assert.equal(dup.inserted, false);
+  assert.equal(store.size(), 1);
+
+  assert.throws(() => store.append({ ...base, value: Number.NaN }));
+  assert.throws(() => store.append({ ...base, validAt: 'not-a-timestamp' }));
+  assert.throws(() => store.append({ ...base, modelRun: 'invalid-iso' }));
+});
+
+test('buildTimelineSeries never substitutes forecast hours for empty radar and preserves custom sourceLabel', async () => {
+  const { buildTimelineSeries } = await import('../src/utils/playbackController');
+  const hourly = [
+    {
+      time: '2026-12-27T12:00:00Z',
+      hourNumber: 12,
+      temp: 24,
+      humidity: 60,
+      precipitationProbability: 10,
+      rainProb: 10,
+      windSpeed: 12,
+      windDirection: 'NE',
+      condition: 'Clear',
+      icon: 'sunny',
+      uv: 0,
+      aqi: null,
+      isNow: true,
+    },
+  ];
+
+  const radarEmpty = buildTimelineSeries('radar', hourly, null, null, 'ECMWF IFS (Open-Meteo)');
+  assert.equal(radarEmpty.modeKey, 'radar');
+  assert.equal(radarEmpty.frames.length, 0);
+
+  const forecast = buildTimelineSeries('wind', hourly, null, null, 'ECMWF IFS (Open-Meteo)');
+  assert.equal(forecast.modeKey, 'forecast');
+  assert.equal(forecast.source, 'ECMWF IFS (Open-Meteo)');
+  assert.equal(forecast.frames[0].source, 'ECMWF IFS (Open-Meteo)');
+});

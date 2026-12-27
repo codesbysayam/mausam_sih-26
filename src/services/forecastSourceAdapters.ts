@@ -5,9 +5,12 @@
 // - open_meteo_best_match (composite/dynamic Open-Meteo selector)
 // - open_meteo_ecmwf_ifs (Open-Meteo ecmwf_ifs025; NEVER falls back to GFS silently)
 // - open_meteo_gfs (Open-Meteo gfs_seamless; NEVER falls back to ECMWF silently)
+// - ecmwf_open_data_ifs (Direct ECMWF GRIB2 — NOT_INTEGRATED; never shares Open-Meteo)
+// - noaa_gfs_native (Direct NOAA NOMADS GRIB2 — NOT_INTEGRATED; never shares Open-Meteo)
 // ====================================================================
 
 import type {
+  AnyForecastSourceId,
   CalibratedForecast,
   CalibrationContext,
   CanonicalForecastSourceId,
@@ -15,6 +18,7 @@ import type {
   ForecastProvenance,
   ForecastRequest,
   ForecastSourceAdapter,
+  FutureNativeSourceId,
   RawForecast,
   RawForecastRecord,
 } from '../types/forecastAdapter';
@@ -66,6 +70,7 @@ function buildOpenMeteoAdapter(config: {
 
   return {
     sourceId: config.sourceId,
+    integrationStatus: 'INTEGRATED',
     provider: 'Open-Meteo',
     modelId: config.modelId,
     productId: config.productId,
@@ -95,8 +100,8 @@ function buildOpenMeteoAdapter(config: {
         provider: 'Open-Meteo',
         modelId: config.modelId,
         productId: config.productId,
-        modelRun: typeof json?.generationtime_ms === 'number' ? nowIso : nowIso,
-        issuedAt: nowIso,
+        modelRun: null,
+        issuedAt: null,
         validAt,
         leadHours: input.leadHours ?? 0,
         latitude: input.latitude,
@@ -111,7 +116,7 @@ function buildOpenMeteoAdapter(config: {
         gridResolutionKm: config.gridResolutionKm,
         fetchedAt: nowIso,
         sourceUrl,
-        qualityFlags: value === null ? ['MISSING_VALUE'] : ['RAW_UPSTREAM'],
+        qualityFlags: value === null ? ['MISSING_VALUE', 'MODEL_RUN_UNREPORTED'] : ['RAW_UPSTREAM', 'MODEL_RUN_UNREPORTED'],
       };
       return { record, isLive: value !== null, isStale: false, fetchedAt: nowIso };
     },
@@ -141,8 +146,68 @@ function buildOpenMeteoAdapter(config: {
   };
 }
 
+function buildNotIntegratedNativeAdapter(config: {
+  sourceId: FutureNativeSourceId;
+  provider: string;
+  modelId: string;
+  productId: string;
+  baseUrl: string;
+  gridResolutionKm: number;
+  reason: string;
+}): ForecastSourceAdapter {
+  const buildRequestUrl = (input: ForecastRequest): string => {
+    const params = new URLSearchParams({
+      lat: input.latitude.toFixed(4),
+      lon: input.longitude.toFixed(4),
+      variable: input.variable,
+    });
+    return `${config.baseUrl}?${params.toString()}`;
+  };
+
+  return {
+    sourceId: config.sourceId,
+    integrationStatus: 'NOT_INTEGRATED',
+    provider: config.provider,
+    modelId: config.modelId,
+    productId: config.productId,
+    isComposite: false,
+    isProxyTransport: false,
+    trainingPermitted: false,
+    trainingRestrictionReason: config.reason,
+    gridResolutionKm: config.gridResolutionKm,
+    buildRequestUrl,
+    async fetchForecast(): Promise<RawForecast> {
+      throw new Error(`[${config.sourceId}] NOT_INTEGRATED: ${config.reason}`);
+    },
+    getProvenance(raw: RawForecast, fallbackUsed = false, fallbackReason: string | null = config.reason): ForecastProvenance {
+      return {
+        sourceId: config.sourceId,
+        provider: config.provider,
+        modelId: config.modelId,
+        productId: config.productId,
+        modelRun: raw.record.modelRun,
+        issuedAt: raw.record.issuedAt,
+        validAt: raw.record.validAt,
+        leadHours: raw.record.leadHours,
+        gridResolutionKm: config.gridResolutionKm,
+        sourceUrl: raw.record.sourceUrl,
+        isComposite: false,
+        isProxyTransport: false,
+        trainingPermitted: false,
+        trainingRestrictionReason: config.reason,
+        calibrationStatus: 'NOT CALIBRATED',
+        calibrationVersion: null,
+        testSkillScore: null,
+        fallbackUsed,
+        fallbackReason,
+      };
+    },
+  };
+}
+
 const googleWeatherAdapter: ForecastSourceAdapter = {
   sourceId: 'google_weather_api',
+  integrationStatus: 'INTEGRATED',
   provider: 'Google Weather API',
   modelId: 'google_weather_internal',
   productId: 'weather_api_v1',
@@ -168,21 +233,30 @@ const googleWeatherAdapter: ForecastSourceAdapter = {
       throw new Error(`[google_weather_api] gateway HTTP ${res.status}`);
     }
     const json: any = await res.json();
+    // /api/weather/google returns { source, lat, lon, current, hourly, daily, fetchedAt }
+    const current = json?.current ?? json;
     const rawVal =
       input.variable === 'temperature_2m'
-        ? json?.temperature?.degrees
+        ? current?.temperature?.degrees
         : input.variable === 'relative_humidity_2m'
-        ? json?.relativeHumidity
+        ? current?.relativeHumidity
+        : input.variable === 'wind_speed_10m'
+        ? current?.wind?.speed?.value
+        : input.variable === 'msl_pressure'
+        ? current?.airPressure?.meanSeaLevelMillibars
+        : input.variable === 'cloud_cover'
+        ? current?.cloudCover
         : null;
     const value = typeof rawVal === 'number' && Number.isFinite(rawVal) ? rawVal : null;
+    const validAt = typeof current?.currentTime === 'string' ? current.currentTime : nowIso;
     const record: RawForecastRecord = {
       sourceId: 'google_weather_api',
       provider: 'Google Weather API',
       modelId: 'google_weather_internal',
       productId: 'weather_api_v1',
-      modelRun: typeof json?.currentTime === 'string' ? json.currentTime : nowIso,
-      issuedAt: typeof json?.currentTime === 'string' ? json.currentTime : nowIso,
-      validAt: typeof json?.currentTime === 'string' ? json.currentTime : nowIso,
+      modelRun: null,
+      issuedAt: typeof current?.currentTime === 'string' ? current.currentTime : null,
+      validAt,
       leadHours: 0,
       latitude: input.latitude,
       longitude: input.longitude,
@@ -191,11 +265,14 @@ const googleWeatherAdapter: ForecastSourceAdapter = {
       value,
       unit: input.unit,
       gridResolutionKm: null,
-      fetchedAt: nowIso,
+      fetchedAt: typeof json?.fetchedAt === 'string' ? json.fetchedAt : nowIso,
       sourceUrl,
-      qualityFlags: value === null ? ['MISSING_VALUE', 'TERMS_REVIEW_REQUIRED'] : ['RAW_UPSTREAM', 'TERMS_REVIEW_REQUIRED'],
+      qualityFlags:
+        value === null
+          ? ['MISSING_VALUE', 'TERMS_REVIEW_REQUIRED', 'MODEL_RUN_UNREPORTED']
+          : ['RAW_UPSTREAM', 'TERMS_REVIEW_REQUIRED', 'MODEL_RUN_UNREPORTED'],
     };
-    return { record, isLive: value !== null, isStale: false, fetchedAt: nowIso };
+    return { record, isLive: value !== null, isStale: false, fetchedAt: record.fetchedAt };
   },
   getProvenance(raw: RawForecast, fallbackUsed = false, fallbackReason: string | null = null): ForecastProvenance {
     return {
@@ -222,7 +299,7 @@ const googleWeatherAdapter: ForecastSourceAdapter = {
   },
 };
 
-export const FORECAST_SOURCE_ADAPTERS: Record<CanonicalForecastSourceId, ForecastSourceAdapter> = {
+export const FORECAST_SOURCE_ADAPTERS: Record<AnyForecastSourceId, ForecastSourceAdapter> = {
   google_weather_api: googleWeatherAdapter,
   open_meteo_best_match: buildOpenMeteoAdapter({
     sourceId: 'open_meteo_best_match',
@@ -248,6 +325,24 @@ export const FORECAST_SOURCE_ADAPTERS: Record<CanonicalForecastSourceId, Forecas
     isProxyTransport: true,
     gridResolutionKm: 25,
   }),
+  ecmwf_open_data_ifs: buildNotIntegratedNativeAdapter({
+    sourceId: 'ecmwf_open_data_ifs',
+    provider: 'ECMWF Open Data (Direct)',
+    modelId: 'ifs_0p25_grib2',
+    productId: 'ecmwf_open_data_native_grib2',
+    baseUrl: 'https://data.ecmwf.int/forecasts/',
+    gridResolutionKm: 25,
+    reason: 'Direct ECMWF GRIB2 Open Data adapter is not implemented in this deployment; use open_meteo_ecmwf_ifs for proxy access.',
+  }),
+  noaa_gfs_native: buildNotIntegratedNativeAdapter({
+    sourceId: 'noaa_gfs_native',
+    provider: 'NOAA / NCEP NOMADS (Direct)',
+    modelId: 'gfs_0p25_grib2',
+    productId: 'noaa_gfs_native_grib2',
+    baseUrl: 'https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl',
+    gridResolutionKm: 25,
+    reason: 'Direct NOAA NOMADS GRIB2 adapter is not implemented in this deployment; use open_meteo_gfs for proxy access.',
+  }),
 };
 
 export function resolveForecastSourceAdapter(
@@ -263,6 +358,10 @@ export function resolveForecastSourceAdapter(
     case 'gfs':
     case 'open_meteo_gfs':
       return FORECAST_SOURCE_ADAPTERS.open_meteo_gfs;
+    case 'ecmwf_open_data_ifs':
+      return FORECAST_SOURCE_ADAPTERS.ecmwf_open_data_ifs;
+    case 'noaa_gfs_native':
+      return FORECAST_SOURCE_ADAPTERS.noaa_gfs_native;
     case 'open-meteo':
     case 'open_meteo_best_match':
     default:

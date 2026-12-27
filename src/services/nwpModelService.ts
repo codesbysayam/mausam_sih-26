@@ -481,11 +481,9 @@ export function parseOpenMeteoModelPayload(
     ? 'PARTIAL'
     : 'UNAVAILABLE';
 
-  // Preserve upstream model run timestamp only if actually provided by the API
-  const upstreamInit =
-    typeof data?.current?.time === 'string' && data.current.time.trim()
-      ? data.current.time.trim()
-      : undefined;
+  // Open-Meteo forecast endpoint does not expose upstream model run initialization time.
+  // Do not present current.time (valid timestamp) as modelRunInitTime.
+  const upstreamInit: string | undefined = undefined;
 
   const validFrom = stringTimes[startIndex] || (typeof dTimes[0] === 'string' ? (dTimes[0] as string) : null);
   const lastDaily = dTimes[dTimes.length - 1];

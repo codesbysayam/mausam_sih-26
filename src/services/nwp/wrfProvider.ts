@@ -23,36 +23,23 @@ export class WRFProvider implements NWPProvider {
   public async getLatestRun(_latitude: number, _longitude: number, _signal?: AbortSignal): Promise<NWPModelRun> {
     const nowIso = new Date().toISOString();
 
-    if (!MAUSAM_RUNTIME_CONFIG.wrfDirectEnabled) {
-      return {
-        model: 'WRF',
-        provider: 'India Meteorological Department (IMD) / NCMRWF',
-        runTime: '',
-        validFrom: '',
-        validUntil: '',
-        resolution: 'Configured up to 3 km (Regional Mesoscale Grid)',
-        forecastHours: 72,
-        status: 'UNAVAILABLE',
-        source: 'IMD Numerical Weather Prediction Division (ARW Core)',
-        fetchedAt: nowIso,
-        points: [],
-        unavailableReason: OPTIONAL_INTEGRATION_DISABLED_MESSAGE,
-      };
-    }
+    const reason = MAUSAM_RUNTIME_CONFIG.wrfDirectEnabled
+      ? 'IMD WRF direct HPC ingestion is not implemented in this deployment.'
+      : `WRF direct feed NOT_INTEGRATED — ${OPTIONAL_INTEGRATION_DISABLED_MESSAGE}`;
 
     return {
       model: 'WRF',
-      provider: 'India Meteorological Department (IMD) / NCMRWF',
+      provider: 'India Meteorological Department (IMD) / NCMRWF (not integrated)',
       runTime: '',
       validFrom: '',
       validUntil: '',
-      resolution: 'Configured up to 3 km (Regional Mesoscale Grid)',
-      forecastHours: 72,
+      resolution: 'Not integrated (direct IMD WRF 3 km feed unavailable)',
+      forecastHours: 0,
       status: 'UNAVAILABLE',
-      source: 'IMD HPC Gateway',
+      source: 'Direct IMD WRF-ARW (NOT_INTEGRATED)',
       fetchedAt: nowIso,
       points: [],
-      unavailableReason: OPTIONAL_INTEGRATION_DISABLED_MESSAGE,
+      unavailableReason: reason,
     };
   }
 }

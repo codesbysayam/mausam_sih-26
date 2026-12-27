@@ -79,6 +79,58 @@ class TestArchiveAndPromotionGate(unittest.TestCase):
         )
         self.assertEqual(regressed["status"], "ROLLED_BACK")
 
+    def test_raw_forecast_schema_immutability_and_jsonl_dedup(self):
+        from dataclasses import FrozenInstanceError
+        from pathlib import Path
+        import tempfile
+        from registry.raw_forecast_schema import RawForecastRecord, append_raw_forecast_jsonl
+
+        rec = RawForecastRecord(
+            source_id="open_meteo_ecmwf_ifs",
+            provider="Open-Meteo",
+            model_id="ecmwf_ifs025",
+            product_id="open_meteo_ecmwf_ifs",
+            model_run=None,
+            issued_at=None,
+            valid_at="2026-12-27T06:00:00Z",
+            lead_hours=6.0,
+            latitude=22.5726,
+            longitude=88.3639,
+            variable="temperature_2m",
+            value=None,
+            unit="°C",
+            fetched_at="2026-12-27T00:05:00Z",
+            source_url="https://api.open-meteo.com/v1/forecast?models=ecmwf_ifs025",
+            quality_flags=("RAW_UPSTREAM",),
+        )
+        self.assertIn("MISSING_VALUE", rec.quality_flags)
+        self.assertEqual(len(rec.checksum()), 64)
+        with self.assertRaises(FrozenInstanceError):
+            rec.value = 12.0  # type: ignore[misc]
+        with self.assertRaises(ValueError):
+            RawForecastRecord(
+                source_id="open_meteo_ecmwf_ifs",
+                provider="Open-Meteo",
+                model_id="ecmwf_ifs025",
+                product_id="open_meteo_ecmwf_ifs",
+                model_run=None,
+                issued_at=None,
+                valid_at="2026-12-27T06:00:00Z",
+                lead_hours=6.0,
+                latitude=22.5726,
+                longitude=88.3639,
+                variable="temperature_2m",
+                value=float("nan"),
+                unit="°C",
+                fetched_at="2026-12-27T00:05:00Z",
+                source_url="https://example.invalid",
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "raw.jsonl"
+            self.assertEqual(append_raw_forecast_jsonl(out, [rec, rec]), 1)
+            self.assertEqual(append_raw_forecast_jsonl(out, [rec]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

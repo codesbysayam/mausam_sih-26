@@ -138,7 +138,17 @@ export const AlertCenterModal: React.FC<AlertCenterModalProps> = ({
         </div>
 
         {/* Truthful Feed Status Banner */}
-        {sachetAvailability === 'UNAVAILABLE' ? (
+        {sachetAvailability === 'LOADING' ? (
+          <div className="rounded-xl bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] p-3.5 text-xs">
+            <div className="font-semibold text-[var(--m-text-primary)] flex items-center gap-1.5">
+              <Info className="w-4 h-4 shrink-0 text-[var(--m-accent)]" />
+              <span>Checking Official Alert Feeds…</span>
+            </div>
+            <p className="mt-1.5 text-[var(--m-text-secondary)] leading-relaxed">
+              Verifying current NDMA SACHET / IMD bulletins for {formatLocationTitle(selectedLocation)}. Status is not yet confirmed as clear.
+            </p>
+          </div>
+        ) : sachetAvailability === 'UNAVAILABLE' ? (
           <div className="rounded-xl bg-[var(--m-watch-soft)] border border-[var(--m-watch)]/35 p-3.5 text-xs">
             <div className="font-semibold text-[var(--m-watch)] flex items-center gap-1.5">
               <AlertTriangle className="w-4 h-4 shrink-0" />

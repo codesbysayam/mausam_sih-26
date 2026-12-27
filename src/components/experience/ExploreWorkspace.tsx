@@ -157,8 +157,40 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
     return () => window.clearTimeout(timer);
   }, [validLat, validLng, activeLayer, forecastModel, timelineIndex]);
 
-  const { data: minuteWeather } = useMinuteWeather(validLat, validLng);
-  const { weather: unifiedWeather } = useGoogleWeatherWithFallback(validLat, validLng);
+  const {
+    data: minuteWeather,
+    loading: minuteLoading,
+    error: minuteError,
+  } = useMinuteWeather(validLat, validLng, forecastModel);
+  const {
+    weather: unifiedWeather,
+    loading: googleLoading,
+    error: googleError,
+  } = useGoogleWeatherWithFallback(validLat, validLng, {
+    enabled: forecastModel === 'google',
+    allowFallback: false,
+  });
+
+  const activeModelOption =
+    FORECAST_MODEL_OPTIONS.find((m) => m.id === forecastModel) || FORECAST_MODEL_OPTIONS[1];
+  const validGoogleWeather =
+    forecastModel === 'google' &&
+    validLat !== null &&
+    validLng !== null &&
+    unifiedWeather?.source === 'GOOGLE_WEATHER' &&
+    isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
+      ? unifiedWeather
+      : null;
+  const matchingMinuteWeather =
+    forecastModel !== 'google' && minuteWeather?.requestedSource === forecastModel
+      ? minuteWeather
+      : null;
+  const selectedSourceLoading = forecastModel === 'google' ? googleLoading : minuteLoading;
+  const selectedSourceError = forecastModel === 'google' ? googleError : minuteError;
+  const activeSourceHourly =
+    forecastModel === 'google'
+      ? validGoogleWeather?.hourlySeries ?? []
+      : matchingMinuteWeather?.hourlySeries ?? [];
 
   const atomicLocation = useAtomicLocation({
     onCommit: (loc, meta) => {
@@ -469,6 +501,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
                   weatherBundle={weatherBundle}
                   radarData={radarProvider.data}
                   activeLayer={activeLayer}
+                  forecastModel={forecastModel}
                   mosdacChannel={mosdacChannel}
                   projection={mapProjection}
                   onProjectionChange={setMapProjection}
@@ -558,23 +591,12 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
               ? globalLocation
               : null
           }
-          minuteWeather={minuteWeather}
-          weatherSource={
-            validLat !== null &&
-            validLng !== null &&
-            unifiedWeather &&
-            isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
-              ? unifiedWeather.source
-              : 'OPEN_METEO'
-          }
-          googleWeather={
-            validLat !== null &&
-            validLng !== null &&
-            unifiedWeather?.source === 'GOOGLE_WEATHER' &&
-            isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
-              ? unifiedWeather
-              : null
-          }
+          minuteWeather={matchingMinuteWeather}
+          weatherSource={validGoogleWeather ? 'GOOGLE_WEATHER' : 'OPEN_METEO'}
+          googleWeather={validGoogleWeather}
+          selectedSourceError={selectedSourceError}
+          selectedSourceLoading={selectedSourceLoading}
+          sourceHourly={activeSourceHourly}
           liveGps={{
             liveLocation: null,
             isWatching: atomicLocation.isLocating,
@@ -605,31 +627,50 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
       {/* Dedicated Bottom Playback Timeline Row (never overlaps globe on desktop) */}
       <div className="explore-timeline-dock">
         <ForecastTimeline
-          hourly={weatherBundle.hourly || []}
+          hourly={
+            activeSourceHourly.length > 0
+              ? activeSourceHourly
+              : forecastModel === 'open-meteo'
+              ? weatherBundle.hourly || []
+              : []
+          }
           current={
-            validLat !== null &&
-            validLng !== null &&
-            unifiedWeather?.source === 'GOOGLE_WEATHER' &&
-            isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
+            forecastModel === 'google'
               ? {
                   ...weatherBundle.current,
-                  temp: unifiedWeather.tempC,
-                  windSpeed: unifiedWeather.windKmh,
-                  precipitationProbability:
-                    unifiedWeather.rainProbPct ?? weatherBundle.current.precipitationProbability,
+                  temp: validGoogleWeather?.tempC ?? Number.NaN,
+                  windSpeed: validGoogleWeather?.windKmh ?? Number.NaN,
+                  precipitationProbability: validGoogleWeather?.rainProbPct ?? 0,
+                  dataSource: activeModelOption.label,
+                  observationStatus: validGoogleWeather
+                    ? 'LIVE'
+                    : googleLoading
+                    ? 'LOADING'
+                    : 'UNAVAILABLE',
                 }
-              : minuteWeather
+              : matchingMinuteWeather
               ? {
                   ...weatherBundle.current,
-                  temp: minuteWeather.tempC,
-                  windSpeed: minuteWeather.windKmh,
-                  precipitationProbability:
-                    minuteWeather.rainProbPct ?? weatherBundle.current.precipitationProbability,
+                  temp: matchingMinuteWeather.tempC ?? Number.NaN,
+                  windSpeed: matchingMinuteWeather.windKmh ?? Number.NaN,
+                  precipitationProbability: matchingMinuteWeather.rainProbPct ?? 0,
+                  dataSource: matchingMinuteWeather.sourceLabel,
+                  observationStatus:
+                    matchingMinuteWeather.tempC !== null ? 'LIVE' : 'UNAVAILABLE',
                 }
-              : weatherBundle.current
+              : forecastModel === 'open-meteo'
+              ? weatherBundle.current
+              : {
+                  ...weatherBundle.current,
+                  temp: Number.NaN,
+                  windSpeed: Number.NaN,
+                  precipitationProbability: 0,
+                  dataSource: activeModelOption.label,
+                  observationStatus: minuteLoading ? 'LOADING' : 'UNAVAILABLE',
+                }
           }
           radarData={radarProvider.data}
-          locationKey={selectedLocation.id}
+          locationKey={`${selectedLocation.id}:${forecastModel}`}
         />
 
         {/* Telemetry Status Micro-Indicator tucked beside timeline in reserved dock */}
@@ -638,7 +679,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
             <span className="text-[#93C5FD] truncate">
               {selectedLocation.lat.toFixed(2)}°{selectedLocation.lat >= 0 ? 'N' : 'S'},{' '}
               {selectedLocation.lng.toFixed(2)}°{selectedLocation.lng >= 0 ? 'E' : 'W'} ·{' '}
-              {weatherBundle.current.dataSource || 'Open-Meteo'}
+              {activeModelOption.label}
             </span>
           )}
           <Info className="w-3 h-3 text-[#60A5FA] shrink-0" />
@@ -666,13 +707,11 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         onSelectPanel={setMobilePanel}
         tempLabel={(() => {
           const t =
-            unifiedWeather?.source === 'GOOGLE_WEATHER' &&
-            validLat !== null &&
-            validLng !== null &&
-            isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
-              ? unifiedWeather.tempC
-              : minuteWeather?.tempC ?? weatherBundle.current.temp;
-          return typeof t === 'number' && Number.isFinite(t) ? `${Math.round(t)}°C` : 'Weather';
+            forecastModel === 'google'
+              ? validGoogleWeather?.tempC ?? null
+              : matchingMinuteWeather?.tempC ??
+                (forecastModel === 'open-meteo' ? weatherBundle.current.temp : null);
+          return typeof t === 'number' && Number.isFinite(t) ? `${Math.round(t)}°C` : '—';
         })()}
         alertCount={Array.isArray(weatherBundle.alerts) ? weatherBundle.alerts.length : 0}
         rendererMode={rendererMode}

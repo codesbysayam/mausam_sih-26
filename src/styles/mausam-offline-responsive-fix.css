@@ -1,0 +1,313 @@
+/* MAUSAM OFFLINE HEADER / BANNER RESPONSIVE FIX
+   Load this stylesheet AFTER all other global/header responsive styles.
+   It fixes the fixed Explore header overlapping the NetworkStatusBanner.
+*/
+
+/* The banner becomes a real reserved top strip while offline.
+   The header is pushed below it through :has(), so no text is hidden behind
+   the fixed FloatingBrandBar. */
+.mausam-app:has(#network-offline-banner) {
+  --mausam-offline-strip-height: 44px;
+  --mausam-offline-safe-top: env(safe-area-inset-top, 0px);
+}
+
+/* Reserve top space for the fixed offline strip in Analyze / Classic modes
+   so the shifted sticky header never overlaps <main>. Explore mode reserves
+   space via .explore-header-spacer measured from FloatingBrandBar bottom. */
+.mausam-app:has(#network-offline-banner):not(:has(#mausam-explore-workspace)) {
+  padding-top: calc(var(--mausam-offline-safe-top) + var(--mausam-offline-strip-height));
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner {
+  position: fixed !important;
+  inset: var(--mausam-offline-safe-top) 0 auto 0 !important;
+  z-index: calc(var(--z-header, 100) + 5) !important;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: var(--mausam-offline-strip-height);
+  min-height: var(--mausam-offline-strip-height);
+  max-height: var(--mausam-offline-strip-height);
+  padding: 0 clamp(8px, 1.2vw, 18px) !important;
+  overflow: hidden;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  border-radius: 0;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+/* Ensure the top sync progress bar sits neatly along the bottom edge of the offline strip */
+.mausam-app:has(#network-offline-banner) #weather-sync-progress-bar {
+  top: calc(var(--mausam-offline-safe-top) + var(--mausam-offline-strip-height)) !important;
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner > div {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(8px, 1.2vw, 18px);
+  width: min(100%, 1560px);
+  max-width: 1560px;
+  min-width: 0;
+  height: 100%;
+  margin-inline: auto;
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 9px !important;
+  min-width: 0;
+  width: 100%;
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:first-child {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  margin: 0 !important;
+  border-radius: 8px;
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:last-child {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 5px 12px !important;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  line-height: 1.25;
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:last-child > span:first-child {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: 0.025em;
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:last-child > span:nth-child(2) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 10.5px;
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:last-child > span:nth-child(2) > svg {
+  flex: 0 0 auto;
+  margin-right: 4px;
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:last-child > span:nth-child(2) > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:last-child {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-self: end;
+  gap: 6px !important;
+  align-self: center !important;
+  flex: 0 0 auto;
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner #network-retry-sync-btn {
+  min-height: 30px !important;
+  height: 30px;
+  padding: 0 10px !important;
+  white-space: nowrap;
+  font-size: 10.5px;
+  border-radius: 8px;
+}
+
+.mausam-app:has(#network-offline-banner) #network-offline-banner #network-dismiss-banner-btn {
+  min-width: 30px !important;
+  min-height: 30px !important;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+
+/* The Explore header is fixed independently of document flow.
+   Offset it by exactly the reserved offline strip height, and prevent
+   double-counting notch safe-area-inset-top padding. */
+.mausam-app:has(#network-offline-banner) .explore-brand-bar {
+  top: calc(var(--mausam-offline-safe-top) + var(--mausam-offline-strip-height)) !important;
+  padding-top: 4px !important;
+}
+
+/* Non-Explore sticky navigation also starts below the offline strip. */
+.mausam-app:has(#network-offline-banner) > header:not(.explore-brand-bar) {
+  top: calc(var(--mausam-offline-safe-top) + var(--mausam-offline-strip-height)) !important;
+  padding-top: 0 !important;
+}
+
+/* Medium tablet / narrow desktop: compact the descriptive copy first. */
+@media (max-width: 900px) {
+  .mausam-app:has(#network-offline-banner) {
+    --mausam-offline-strip-height: 42px;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:last-child > span:nth-child(2) {
+    font-size: 10px;
+  }
+}
+
+/* Phone portrait: two clean rows inside a 66px strip.
+   Row 1: icon + status + Retry Sync + dismiss.
+   Row 2: cached-data message.
+*/
+@media (max-width: 600px) and (orientation: portrait) {
+  .mausam-app:has(#network-offline-banner) {
+    --mausam-offline-strip-height: 66px;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner {
+    padding: 5px 9px !important;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner > div {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 27px 25px;
+    align-content: center;
+    column-gap: 6px;
+    row-gap: 2px;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child {
+    display: contents !important;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:first-child {
+    grid-column: 1;
+    grid-row: 1;
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    min-height: 24px;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:last-child {
+    grid-column: 1;
+    grid-row: 1;
+    margin-left: 32px;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 0 !important;
+    overflow: hidden;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:last-child > span:first-child {
+    font-size: 10.5px;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:last-child > span:nth-child(2) {
+    display: none !important;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:last-child {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 3px !important;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner #network-retry-sync-btn {
+    min-height: 26px !important;
+    height: 26px;
+    padding: 0 7px !important;
+    font-size: 9.5px;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner #network-dismiss-banner-btn {
+    min-width: 26px !important;
+    min-height: 26px !important;
+    width: 26px;
+    height: 26px;
+  }
+
+  /* Re-introduce a concise second-row cache label cleanly across the full lower row */
+  .mausam-app:has(#network-offline-banner) #network-offline-banner > div::after {
+    content: "Cached meteorological data · Read-only until connection returns";
+    grid-column: 1 / -1;
+    grid-row: 2;
+    align-self: center;
+    padding-left: 32px;
+    color: var(--m-text-secondary);
+    font-size: 9px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+}
+
+/* Phone landscape and short viewports: single compact row; avoid a tall
+   banner consuming scarce vertical space. */
+@media (max-width: 900px) and (orientation: landscape), (max-height: 520px) {
+  .mausam-app:has(#network-offline-banner) {
+    --mausam-offline-strip-height: 34px;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner {
+    padding-inline: 8px !important;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:first-child {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    min-height: 22px;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner > div > div:first-child > div:last-child > span:nth-child(2) {
+    display: none !important;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner #network-retry-sync-btn {
+    min-height: 25px !important;
+    height: 25px;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner #network-dismiss-banner-btn {
+    min-height: 25px !important;
+    min-width: 25px !important;
+    width: 25px;
+    height: 25px;
+  }
+}
+
+/* Ultra-narrow phones: hide nonessential retry label, preserve the button. */
+@media (max-width: 360px) and (orientation: portrait) {
+  .mausam-app:has(#network-offline-banner) #network-offline-banner #network-retry-sync-btn span {
+    display: none;
+  }
+
+  .mausam-app:has(#network-offline-banner) #network-offline-banner #network-retry-sync-btn {
+    width: 28px;
+    padding: 0 !important;
+    justify-content: center;
+  }
+}
+
+/* Restored notice uses normal flow and is not affected by offline offsets. */
+#network-restored-banner {
+  position: relative;
+  z-index: 30;
+}

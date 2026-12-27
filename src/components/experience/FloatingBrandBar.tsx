@@ -256,6 +256,14 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
   // Derive truthful SACHET / Warning trigger state (strictly distinguish UNAVAILABLE vs VERIFIED ZERO)
   const alertSummary = useMemo(() => {
     const safeAlerts = Array.isArray(alerts) ? alerts : [];
+    if (sachetAvailability === 'LOADING') {
+      return {
+        label: 'Checking Alerts…',
+        tone: 'text-[var(--m-text-secondary)] border-[var(--m-border)] bg-[var(--m-surface-inset)]',
+        kind: 'offline' as const,
+        hasSevere: false,
+      };
+    }
     if (sachetAvailability === 'UNAVAILABLE') {
       return {
         label: 'Alert Feed Offline',
@@ -340,23 +348,42 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
       }
     };
 
+    let rafId = 0;
+    const scheduleSync = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        syncZoneHeights();
+      });
+    };
+
     syncZoneHeights();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncZoneHeights) : null;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleSync) : null;
     ro?.observe(headerEl);
     if (leftZoneRef.current) ro?.observe(leftZoneRef.current);
     if (actionsZoneRef.current) ro?.observe(actionsZoneRef.current);
     if (centerZoneRef.current) ro?.observe(centerZoneRef.current);
     if (rightZoneRef.current) ro?.observe(rightZoneRef.current);
+    const appRoot = headerEl.closest('.mausam-app');
+    const mo =
+      typeof MutationObserver !== 'undefined' && appRoot
+        ? new MutationObserver(scheduleSync)
+        : null;
+    if (mo && appRoot) {
+      mo.observe(appRoot, { childList: true });
+    }
     const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-    window.addEventListener('resize', syncZoneHeights, { passive: true });
-    window.addEventListener('orientationchange', syncZoneHeights, { passive: true });
-    vv?.addEventListener('resize', syncZoneHeights, { passive: true });
+    window.addEventListener('resize', scheduleSync, { passive: true });
+    window.addEventListener('orientationchange', scheduleSync, { passive: true });
+    vv?.addEventListener('resize', scheduleSync, { passive: true });
 
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
-      window.removeEventListener('resize', syncZoneHeights);
-      window.removeEventListener('orientationchange', syncZoneHeights);
-      vv?.removeEventListener('resize', syncZoneHeights);
+      mo?.disconnect();
+      window.removeEventListener('resize', scheduleSync);
+      window.removeEventListener('orientationchange', scheduleSync);
+      vv?.removeEventListener('resize', scheduleSync);
     };
   }, [isExplore, mapProjection, mode, alerts.length]);
 

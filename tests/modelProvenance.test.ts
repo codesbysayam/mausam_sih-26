@@ -110,7 +110,9 @@ test('layer accuracy service reports not evaluated without held-out verification
 });
 
 test('FORECAST_MODEL_OPTIONS identify exact integrated sources without listing unintegrated direct/native feeds', async () => {
-  const { FORECAST_MODEL_OPTIONS } = await import('../src/context/ExperienceContext');
+  const { FORECAST_MODEL_OPTIONS, UNINTEGRATED_FORECAST_SOURCE_OPTIONS } = await import(
+    '../src/context/ExperienceContext'
+  );
   const labels = FORECAST_MODEL_OPTIONS.map((o) => o.label);
   assert.deepEqual(labels, [
     'Google Weather API',
@@ -120,6 +122,12 @@ test('FORECAST_MODEL_OPTIONS identify exact integrated sources without listing u
   ]);
   assert.equal(labels.some((l) => l.includes('Direct Open Data')), false);
   assert.equal(labels.some((l) => l.includes('Native')), false);
+
+  assert.equal(UNINTEGRATED_FORECAST_SOURCE_OPTIONS.length, 2);
+  for (const opt of UNINTEGRATED_FORECAST_SOURCE_OPTIONS) {
+    assert.equal(opt.integrationStatus, 'NOT_INTEGRATED');
+    assert.equal(opt.selectable, false);
+  }
 });
 
 test('u10/v10 wind component decomposition, circular direction MAE, and vector RMSE handle 0/360 wrap-around', async () => {

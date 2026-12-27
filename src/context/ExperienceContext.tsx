@@ -25,7 +25,9 @@ export type ForecastSourceKey =
   | 'google_weather_api'
   | 'open_meteo_best_match'
   | 'open_meteo_ecmwf_ifs'
-  | 'open_meteo_gfs';
+  | 'open_meteo_gfs'
+  | 'ecmwf_open_data_ifs'
+  | 'noaa_gfs_native';
 
 export interface ForecastSourceOption {
   id: ForecastModelId;
@@ -34,16 +36,19 @@ export interface ForecastSourceOption {
   productId: string;
   label: string;
   shortLabel: string;
-  providerKind: 'direct-api' | 'open-meteo-composite' | 'open-meteo-proxy';
+  providerKind: 'direct-api' | 'open-meteo-composite' | 'open-meteo-proxy' | 'native-grib2';
+  integrationStatus: 'INTEGRATED' | 'NOT_INTEGRATED';
+  selectable: boolean;
   upstreamEndpoint: string;
   trainingPermitted: boolean;
   description: string;
 }
 
 /**
- * Only lists forecast sources with real live integrations in this deployment.
- * Direct ECMWF Open Data (ecmwf_open_data_ifs) and native NOAA GFS
- * (noaa_gfs_native) are intentionally omitted until direct GRIB2 adapters exist.
+ * Maps every header/timeline source option to its distinct canonical sourceId
+ * and upstream adapter. Direct GRIB2 native feeds (ecmwf_open_data_ifs,
+ * noaa_gfs_native) are explicitly marked NOT_INTEGRATED and disabled so they
+ * never silently share Open-Meteo's endpoint.
  */
 export const FORECAST_MODEL_OPTIONS: ReadonlyArray<ForecastSourceOption> = [
   {
@@ -54,7 +59,9 @@ export const FORECAST_MODEL_OPTIONS: ReadonlyArray<ForecastSourceOption> = [
     label: 'Google Weather API',
     shortLabel: 'Google Weather API',
     providerKind: 'direct-api',
-    upstreamEndpoint: 'https://weather.googleapis.com/v1',
+    integrationStatus: 'INTEGRATED',
+    selectable: true,
+    upstreamEndpoint: '/api/weather/google',
     trainingPermitted: false,
     description:
       'Proprietary Google Weather API (combines global models/observations; WeatherNext is a primary source). Not trainable by MAUSAM; review API terms before archiving/training.',
@@ -67,6 +74,8 @@ export const FORECAST_MODEL_OPTIONS: ReadonlyArray<ForecastSourceOption> = [
     label: 'Open-Meteo Best Match',
     shortLabel: 'Open-Meteo Best Match',
     providerKind: 'open-meteo-composite',
+    integrationStatus: 'INTEGRATED',
+    selectable: true,
     upstreamEndpoint: 'https://api.open-meteo.com/v1/forecast?models=best_match',
     trainingPermitted: true,
     description:
@@ -80,6 +89,8 @@ export const FORECAST_MODEL_OPTIONS: ReadonlyArray<ForecastSourceOption> = [
     label: 'ECMWF IFS (Open-Meteo)',
     shortLabel: 'ECMWF IFS (Open-Meteo)',
     providerKind: 'open-meteo-proxy',
+    integrationStatus: 'INTEGRATED',
+    selectable: true,
     upstreamEndpoint: 'https://api.open-meteo.com/v1/forecast?models=ecmwf_ifs025',
     trainingPermitted: true,
     description:
@@ -93,10 +104,47 @@ export const FORECAST_MODEL_OPTIONS: ReadonlyArray<ForecastSourceOption> = [
     label: 'NOAA GFS (Open-Meteo)',
     shortLabel: 'NOAA GFS (Open-Meteo)',
     providerKind: 'open-meteo-proxy',
+    integrationStatus: 'INTEGRATED',
+    selectable: true,
     upstreamEndpoint: 'https://api.open-meteo.com/v1/forecast?models=gfs_seamless',
     trainingPermitted: true,
     description:
       'NOAA GFS seamless stream via Open-Meteo. Native NOAA GRIB2 ingestion is not implemented.',
+  },
+];
+
+export const UNINTEGRATED_FORECAST_SOURCE_OPTIONS: ReadonlyArray<
+  Omit<ForecastSourceOption, 'id'> & { id: ForecastSourceKey }
+> = [
+  {
+    id: 'ecmwf_open_data_ifs',
+    sourceKey: 'ecmwf_open_data_ifs',
+    modelId: 'ifs_0p25_grib2',
+    productId: 'ecmwf_open_data_native_grib2',
+    label: 'ECMWF Open Data IFS (Direct · Not Integrated)',
+    shortLabel: 'ECMWF Direct (N/A)',
+    providerKind: 'native-grib2',
+    integrationStatus: 'NOT_INTEGRATED',
+    selectable: false,
+    upstreamEndpoint: 'https://data.ecmwf.int/forecasts/',
+    trainingPermitted: false,
+    description:
+      'Direct ECMWF GRIB2 Open Data feed is not connected in this deployment. Use ECMWF IFS (Open-Meteo) instead.',
+  },
+  {
+    id: 'noaa_gfs_native',
+    sourceKey: 'noaa_gfs_native',
+    modelId: 'gfs_0p25_grib2',
+    productId: 'noaa_gfs_native_grib2',
+    label: 'NOAA GFS Native (Direct · Not Integrated)',
+    shortLabel: 'GFS Direct (N/A)',
+    providerKind: 'native-grib2',
+    integrationStatus: 'NOT_INTEGRATED',
+    selectable: false,
+    upstreamEndpoint: 'https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl',
+    trainingPermitted: false,
+    description:
+      'Direct NOAA NOMADS GRIB2 feed is not connected in this deployment. Use NOAA GFS (Open-Meteo) instead.',
   },
 ];
 

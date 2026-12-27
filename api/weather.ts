@@ -710,18 +710,138 @@ export default async function handler(req: any, res: any) {
     }
 
     // Forecast / Current / Hourly / Daily / Bundle / Persona
-    const cacheKey = `wx:${lat.toFixed(3)}:${lon.toFixed(3)}`;
+    const rawRequestedSource = String(query.sourceId || query.source || 'open-meteo')
+      .trim()
+      .toLowerCase();
+
+    type ResolvedSource =
+      | {
+          ok: true;
+          sourceId: 'open_meteo_best_match' | 'open_meteo_ecmwf_ifs' | 'open_meteo_gfs';
+          modelId: 'best_match' | 'ecmwf_ifs025' | 'gfs_seamless';
+          sourceLabel: string;
+          provider: string;
+          isProxyTransport: boolean;
+        }
+      | {
+          ok: false;
+          status: number;
+          requestedSource: string;
+          code: string;
+          message: string;
+        };
+
+    const resolveRequestedSource = (src: string): ResolvedSource => {
+      switch (src) {
+        case 'ecmwf':
+        case 'open_meteo_ecmwf_ifs':
+          return {
+            ok: true,
+            sourceId: 'open_meteo_ecmwf_ifs',
+            modelId: 'ecmwf_ifs025',
+            sourceLabel: 'ECMWF IFS (Open-Meteo ecmwf_ifs025)',
+            provider: 'OPEN_METEO_ECMWF_IFS',
+            isProxyTransport: true,
+          };
+        case 'gfs':
+        case 'open_meteo_gfs':
+          return {
+            ok: true,
+            sourceId: 'open_meteo_gfs',
+            modelId: 'gfs_seamless',
+            sourceLabel: 'NOAA GFS (Open-Meteo gfs_seamless)',
+            provider: 'OPEN_METEO_GFS',
+            isProxyTransport: true,
+          };
+        case 'ecmwf_open_data_ifs':
+          return {
+            ok: false,
+            status: 501,
+            requestedSource: 'ecmwf_open_data_ifs',
+            code: 'SOURCE_NOT_INTEGRATED',
+            message:
+              'Direct ECMWF GRIB2 Open Data ingestion is not implemented in this deployment. Use source=ecmwf (open_meteo_ecmwf_ifs) for Open-Meteo proxy access.',
+          };
+        case 'noaa_gfs_native':
+          return {
+            ok: false,
+            status: 501,
+            requestedSource: 'noaa_gfs_native',
+            code: 'SOURCE_NOT_INTEGRATED',
+            message:
+              'Direct NOAA NOMADS GRIB2 ingestion is not implemented in this deployment. Use source=gfs (open_meteo_gfs) for Open-Meteo proxy access.',
+          };
+        case 'google':
+        case 'google_weather_api':
+          return {
+            ok: false,
+            status: 503,
+            requestedSource: 'google_weather_api',
+            code: 'USE_GOOGLE_PROXY',
+            message:
+              'Google Weather API is served via /api/weather/google so Open-Meteo data is never mislabeled as Google.',
+          };
+        case 'open-meteo':
+        case 'open_meteo_best_match':
+        default:
+          return {
+            ok: true,
+            sourceId: 'open_meteo_best_match',
+            modelId: 'best_match',
+            sourceLabel: 'Open-Meteo Best Match',
+            provider: 'OPEN_METEO',
+            isProxyTransport: false,
+          };
+      }
+    };
+
+    const resolvedSource = resolveRequestedSource(rawRequestedSource);
+    if (resolvedSource.ok === false) {
+      return sendJson(res, resolvedSource.status, {
+        status: 'error',
+        source: resolvedSource.requestedSource,
+        dataStatus: 'UNAVAILABLE',
+        data: null,
+        error: resolvedSource.message,
+        code: resolvedSource.code,
+        provenance: {
+          requestedSource: resolvedSource.requestedSource,
+          actualSource: null,
+          modelId: null,
+          modelRun: null,
+          issuedAt: null,
+          validTime: null,
+          fetchedAt: new Date().toISOString(),
+          fallbackUsed: false,
+          fallbackReason: resolvedSource.message,
+        },
+      });
+    }
+
+    const forecastDays = Math.min(16, Math.max(1, Number.parseInt(String(query.days || '7'), 10) || 7));
+    const units = String(query.units || 'metric').trim().toLowerCase();
+    const tz = String(query.timezone || 'auto').trim();
+    const tempUnitParam = units === 'imperial' ? '&temperature_unit=fahrenheit' : '';
+    const windUnitParam = units === 'imperial' ? '&wind_speed_unit=mph' : '';
+    const cacheKey = `wx:${resolvedSource.sourceId}:${lat.toFixed(3)}:${lon.toFixed(3)}:${forecastDays}:${units}:${tz}`;
     const { fresh, stale } = getCache(cacheKey);
 
     let omData: any = fresh;
     let servedFromStale = false;
+    const fetchedAtIso = new Date().toISOString();
 
     if (!omData) {
-      const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,visibility&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,precipitation,rain,weather_code,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,visibility,cloud_cover,direct_normal_irradiance,soil_moisture_0_to_1cm,soil_temperature_0cm,et0_fao_evapotranspiration&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant&timezone=auto&forecast_days=7`;
+      const weatherUrl =
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+        `&models=${resolvedSource.modelId}` +
+        `&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,rain,showers,snowfall,weather_code,cloud_cover,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,visibility` +
+        `&hourly=temperature_2m,relative_humidity_2m,dew_point_2m,apparent_temperature,precipitation_probability,precipitation,rain,weather_code,pressure_msl,surface_pressure,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,visibility,cloud_cover,direct_normal_irradiance,soil_moisture_0_to_1cm,soil_temperature_0cm,et0_fao_evapotranspiration` +
+        `&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant` +
+        `&timezone=${encodeURIComponent(tz)}&forecast_days=${forecastDays}${tempUnitParam}${windUnitParam}`;
       try {
         omData = await fetchJsonWithTimeout(weatherUrl, 8500);
         if (!omData || typeof omData !== 'object' || !omData.current) {
-          throw new Error('Malformed Open-Meteo response: missing current block');
+          throw new Error(`Malformed Open-Meteo response for ${resolvedSource.modelId}: missing current block`);
         }
         weatherGatewayCache.set(cacheKey, { data: omData, fetchedAt: Date.now() });
       } catch (err: any) {
@@ -732,11 +852,22 @@ export default async function handler(req: any, res: any) {
           const httpStatus = err?.name === 'AbortError' ? 504 : 502;
           return sendJson(res, httpStatus, {
             status: 'error',
-            source: 'Open-Meteo Model Data',
-            provider: 'OPEN_METEO',
+            source: resolvedSource.sourceLabel,
+            provider: resolvedSource.provider,
             dataStatus: 'UNAVAILABLE',
             data: null,
-            error: err?.message || 'Upstream weather model unreachable.',
+            error: err?.message || `Upstream ${resolvedSource.sourceLabel} unreachable.`,
+            provenance: {
+              requestedSource: rawRequestedSource,
+              actualSource: null,
+              modelId: resolvedSource.modelId,
+              modelRun: null,
+              issuedAt: null,
+              validTime: null,
+              fetchedAt: fetchedAtIso,
+              fallbackUsed: false,
+              fallbackReason: err?.message || 'Upstream request failed.',
+            },
           });
         }
       }
@@ -831,11 +962,26 @@ export default async function handler(req: any, res: any) {
       };
     });
 
+    const weatherProvenance = {
+      requestedSource: rawRequestedSource,
+      actualSource: resolvedSource.sourceId,
+      modelId: resolvedSource.modelId,
+      modelRun: null as string | null,
+      issuedAt: null as string | null,
+      validTime: typeof cur.time === 'string' ? cur.time : null,
+      fetchedAt: fetchedAtIso,
+      isProxyTransport: resolvedSource.isProxyTransport,
+      fallbackUsed: false,
+      fallbackReason: servedFromStale ? 'Served from stale cache because upstream refresh failed.' : null,
+    };
+
     if (mode === 'hourly') {
       return sendJson(res, 200, {
         status: 'success',
-        source: 'Open-Meteo Model Data',
+        source: resolvedSource.sourceLabel,
         dataStatus,
+        cached: servedFromStale,
+        provenance: weatherProvenance,
         raw: omData,
         data: normalizedHourly,
       });
@@ -844,8 +990,10 @@ export default async function handler(req: any, res: any) {
     if (mode === 'daily') {
       return sendJson(res, 200, {
         status: 'success',
-        source: 'Open-Meteo Model Data',
+        source: resolvedSource.sourceLabel,
         dataStatus,
+        cached: servedFromStale,
+        provenance: weatherProvenance,
         raw: omData,
         data: normalizedDaily,
       });
@@ -854,8 +1002,10 @@ export default async function handler(req: any, res: any) {
     if (mode === 'forecast') {
       return sendJson(res, 200, {
         status: 'success',
-        source: 'Open-Meteo Model Data',
+        source: resolvedSource.sourceLabel,
         dataStatus,
+        cached: servedFromStale,
+        provenance: weatherProvenance,
         raw: omData,
         data: {
           current: normalizedCurrent,
@@ -1192,9 +1342,10 @@ export default async function handler(req: any, res: any) {
 
       return sendJson(res, 200, {
         status: 'success',
-        source: 'Open-Meteo Model Data',
+        source: resolvedSource.sourceLabel,
         dataStatus,
         cached: servedFromStale,
+        provenance: weatherProvenance,
         current: normalizedCurrent,
         forecast: normalizedDaily,
         hourly: normalizedHourly,
@@ -1209,10 +1360,11 @@ export default async function handler(req: any, res: any) {
       200,
       {
         status: hasPrimaryMetrics ? 'success' : 'error',
-        source: 'Open-Meteo Model Data',
-        provider: 'OPEN_METEO',
+        source: resolvedSource.sourceLabel,
+        provider: resolvedSource.provider,
         dataStatus,
         cached: servedFromStale,
+        provenance: weatherProvenance,
         observedAt: normalizedCurrent.observedAt,
         raw: omData,
         data: normalizedCurrent,
