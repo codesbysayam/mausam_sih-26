@@ -113,7 +113,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
   }, [reconciled.activeWarnings, filter]);
 
   const stats = useMemo(() => {
-    return warningHelperService.calculateStats(warningsList, effectiveUnavailable);
+    return warningHelperService.calculateStats(warningsList);
   }, [warningsList, effectiveUnavailable]);
 
   const overallStatus = useMemo(() => {
@@ -267,7 +267,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
             latestIssuedAt: reconciled.latestIssuedAt,
           }}
           lastUpdated={updatedLabel}
-          sourceAttribution={diagnostics?.provider || 'NDMA SACHET / IMD CAP Feed'}
+          sourceAttribution="NDMA SACHET / IMD CAP Feed"
           onViewRegionalAlerts={handleScrollToRegionalAlerts}
           isUnavailable={effectiveUnavailable}
         />
