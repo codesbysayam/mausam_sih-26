@@ -750,7 +750,7 @@ export default async function handler(req: any, res: any) {
 
     // Forecast / Current / Hourly / Daily / Bundle / Persona
     const cacheKey = `wx:${lat.toFixed(3)}:${lon.toFixed(3)}`;
-    const { fresh, stale } = getCache(cacheKey);
+    const { fresh, stale } = await getCache(cacheKey);
 
     let omData: any = fresh;
     let servedFromStale = false;
