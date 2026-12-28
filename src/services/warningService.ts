@@ -15,6 +15,7 @@ import {
 } from '../data/nationalWarningsData';
 import { LocationRecord } from '../types';
 import { formatIndianDateTime } from '../utils/dateUtils';
+import { INDIA_STATES_UTS } from '../data/indiaRegions';
 
 class WarningService {
   /**
@@ -180,6 +181,111 @@ class WarningService {
       description:
         'No widespread severe meteorological warnings are currently active across India. Diurnal seasonal conditions observed.',
       statusColor: '#008000',
+    };
+  }
+
+  /**
+   * Reconcile the live warning feed into one consistent national/state view.
+   * Only provider-supplied records are counted; unmapped bulletins remain visible
+   * in diagnostics rather than being silently assigned to a state.
+   */
+  reconcileNationalWarnings(
+    warnings: WarningRecord[],
+    _options: { isUnavailable?: boolean } = {}
+  ) {
+    const now = Date.now();
+    const activeWarnings = warnings.filter(
+      (warning) => warning.validityTimestamp === undefined || warning.validityTimestamp >= now
+    );
+    const stateSummaries: Record<string, StateWarningSummary> = {};
+    const stateByName = new Map<string, (typeof INDIA_STATES_UTS)[number]>();
+    const stateByCode = new Map<string, (typeof INDIA_STATES_UTS)[number]>();
+
+    for (const region of INDIA_STATES_UTS) {
+      stateByName.set(region.name.toLowerCase(), region);
+      stateByCode.set(region.code.toLowerCase(), region);
+      for (const alias of region.aliases) {
+        stateByName.set(alias.toLowerCase(), region);
+      }
+
+      const code = region.code.toLowerCase();
+      stateSummaries[code] = {
+        stateCode: `in-${code}`,
+        stateName: region.name,
+        capital: region.capital,
+        highestSeverity: 'green',
+        activeCount: 0,
+        primaryHazard: 'agromet_advisory',
+        primaryHazardLabel: 'No active official warning',
+        representativeStation: region.representativeCity,
+        bulletinHeadline: 'No active official warnings',
+        validityRange: 'Current synoptic cycle',
+      };
+    }
+
+    const unmappedOrNationalBulletins: WarningRecord[] = [];
+    const severityRank: Record<AlertSeverity, number> = {
+      green: 0,
+      purple: 1,
+      yellow: 2,
+      orange: 3,
+      red: 4,
+    };
+
+    for (const warning of activeWarnings) {
+      const normalizedCode = (warning.stateCode || '').toLowerCase().replace(/^in-/, '');
+      const normalizedName = (warning.state || '').trim().toLowerCase();
+      const region =
+        stateByCode.get(normalizedCode) ||
+        stateByName.get(normalizedName) ||
+        INDIA_STATES_UTS.find((candidate) =>
+          candidate.aliases.some((alias) => alias.toLowerCase() === normalizedName)
+        );
+
+      if (!region) {
+        unmappedOrNationalBulletins.push(warning);
+        continue;
+      }
+
+      const summary = stateSummaries[region.code.toLowerCase()];
+      summary.activeCount += 1;
+      if (severityRank[warning.severity] > severityRank[summary.highestSeverity]) {
+        summary.highestSeverity = warning.severity;
+        summary.primaryHazard = warning.hazardCategory;
+        summary.primaryHazardLabel = warning.hazardLabel;
+        summary.bulletinHeadline = warning.title;
+        summary.validityRange = warning.validUntil || 'Validity not provided';
+      }
+    }
+
+    const stateSummariesList = Object.values(stateSummaries).sort((a, b) => {
+      const severityDifference = severityRank[b.highestSeverity] - severityRank[a.highestSeverity];
+      return severityDifference || b.activeCount - a.activeCount || a.stateName.localeCompare(b.stateName);
+    });
+
+    const affected = stateSummariesList.filter(
+      (summary) => summary.activeCount > 0 && summary.highestSeverity !== 'green'
+    );
+    const latestIssued = activeWarnings
+      .map((warning) => ({
+        value: warning.issuedAt,
+        timestamp: Date.parse((warning.issuedAt || '').replace(/\\s+IST$/i, '')),
+      }))
+      .filter((item) => Number.isFinite(item.timestamp))
+      .sort((a, b) => b.timestamp - a.timestamp)[0]?.value ?? null;
+
+    return {
+      activeWarnings,
+      stateSummaries,
+      stateSummariesList,
+      redStates: affected.filter((summary) => summary.highestSeverity === 'red').length,
+      orangeStates: affected.filter((summary) => summary.highestSeverity === 'orange').length,
+      yellowStates: affected.filter((summary) => summary.highestSeverity === 'yellow').length,
+      affectedStateCount: affected.length,
+      normalStateCount: INDIA_STATES_UTS.length - affected.length,
+      totalStatesAndUTs: INDIA_STATES_UTS.length,
+      unmappedOrNationalBulletins,
+      latestIssuedAt: latestIssued,
     };
   }
 
