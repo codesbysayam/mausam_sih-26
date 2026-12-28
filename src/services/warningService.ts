@@ -94,7 +94,7 @@ class WarningService {
   /**
    * Calculate real-time stats across national bulletins
    */
-  calculateStats(warnings: WarningRecord[]): WarningStats {
+  calculateStats(warnings: WarningRecord[], isUnavailable = false): WarningStats {
     let severeRed = 0;
     let moderateOrange = 0;
     let advisoryYellow = 0;
@@ -122,7 +122,7 @@ class WarningService {
       moderateOrange,
       advisoryYellow,
       infoPurple,
-      greenNormalStates: 36 - statesSet.size,
+      greenNormalStates: isUnavailable ? 0 : Math.max(0, INDIA_STATES_UTS.length - statesSet.size),
       lastUpdatedIst,
     };
   }
@@ -141,13 +141,20 @@ class WarningService {
     const hasOrange = warnings.some((w) => w.severity === 'orange');
     const hasYellow = warnings.some((w) => w.severity === 'yellow');
 
+    const affectedRegions = (severity: AlertSeverity) =>
+      [...new Set(
+        warnings
+          .filter((warning) => warning.severity === severity && warning.state)
+          .map((warning) => warning.state.trim())
+      )].slice(0, 6).join(', ') || 'the reporting regions';
+
     if (hasRed) {
       const redCount = warnings.filter((w) => w.severity === 'red').length;
       return {
         severity: 'red',
         badgeLabel: 'RED ALERT — ACTIVE SEVERE WEATHER',
         headline: 'NATIONAL WEATHER WARNING: SEVERE ADVISORIES ACTIVE',
-        description: `IMD has issued Red Warnings across ${redCount} meteorological sub-divisions (Odisha Coast, Brahmaputra Basin & Meghalaya). Disaster relief teams (NDRF/SDRF) on active emergency footing.`,
+        description: `Official red warnings are active across ${redCount} reporting subdivision(s): ${affectedRegions('red')}. Follow the latest district-level instructions from the issuing authority.`,
         statusColor: '#FF0000',
       };
     }
@@ -158,7 +165,7 @@ class WarningService {
         badgeLabel: 'ORANGE ALERT — BE PREPARED',
         headline: 'NATIONAL WEATHER STATUS: MODERATE WARNINGS IN EFFECT',
         description:
-          'Moderate to heavy precipitation and coastal swell warnings active across Western Ghats and coastal sectors. Public advised to monitor regional bulletins.',
+          'Official orange warnings are active across the following reporting regions: ' + affectedRegions('orange') + '. Follow the latest district-level instructions from the issuing authority.',
         statusColor: '#FFA500',
       };
     }
@@ -169,7 +176,7 @@ class WarningService {
         badgeLabel: 'YELLOW WATCH — BE UPDATED',
         headline: 'NATIONAL WEATHER STATUS: SCATTERED ADVISORIES ISSUED',
         description:
-          'Scattered weather watches in effect for isolated thunderstorm activity and thermal variations. Routine precautions recommended.',
+          'Official yellow watches are active across the following reporting regions: ' + affectedRegions('yellow') + '. Monitor updates from the issuing authority.',
         statusColor: '#FFFF00',
       };
     }
@@ -191,9 +198,10 @@ class WarningService {
    */
   reconcileNationalWarnings(
     warnings: WarningRecord[],
-    _options: { isUnavailable?: boolean } = {}
+    options: { isUnavailable?: boolean } = {}
   ) {
     const now = Date.now();
+    const isUnavailable = options.isUnavailable ?? false;
     const activeWarnings = warnings.filter(
       (warning) => warning.validityTimestamp === undefined || warning.validityTimestamp >= now
     );
@@ -283,7 +291,7 @@ class WarningService {
       orangeStates: affected.filter((summary) => summary.highestSeverity === 'orange').length,
       yellowStates: affected.filter((summary) => summary.highestSeverity === 'yellow').length,
       affectedStateCount: affected.length,
-      normalStateCount: INDIA_STATES_UTS.length - affected.length,
+      normalStateCount: isUnavailable ? 0 : INDIA_STATES_UTS.length - affected.length,
       totalStatesAndUTs: INDIA_STATES_UTS.length,
       unmappedOrNationalBulletins,
       latestIssuedAt: latestIssued,
