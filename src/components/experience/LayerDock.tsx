@@ -662,15 +662,15 @@ export const LayerDock: React.FC<LayerDockProps> = ({
               </>
             ) : (
               /* Accessible Global Observatory Hubs & Region Directory */
-              <div className="flex-1 min-h-0 spatial-hud-surface rounded-[11px] p-2 flex flex-col gap-2 overflow-hidden">
+              <div className="explore-world-directory flex-1 min-h-0 spatial-hud-surface rounded-[11px] overflow-hidden">
                 {/* Quick World Continent / Region Jump Buttons */}
-                <div className="grid grid-cols-4 gap-1">
+                <div className="explore-world-regions grid grid-cols-4 gap-1">
                   {QUICK_WORLD_REGIONS.map((reg) => (
                     <button
                       key={reg.key}
                       type="button"
                       onClick={() => flyToWorldRegion(reg.key)}
-                      className="px-1.5 min-h-[26px] rounded-md bg-[var(--m-surface-inset)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] hover:border-[var(--m-accent)]/50 text-[10px] font-mono text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] truncate cursor-pointer m-focus-ring"
+                      className="explore-world-region-button rounded-md bg-[var(--m-surface-inset)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] hover:border-[var(--m-accent)]/50 font-mono text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] cursor-pointer m-focus-ring"
                     >
                       {reg.label}
                     </button>
@@ -678,12 +678,12 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                 </div>
 
                 {/* Scope Toggle: Global Hubs (42) vs India Stations (36) */}
-                <div className="grid grid-cols-2 gap-1 bg-[var(--m-surface-inset)] p-0.5 rounded-lg border border-[var(--m-border)]">
+                <div className="explore-world-scope grid grid-cols-2 gap-1 bg-[var(--m-surface-inset)] p-0.5 rounded-lg border border-[var(--m-border)]">
                   <button
                     type="button"
                     onClick={() => setStationScope('global')}
                     aria-pressed={stationScope === 'global'}
-                    className={`min-h-[28px] rounded-md text-[10px] font-mono font-semibold transition-colors cursor-pointer m-focus-ring ${
+                    className={`explore-world-scope-button min-h-[28px] rounded-md text-[10px] font-mono font-semibold transition-colors cursor-pointer m-focus-ring ${
                       stationScope === 'global'
                         ? 'bg-[var(--m-accent-soft)] text-[var(--m-text-primary)] border border-[var(--m-accent)]/40'
                         : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
@@ -695,7 +695,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                     type="button"
                     onClick={() => setStationScope('india')}
                     aria-pressed={stationScope === 'india'}
-                    className={`min-h-[28px] rounded-md text-[10px] font-mono font-semibold transition-colors cursor-pointer m-focus-ring ${
+                    className={`explore-world-scope-button min-h-[28px] rounded-md text-[10px] font-mono font-semibold transition-colors cursor-pointer m-focus-ring ${
                       stationScope === 'india'
                         ? 'bg-[var(--m-accent-soft)] text-[var(--m-text-primary)] border border-[var(--m-accent)]/40'
                         : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
@@ -705,15 +705,15 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                   </button>
                 </div>
 
-                <div className="relative flex items-center min-w-0">
+                <div className="explore-world-filter relative flex items-center min-w-0">
                   <input
                     type="text"
                     value={stationFilter}
                     onChange={(e) => setStationFilter(e.target.value)}
                     placeholder={
                       stationScope === 'global'
-                        ? 'Filter city, country, continent…'
-                        : 'Filter Indian state or station…'
+                        ? 'Search city, country or region…'
+                        : 'Search state or station…'
                     }
                     aria-label="Filter observatory stations"
                     className="w-full min-w-0 max-w-full bg-[var(--m-surface-inset)] border border-[var(--m-border)] rounded-lg pl-2.5 pr-7 min-h-[34px] text-xs text-[var(--m-text-primary)] placeholder:text-[var(--m-text-muted)] focus:outline-none focus:border-[var(--m-accent)] m-focus-ring"
@@ -746,7 +746,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                     <div
                       role="list"
                       aria-label="Global Weather Observatory Hubs"
-                      className="explore-layer-stations-scroll scrollbar-thin flex flex-col gap-1"
+                      className="explore-world-results explore-layer-stations-scroll scrollbar-thin flex flex-col gap-1"
                     >
                       {filteredGlobalHubs.map((hub) => (
                         <button
@@ -754,17 +754,17 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                           type="button"
                           role="listitem"
                           onClick={() => handleSelectGlobalHub(hub)}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg bg-[var(--m-surface-inset)]/60 hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] hover:border-[var(--m-border-strong)] flex items-center justify-between gap-2 transition-colors cursor-pointer m-focus-ring"
+                          className="explore-world-result w-full text-left rounded-lg bg-[var(--m-surface-inset)]/60 hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] hover:border-[var(--m-border-strong)] flex items-center justify-between transition-colors cursor-pointer m-focus-ring"
                         >
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-[var(--m-text-primary)] truncate">
+                          <div className="explore-world-result-copy min-w-0">
+                            <div className="explore-world-result-city text-xs font-semibold text-[var(--m-text-primary)]">
                               {hub.city}
                             </div>
-                            <div className="text-[10px] text-[var(--m-text-muted)] truncate">
+                            <div className="explore-world-result-meta text-[10px] text-[var(--m-text-muted)]">
                               {hub.country} · {hub.continent}
                             </div>
                           </div>
-                          <span className="text-[10px] font-mono text-[var(--m-accent)] shrink-0">
+                          <span className="explore-world-result-code text-[10px] font-mono text-[var(--m-accent)] shrink-0">
                             {hub.iso2}
                           </span>
                         </button>
@@ -786,7 +786,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                   <div
                     role="list"
                     aria-label="Indian State and UT Weather Beacons"
-                    className="explore-layer-stations-scroll scrollbar-thin flex flex-col gap-1"
+                    className="explore-world-results explore-layer-stations-scroll scrollbar-thin flex flex-col gap-1"
                   >
                     {filteredStations.map((pt) => {
                       const hasWarn = pt.state.warningLevel && pt.state.warningLevel !== 'normal';
@@ -796,17 +796,17 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                           type="button"
                           role="listitem"
                           onClick={() => handleInspectStation(pt)}
-                          className="w-full text-left px-2.5 py-1.5 rounded-lg bg-[var(--m-surface-inset)]/60 hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] hover:border-[var(--m-border-strong)] flex items-center justify-between gap-2 transition-colors cursor-pointer m-focus-ring"
+                          className="explore-world-result w-full text-left rounded-lg bg-[var(--m-surface-inset)]/60 hover:bg-[var(--m-surface-2)] border border-[var(--m-border)] hover:border-[var(--m-border-strong)] flex items-center justify-between transition-colors cursor-pointer m-focus-ring"
                         >
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-[var(--m-text-primary)] truncate">
+                          <div className="explore-world-result-copy min-w-0">
+                            <div className="explore-world-result-city text-xs font-semibold text-[var(--m-text-primary)]">
                               {pt.state.name}
                             </div>
-                            <div className="text-[10px] text-[var(--m-text-muted)] truncate">
+                            <div className="explore-world-result-meta text-[10px] text-[var(--m-text-muted)]">
                               {pt.state.city || pt.code} · {pt.state.windSpeed} km/h {pt.state.windDir}
                             </div>
                           </div>
-                          <div className="text-right shrink-0 flex flex-col items-end">
+                          <div className="explore-world-result-code text-right shrink-0 flex flex-col items-end">
                             <span className="text-xs font-mono font-semibold text-[var(--m-text-primary)] tabular-nums">
                               {pt.state.temperature}°C
                             </span>
@@ -955,8 +955,8 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                 )}
               </div>
             ) : (
-              <div className="flex flex-col gap-1.5">
-                <div className="grid grid-cols-4 gap-1 pb-1">
+              <div className="explore-world-directory-inline flex flex-col gap-1.5">
+                <div className="explore-world-regions grid grid-cols-4 gap-1 pb-1">
                   {QUICK_WORLD_REGIONS.map((reg) => (
                     <button
                       key={reg.key}
@@ -965,7 +965,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                         flyToWorldRegion(reg.key);
                         setIsDrawerOpen(false);
                       }}
-                      className="px-1.5 min-h-[30px] rounded-md bg-[var(--m-surface-inset)] border border-[var(--m-border)] text-[10px] font-mono text-[var(--m-text-secondary)] truncate cursor-pointer"
+                      className="explore-world-region-button px-1.5 min-h-[30px] rounded-md bg-[var(--m-surface-inset)] border border-[var(--m-border)] text-[10px] font-mono text-[var(--m-text-secondary)] cursor-pointer"
                     >
                       {reg.label}
                     </button>
@@ -1203,8 +1203,8 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col gap-2">
-                  <div className="grid grid-cols-4 gap-1.5">
+                <div className="explore-world-directory-inline flex flex-col gap-2">
+                  <div className="explore-world-regions grid grid-cols-4 gap-1.5">
                     {QUICK_WORLD_REGIONS.map((reg) => (
                       <button
                         key={reg.key}
@@ -1213,7 +1213,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                           flyToWorldRegion(reg.key);
                           onExternalMobileClose?.();
                         }}
-                        className="px-1.5 min-h-[38px] rounded-lg bg-[#070B14] border border-[var(--m-border)] text-[10.5px] font-mono text-[var(--m-text-secondary)] truncate cursor-pointer"
+                        className="explore-world-region-button px-1.5 min-h-[38px] rounded-lg bg-[#070B14] border border-[var(--m-border)] text-[10.5px] font-mono text-[var(--m-text-secondary)] cursor-pointer"
                       >
                         {reg.label}
                       </button>
