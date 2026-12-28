@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: mausam-dependency-audit-repair
+  cancel-in-progress: true
+
 jobs:
   audit-repair:
     if: "!contains(github.event.head_commit.message, 'fix(deps): apply compatible audit updates')"
@@ -36,7 +40,9 @@ jobs:
             echo "No compatible lockfile updates were available."
           else
             git commit -m "fix(deps): apply compatible audit updates"
-            git push origin HEAD:fix/mausam-responsive-all-viewports
+            git fetch origin fix/mausam-responsive-all-viewports
+git rebase origin/fix/mausam-responsive-all-viewports
+git push origin HEAD:fix/mausam-responsive-all-viewports
           fi
 
       - name: Report remaining advisories
