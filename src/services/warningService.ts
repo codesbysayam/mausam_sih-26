@@ -269,7 +269,7 @@ class WarningService {
     const latestIssued = activeWarnings
       .map((warning) => ({
         value: warning.issuedAt,
-        timestamp: Date.parse((warning.issuedAt || '').replace(/\\s+IST$/i, '')),
+        timestamp: Date.parse((warning.issuedAt || '').replace(/\s+IST$/i, '')),
       }))
       .filter((item) => Number.isFinite(item.timestamp))
       .sort((a, b) => b.timestamp - a.timestamp)[0]?.value ?? null;
