@@ -159,6 +159,21 @@ export const ClassicWorkspace: React.FC<ClassicWorkspaceProps> = ({
   const metricOpts = { isLoading, isStale, hasError };
   const tempState = getMetricStatus(cur.temp, metricOpts);
   const activeAlerts = Array.isArray(weatherBundle.alerts) ? weatherBundle.alerts : [];
+  const hourlyWindow = weatherBundle.hourly.slice(0, 24).filter((item) =>
+    Number.isFinite(item.temp)
+  );
+  const hourlyTemps = hourlyWindow.map((item) => item.temp);
+  const hourlyMin = hourlyTemps.length ? Math.min(...hourlyTemps) : 0;
+  const hourlyMax = hourlyTemps.length ? Math.max(...hourlyTemps) : 0;
+  const hourlyRange = Math.max(1, hourlyMax - hourlyMin);
+  const temperaturePath = hourlyWindow.map((item, index) => {
+    const x = hourlyWindow.length > 1 ? (index / (hourlyWindow.length - 1)) * 720 : 360;
+    const y = 142 - ((item.temp - hourlyMin) / hourlyRange) * 112;
+    return `${index === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+  }).join(' ');
+  const hourlyRainMax = Math.max(10, ...hourlyWindow.map((item) =>
+    Number.isFinite(item.rainProb) ? Number(item.rainProb) : 0
+  ));
 
   const feedStatusText = isLoading
     ? 'Fetching latest model snapshot'
@@ -512,7 +527,113 @@ export const ClassicWorkspace: React.FC<ClassicWorkspaceProps> = ({
           </aside>
         </div>
 
-        {/* 3. Full-Width Linear 7-Day Forecast Table */}
+        {/* 3. 24-hour atmospheric evolution: source-backed hourly series. */}
+        <MausamReveal distance={12}>
+        <section
+          aria-labelledby="classic-hourly-heading"
+          className="mt-10 pt-8 border-t border-[var(--m-border)]"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+            <div>
+              <p className="mausam-eyebrow">Short-range atmospheric evolution</p>
+              <h2
+                id="classic-hourly-heading"
+                className="text-xl font-bold tracking-tight text-[var(--m-text-primary)] mt-0.5"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                Next 24 Hours
+              </h2>
+              <p className="text-xs text-[var(--m-text-secondary)] mt-1">
+                Temperature curve and precipitation probability from the active hourly forecast feed.
+              </p>
+            </div>
+            <span className="text-[10px] font-mono text-[var(--m-text-muted)]">
+              {hourlyWindow.length ? `${hourlyWindow.length} valid forecast points` : 'Hourly series unavailable'}
+            </span>
+          </div>
+
+          {hourlyWindow.length < 2 ? (
+            <div className="m-panel-inset p-4 text-sm text-[var(--m-text-muted)]" role="status">
+              {isLoading
+                ? 'Loading hourly atmospheric guidance…'
+                : 'The source did not provide enough valid hourly points to draw a trend.'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.7fr)_minmax(240px,0.8fr)] gap-4">
+              <div className="m-panel p-4 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <p className="text-xs font-semibold text-[var(--m-text-primary)]">Air temperature</p>
+                    <p className="text-[10px] text-[var(--m-text-muted)]">°C · hourly forecast</p>
+                  </div>
+                  <div className="flex gap-3 text-xs font-mono tabular-nums">
+                    <span className="text-[var(--m-text-secondary)]">Low {hourlyMin.toFixed(1)}°</span>
+                    <span className="text-[var(--m-text-primary)]">High {hourlyMax.toFixed(1)}°</span>
+                  </div>
+                </div>
+                <div className="w-full min-w-0">
+                  <svg
+                    viewBox="0 0 720 170"
+                    role="img"
+                    aria-label={`Hourly temperature trend from ${hourlyMin.toFixed(1)} to ${hourlyMax.toFixed(1)} degrees Celsius`}
+                    className="block w-full h-auto overflow-visible"
+                    preserveAspectRatio="none"
+                  >
+                    {[30, 86, 142].map((y) => (
+                      <line key={y} x1="0" x2="720" y1={y} y2={y}
+                        stroke="currentColor" opacity="0.12" strokeDasharray="4 6" />
+                    ))}
+                    <path d={temperaturePath} fill="none" stroke="var(--m-accent)"
+                      strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke">
+                      <animate attributeName="stroke-dasharray" from="0 1200" to="1200 0" dur="1.1s" fill="freeze" />
+                    </path>
+                    {hourlyWindow.map((item, index) => {
+                      const x = hourlyWindow.length > 1 ? (index / (hourlyWindow.length - 1)) * 720 : 360;
+                      const y = 142 - ((item.temp - hourlyMin) / hourlyRange) * 112;
+                      return index % Math.max(1, Math.ceil(hourlyWindow.length / 8)) === 0 || index === hourlyWindow.length - 1 ? (
+                        <g key={item.time}>
+                          <circle cx={x} cy={y} r="4" fill="var(--m-accent)" stroke="var(--m-surface-1)" strokeWidth="2" />
+                          <title>{item.time}: {item.temp.toFixed(1)}°C</title>
+                        </g>
+                      ) : null;
+                    })}
+                  </svg>
+                  <div className="flex justify-between gap-2 text-[9px] font-mono text-[var(--m-text-muted)] mt-1">
+                    <span>{hourlyWindow[0]?.time || 'Start'}</span>
+                    <span>{hourlyWindow[Math.floor(hourlyWindow.length / 2)]?.time || 'Midpoint'}</span>
+                    <span>{hourlyWindow[hourlyWindow.length - 1]?.time || 'End'}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="m-panel p-4 min-w-0">
+                <p className="text-xs font-semibold text-[var(--m-text-primary)]">Rain probability</p>
+                <p className="text-[10px] text-[var(--m-text-muted)] mb-4">Hourly chance · %</p>
+                <div className="flex items-end gap-1.5 h-[118px]" role="img" aria-label="Hourly precipitation probability bars">
+                  {hourlyWindow.filter((_, index) =>
+                    index % Math.max(1, Math.ceil(hourlyWindow.length / 12)) === 0
+                  ).map((item) => {
+                    const probability = Number.isFinite(item.rainProb) ? Math.max(0, Math.min(100, Number(item.rainProb))) : 0;
+                    return (
+                      <div key={item.time} className="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1">
+                        <div className="w-full rounded-t-sm bg-[var(--m-accent)]/80 transition-[height] duration-500"
+                          style={{ height: `${Math.max(3, (probability / hourlyRainMax) * 100)}%` }} />
+                        <span className="text-[8px] font-mono text-[var(--m-text-muted)]">{item.time}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="mt-3 text-[10px] text-[var(--m-text-muted)]">
+                  Missing rain-probability values are shown as zero-height bars only when the provider reports no probability value.
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+        </MausamReveal>
+
+        {/* 4. Full-Width Linear 7-Day Forecast Table */}
         <MausamReveal distance={14}>
         <section
           aria-labelledby="classic-daily-heading"
@@ -599,7 +720,7 @@ export const ClassicWorkspace: React.FC<ClassicWorkspaceProps> = ({
         </section>
         </MausamReveal>
 
-        {/* 4. Grouped Editorial Meteorological Directory (3 Columns on Desktop) */}
+        {/* 5. Grouped Editorial Meteorological Directory (3 Columns on Desktop) */}
         <MausamReveal distance={14}>
         <section
           aria-labelledby="classic-directory-heading"
