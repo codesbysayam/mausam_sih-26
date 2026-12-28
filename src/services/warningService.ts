@@ -276,6 +276,7 @@ class WarningService {
 
     return {
       activeWarnings,
+      totalBulletins: activeWarnings.length,
       stateSummaries,
       stateSummariesList,
       redStates: affected.filter((summary) => summary.highestSeverity === 'red').length,
