@@ -27,11 +27,6 @@ jobs:
       - name: Verify clean dependency installation
         run: npm ci
 
-      - name: Verify TypeScript and production build
-        run: |
-          npm run lint
-          npm run build
-
       - name: Commit regenerated lockfile
         run: |
           git config user.name "github-actions[bot]"
@@ -43,3 +38,9 @@ jobs:
             git commit -m "fix(deps): regenerate MAUSAM lockfile"
             git push origin HEAD:fix/mausam-responsive-all-viewports
           fi
+
+      - name: Verify TypeScript and production build
+        run: |
+          npm run lint
+          npm run build
+
