@@ -42,6 +42,7 @@ const ClimateAnomaliesPage = lazyWithRetry(() => import('../../pages/ClimateAnom
 const ANALYZE_TABS: Array<{ id: MainNavTab; label: string }> = [
   { id: 'home', label: 'Overview' },
   { id: 'radar', label: 'Weather Map' },
+  { id: 'weather', label: 'Weather Detail' },
   { id: 'forecast', label: 'Forecast' },
   { id: 'warnings', label: 'Warnings' },
   { id: 'aqi', label: 'Air Quality' },
@@ -188,6 +189,60 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Live context strip: concise, source-aware telemetry shared by Analyze routes. */}
+      <section
+        aria-label="Current atmospheric context"
+        className="relative z-10 border-b border-[var(--m-border)] bg-[var(--m-surface-1)]/90"
+      >
+        <div className="mausam-page grid grid-cols-2 sm:grid-cols-4 gap-2 py-2.5">
+          {[
+            {
+              label: 'Air temperature',
+              value: weatherBundle.current.temp,
+              unit: '°C',
+              detail: weatherBundle.current.condition || 'Condition unavailable',
+            },
+            {
+              label: 'Relative humidity',
+              value: weatherBundle.current.humidity,
+              unit: '%',
+              detail: 'Near-surface moisture',
+            },
+            {
+              label: '10 m wind',
+              value: weatherBundle.current.windSpeed,
+              unit: 'km/h',
+              detail: weatherBundle.current.windDirection || 'Direction unavailable',
+            },
+            {
+              label: 'Precipitation',
+              value: weatherBundle.current.precipitation,
+              unit: 'mm',
+              detail: weatherBundle.current.observationStatus === 'STALE'
+                ? 'Cached / stale reading'
+                : weatherBundle.current.observationStatus === 'UNAVAILABLE'
+                  ? 'Source unavailable'
+                  : 'Current interval',
+            },
+          ].map((metric) => (
+            <div
+              key={metric.label}
+              className="min-w-0 rounded-lg border border-[var(--m-border)] bg-[var(--m-surface-2)]/70 px-3 py-2"
+            >
+              <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--m-text-muted)] truncate">
+                {metric.label}
+              </p>
+              <p className="mt-0.5 text-base font-semibold tabular-nums text-[var(--m-text-primary)]">
+                {typeof metric.value === 'number' && Number.isFinite(metric.value)
+                  ? <>{metric.value.toFixed(1)} <span className="text-[11px] font-medium text-[var(--m-text-muted)]">{metric.unit}</span></>
+                  : <span className="text-sm text-[var(--m-text-muted)]">—</span>}
+              </p>
+              <p className="text-[10px] text-[var(--m-text-secondary)] truncate">{metric.detail}</p>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Active Route View (Route-Isolated ErrorBoundary + Seamless RouteTransition) */}
       <PageContainer id="mausam-main-page-container" fluid={effectiveTab === 'radar'}>
