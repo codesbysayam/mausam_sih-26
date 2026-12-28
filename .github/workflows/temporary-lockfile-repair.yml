@@ -1,0 +1,45 @@
+name: Temporary MAUSAM lockfile repair
+
+on:
+  push:
+    branches:
+      - fix/mausam-responsive-all-viewports
+
+permissions:
+  contents: write
+
+jobs:
+  repair-lockfile:
+    if: "!contains(github.event.head_commit.message, 'fix(deps): regenerate MAUSAM lockfile')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/mausam-responsive-all-viewports
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Regenerate lockfile from the current manifest
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Verify clean dependency installation
+        run: npm ci
+
+      - name: Verify TypeScript and production build
+        run: |
+          npm run lint
+          npm run build
+
+      - name: Commit regenerated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "No lockfile changes to commit."
+          else
+            git commit -m "fix(deps): regenerate MAUSAM lockfile"
+            git push origin HEAD:fix/mausam-responsive-all-viewports
+          fi
