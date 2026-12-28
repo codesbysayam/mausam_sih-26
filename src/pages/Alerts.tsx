@@ -113,7 +113,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
   }, [reconciled.activeWarnings, filter]);
 
   const stats = useMemo(() => {
-    return warningHelperService.calculateStats(warningsList);
+    return warningHelperService.calculateStats(warningsList, effectiveUnavailable);
   }, [warningsList, effectiveUnavailable]);
 
   const overallStatus = useMemo(() => {
