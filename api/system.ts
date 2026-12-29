@@ -22,8 +22,8 @@
 import {
   MAUSAM_RUNTIME_CONFIG,
   OPTIONAL_INTEGRATION_DISABLED_MESSAGE,
-} from '../lib/providers/ai';
-import { getServerCapabilities } from '../server/core/serverCapabilities';
+} from '../lib/providers/ai.js';
+import { getServerCapabilities } from '../server/core/serverCapabilities.js';
 
 export const APP_BUILD_ID = process.env.APP_BUILD_ID || 'MAUSAM-V1.5.0-20261121';
 export const GIT_COMMIT_SHA =

@@ -7,7 +7,7 @@
 // ====================================================================
 
 import * as cheerio from 'cheerio';
-import {
+import type {
   WeatherSystemEvent,
   RegionalWarningStatus,
   CyclonePayload,
@@ -23,14 +23,14 @@ import {
   FeedDocumentState,
   AlertFeedState,
   CycloneSynopticState,
-} from '../src/types/cyclone';
+} from '../src/types/cyclone.js';
 import {
   imdApiProvider,
   imdPublicProvider,
   imdProvider,
   isImdApiConfigured,
-  CycloneProvider,
-} from '../src/services/cyclone/providers';
+  type CycloneProvider,
+} from '../src/services/cyclone/providers/index.js';
 
 export const CYCLONE_ENGINE_VERSION = '3.0.0-realtime-canonical';
 

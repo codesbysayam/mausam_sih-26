@@ -4,7 +4,7 @@
 // Transparent, scientifically grounded rules for model output normalization & cross-model comparison.
 // ====================================================================
 
-import { NWPForecastPoint, ModelComparisonPoint } from '../../types/nwp';
+import type { NWPForecastPoint, ModelComparisonPoint } from '../../types/nwp.js';
 
 export function sanitizePoint(point: any, leadHours: number): NWPForecastPoint {
   const safeNum = (v: any): number | undefined => {

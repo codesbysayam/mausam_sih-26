@@ -5,9 +5,9 @@
 // Enforces timeouts, validates responses, and prevents cross-model failures.
 // ====================================================================
 
-import { nwpService } from '../src/services/nwp/nwpService';
-import { NWPModelId } from '../src/data/nwpModels';
-import { parseCoordinates } from '../shared/weatherContract';
+import { nwpService } from '../src/services/nwp/nwpService.js';
+import type { NWPModelId } from '../src/data/nwpModels.js';
+import { parseCoordinates } from '../shared/weatherContract.js';
 
 export default async function nwpHandler(req: any, res: any) {
   if (req.method === 'OPTIONS') {

@@ -13,7 +13,7 @@
 // 4. Never returns fabricated fallback data or fake LIVE statuses.
 // ====================================================================
 
-import { CycloneProvider } from './CycloneProvider';
+import type { CycloneProvider } from './CycloneProvider.js';
 
 export interface PublicBulletinMeta {
   bulletinId: string;

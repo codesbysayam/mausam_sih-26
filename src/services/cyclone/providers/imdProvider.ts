@@ -11,16 +11,16 @@
 // 5. Normalizes raw IMD and RSMC New Delhi representations into canonical typed entities.
 // ====================================================================
 
-import { CycloneProvider } from './CycloneProvider';
-import { formatCoordinatePair } from '../../../../shared/weatherContract';
-import {
+import type { CycloneProvider } from './CycloneProvider.js';
+import { formatCoordinatePair } from '../../../../shared/weatherContract.js';
+import type {
   WeatherSystemEvent,
   RegionalWarningStatus,
   WeatherSystemForecastPoint,
   CycloneClassification,
   SourceStatus,
   ThreatLevel,
-} from '../../../types/cyclone';
+} from '../../../types/cyclone.js';
 
 export interface ImdValidationResult<T> {
   isValid: boolean;

@@ -4,7 +4,7 @@
 // production matches Express /api/pincode/verify contract identically.
 // ====================================================================
 
-import { verifyIndianPinRequest } from '../../shared/pincodeVerifier';
+import { verifyIndianPinRequest } from '../../shared/pincodeVerifier.js';
 
 function parseQuery(req: any): Record<string, string> {
   if (req?.query && typeof req.query === 'object' && Object.keys(req.query).length > 0) {

@@ -53,6 +53,15 @@
           "value": "no-cache"
         }
       ]
+    },
+    {
+      "source": "/(index.html|sw.js|manifest.webmanifest)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate, max-age=0"
+        }
+      ]
     }
   ],
   "rewrites": [
@@ -69,11 +78,15 @@
       "destination": "/api/system?mode=readiness"
     },
     {
+      "source": "/api/system/capabilities",
+      "destination": "/api/system?mode=capabilities"
+    },
+    {
       "source": "/api/proxy/rainviewer",
       "destination": "/api/radar?mode=metadata"
     },
     {
-      "source": "/((?!api/.*).*)",
+      "source": "/((?!api/|assets/|registerSW\\.js$|sw\\.js$|workbox-).*)",
       "destination": "/index.html"
     }
   ]

@@ -296,8 +296,8 @@ function createInflightGlobalFieldRequest(): InflightFieldRequest {
     });
 
     const endpoints = [
-      `/api/proxy/open-meteo?${params.toString()}`,
       `https://api.open-meteo.com/v1/forecast?${params.toString()}`,
+      `/api/proxy/open-meteo?${params.toString()}`,
     ];
 
     try {

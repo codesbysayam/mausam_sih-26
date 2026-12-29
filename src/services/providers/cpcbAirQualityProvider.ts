@@ -39,6 +39,12 @@ function getCpcbCategory(aqi: number | null): { category: string; color: string 
   return { category: 'Severe', color: '#7F1D1D' };
 }
 
+let cpcbEndpointCooldownUntil = 0;
+
+function isWithinIndiaBounds(lat: number, lng: number): boolean {
+  return lat >= 6 && lat <= 38 && lng >= 68 && lng <= 98;
+}
+
 export class CpcbAirQualityProvider {
   /**
    * Resolve AQI for given coordinates and city
@@ -50,16 +56,22 @@ export class CpcbAirQualityProvider {
   ): Promise<NormalizedAirQuality> {
     const nowIso = new Date().toISOString();
 
-    // 1. Attempt verified CPCB endpoint if configured in environment / server
+    // 1. Attempt verified CPCB endpoint only inside India and when not in 404 cooldown
     try {
-      if (typeof window !== 'undefined') {
+      if (
+        typeof window !== 'undefined' &&
+        isWithinIndiaBounds(lat, lng) &&
+        Date.now() >= cpcbEndpointCooldownUntil
+      ) {
         const cpcbUrl = `/api/authoritative?service=cpcb&city=${encodeURIComponent(cityName || '')}&lat=${lat}&lng=${lng}`;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 3000);
         const res = await fetch(cpcbUrl, { signal: controller.signal }).catch(() => null);
         clearTimeout(timeout);
 
-        if (res && res.ok) {
+        if (res && res.status === 404) {
+          cpcbEndpointCooldownUntil = Date.now() + 10 * 60 * 1000;
+        } else if (res && res.ok) {
           const json = await res.json().catch(() => null);
           if (json && json.aqi !== undefined && json.source === 'CPCB') {
             const cat = getCpcbCategory(json.aqi);

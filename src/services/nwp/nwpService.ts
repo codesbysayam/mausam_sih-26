@@ -5,12 +5,12 @@
 // Enforces non-blocking failures: an outage in one model does not disrupt others.
 // ====================================================================
 
-import { NWPModelId } from '../../data/nwpModels';
-import { NWPModelDataset, NWPModelRun, ModelState } from '../../types/nwp';
-import { wrfProvider } from './wrfProvider';
-import { gefsProvider } from './gefsProvider';
-import { ecmwfProvider } from './ecmwfProvider';
-import { nwpCache } from './nwpCache';
+import type { NWPModelId } from '../../data/nwpModels.js';
+import type { NWPModelDataset, NWPModelRun, ModelState } from '../../types/nwp.js';
+import { wrfProvider } from './wrfProvider.js';
+import { gefsProvider } from './gefsProvider.js';
+import { ecmwfProvider } from './ecmwfProvider.js';
+import { nwpCache } from './nwpCache.js';
 
 export class NWPService {
   private static instance: NWPService;

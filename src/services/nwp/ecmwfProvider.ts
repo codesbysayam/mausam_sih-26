@@ -9,9 +9,9 @@
 // 4. Extracts physical suite: temp, dew point, RH, precip, MSLP, wind, cloud layers, CAPE, visibility.
 // ====================================================================
 
-import { NWPModelRun, NWPForecastPoint } from '../../types/nwp';
-import { NWPProvider } from './wrfProvider';
-import { sanitizePoint } from './nwpNormalizer';
+import type { NWPModelRun, NWPForecastPoint } from '../../types/nwp.js';
+import type { NWPProvider } from './wrfProvider.js';
+import { sanitizePoint } from './nwpNormalizer.js';
 
 export class ECMWFProvider implements NWPProvider {
   public readonly name = 'ECMWF IFS 0.25° Provider (via Open-Meteo)';

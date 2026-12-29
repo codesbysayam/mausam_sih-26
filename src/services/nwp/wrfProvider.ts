@@ -10,8 +10,8 @@
 // 5. NEVER reads optional environment secrets or browser-stored API tokens.
 // ====================================================================
 
-import { NWPModelRun } from '../../types/nwp';
-import { MAUSAM_RUNTIME_CONFIG, OPTIONAL_INTEGRATION_DISABLED_MESSAGE } from '../../../lib/providers/ai';
+import type { NWPModelRun } from '../../types/nwp.js';
+import { MAUSAM_RUNTIME_CONFIG, OPTIONAL_INTEGRATION_DISABLED_MESSAGE } from '../../../lib/providers/ai.js';
 
 export interface NWPProvider {
   getLatestRun(latitude: number, longitude: number, signal?: AbortSignal): Promise<NWPModelRun>;

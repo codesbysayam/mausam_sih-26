@@ -5,7 +5,7 @@
 // and deterministic fallback when no external assistant URL/key is set.
 // ====================================================================
 
-import { MausamAssistantService, isAssistantLocalMode } from '../lib/providers/ai';
+import { MausamAssistantService, isAssistantLocalMode } from '../lib/providers/ai.js';
 
 function sendJson(res: any, status: number, data: any, customHeaders: Record<string, string> = {}) {
   const payload = JSON.stringify(data);

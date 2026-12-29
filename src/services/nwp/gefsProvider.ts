@@ -9,9 +9,9 @@
 // 4. If unavailable, returns 'UNAVAILABLE' with 'NO VERIFIED GEFS RUN AVAILABLE'.
 // ====================================================================
 
-import { NWPModelRun, NWPForecastPoint, NWPEnsembleStats } from '../../types/nwp';
-import { NWPProvider } from './wrfProvider';
-import { sanitizePoint } from './nwpNormalizer';
+import type { NWPModelRun, NWPForecastPoint, NWPEnsembleStats } from '../../types/nwp.js';
+import type { NWPProvider } from './wrfProvider.js';
+import { sanitizePoint } from './nwpNormalizer.js';
 
 export class GEFSProvider implements NWPProvider {
   public readonly name = 'NOAA NCEP GEFS Global Ensemble Provider';

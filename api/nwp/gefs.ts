@@ -7,8 +7,8 @@
 // NEVER substitutes GFS for GEFS
 // ====================================================================
 
-import { gefsProvider } from '../../src/services/nwp/gefsProvider';
-import { parseCoordinates } from '../../shared/weatherContract';
+import { gefsProvider } from '../../src/services/nwp/gefsProvider.js';
+import { parseCoordinates } from '../../shared/weatherContract.js';
 
 export default async function gefsHandler(req: any, res: any) {
   if (req.method === 'OPTIONS') {

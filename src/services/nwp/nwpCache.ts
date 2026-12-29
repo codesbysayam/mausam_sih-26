@@ -6,8 +6,8 @@
 // never wipe valid cached model output.
 // ====================================================================
 
-import { NWPModelId } from '../../data/nwpModels';
-import { NWPModelRun } from '../../types/nwp';
+import type { NWPModelId } from '../../data/nwpModels.js';
+import type { NWPModelRun } from '../../types/nwp.js';
 
 interface CacheEntry {
   data: NWPModelRun;

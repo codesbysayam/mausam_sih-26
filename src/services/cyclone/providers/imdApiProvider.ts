@@ -8,8 +8,8 @@
 // 3. Returns null gracefully when disabled so public cyclone feeds remain active.
 // ====================================================================
 
-import { CycloneProvider } from './CycloneProvider';
-import { MAUSAM_RUNTIME_CONFIG } from '../../../../lib/providers/ai';
+import type { CycloneProvider } from './CycloneProvider.js';
+import { MAUSAM_RUNTIME_CONFIG } from '../../../../lib/providers/ai.js';
 
 export function isImdApiConfigured(): boolean {
   return MAUSAM_RUNTIME_CONFIG.officialImdEnabled;
