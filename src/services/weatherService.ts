@@ -1007,6 +1007,7 @@ class WeatherService {
 
       hourly.push({
         time: timeLabel,
+        validAt: typeof hourlyTimes[i] === 'string' ? hourlyTimes[i] : null,
         isNow: i === startIdx,
         hourNumber: hour,
         temp: hTemp,

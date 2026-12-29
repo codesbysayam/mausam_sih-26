@@ -12,11 +12,14 @@ import {
   Radar,
   Wind,
   Loader2,
+  Satellite,
+  Layers,
 } from 'lucide-react';
 import { RadarFrame, RadarMotionVector, RadarDataStatus } from '../../services/radarService';
 import { VALID_PLAYBACK_SPEEDS, type PlaybackSpeed } from '../../hooks/useFramePlayback';
 
 export type RadarTimeSpan = '1h' | '3h' | '6h';
+export type RadarLoopSourceMode = 'radar' | 'satellite';
 
 export const RADAR_PLAYBACK_SPEED_OPTIONS: readonly PlaybackSpeed[] = [1, 2, 4] as const;
 
@@ -34,6 +37,11 @@ export interface RadarTimeLapseControllerProps {
   onToggleLoop?: () => void;
   timeSpan?: RadarTimeSpan;
   onChangeTimeSpan?: (span: RadarTimeSpan) => void;
+  sourceMode?: RadarLoopSourceMode;
+  onChangeSourceMode?: (mode: RadarLoopSourceMode) => void;
+  satelliteFrameCount?: number;
+  crossfadeEnabled?: boolean;
+  onToggleCrossfade?: () => void;
   motionVector?: RadarMotionVector;
   dataStatus?: RadarDataStatus;
   isFrameLoading?: boolean;
@@ -81,6 +89,11 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
   onToggleLoop,
   timeSpan = '6h',
   onChangeTimeSpan,
+  sourceMode = 'radar',
+  onChangeSourceMode,
+  satelliteFrameCount = 0,
+  crossfadeEnabled = true,
+  onToggleCrossfade,
   motionVector,
   dataStatus = 'RECENT',
   isFrameLoading = false,
@@ -89,6 +102,8 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
   initialCollapsed = false,
 }) => {
   const [isCollapsed, setIsCollapsed] = React.useState<boolean>(initialCollapsed);
+  const [scrubPreviewIndex, setScrubPreviewIndex] = React.useState<number | null>(null);
+  const isSatellite = sourceMode === 'satellite';
 
   const safeIndex =
     frames.length > 0 ? Math.max(0, Math.min(activeFrameIndex, frames.length - 1)) : 0;
@@ -99,7 +114,11 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
   const isLatest = frames.length > 0 && safeIndex === frames.length - 1;
   const isEarliest = safeIndex === 0;
   const canPlay = frames.length > 1;
-  const frameKind = getFrameKind(currentFrame);
+  const frameKind: 'OBSERVED' | 'NOWCAST' | 'SATELLITE IR' | 'UNAVAILABLE' = isSatellite
+    ? currentFrame?.time
+      ? 'SATELLITE IR'
+      : 'UNAVAILABLE'
+    : getFrameKind(currentFrame);
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -254,15 +273,59 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
       {/* Header Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--m-border)]">
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--m-surface-1)] border border-[var(--m-border)] text-[11px] font-semibold text-[var(--m-accent)] whitespace-nowrap">
-            <Radar className="w-3.5 h-3.5 shrink-0" />
-            <span>Radar Time-Lapse</span>
-          </div>
+          {onChangeSourceMode ? (
+            <div
+              role="group"
+              aria-label="Loop imagery source"
+              className="flex items-center bg-[var(--m-surface-1)] p-0.5 rounded border border-[var(--m-border)]"
+            >
+              <button
+                id="btn-loop-source-radar"
+                type="button"
+                aria-pressed={!isSatellite}
+                onClick={() => onChangeSourceMode('radar')}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  !isSatellite
+                    ? 'bg-[var(--m-accent)] text-[var(--m-on-accent)]'
+                    : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
+                }`}
+              >
+                <Radar className="w-3 h-3 shrink-0" />
+                <span>Radar</span>
+              </button>
+              <button
+                id="btn-loop-source-satellite"
+                type="button"
+                aria-pressed={isSatellite}
+                onClick={() => onChangeSourceMode('satellite')}
+                title={
+                  satelliteFrameCount > 0
+                    ? `Switch to RainViewer Infrared Satellite Loop (${satelliteFrameCount} frames)`
+                    : 'RainViewer Satellite IR loop (awaiting frames)'
+                }
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  isSatellite
+                    ? 'bg-[#6366F1] text-white'
+                    : 'text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
+                }`}
+              >
+                <Satellite className="w-3 h-3 shrink-0" />
+                <span>Satellite IR</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--m-surface-1)] border border-[var(--m-border)] text-[11px] font-semibold text-[var(--m-accent)] whitespace-nowrap">
+              <Radar className="w-3.5 h-3.5 shrink-0" />
+              <span>Radar Time-Lapse</span>
+            </div>
+          )}
 
           <span
             className={`text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border uppercase tracking-wider whitespace-nowrap ${
               frameKind === 'NOWCAST'
                 ? 'bg-[#F97316]/15 text-[#FDBA74] border-[#F97316]/40'
+                : frameKind === 'SATELLITE IR'
+                ? 'bg-[#6366F1]/15 text-[#C7D2FE] border-[#6366F1]/40'
                 : frameKind === 'OBSERVED'
                 ? 'bg-[#3B82F6]/15 text-[#93C5FD] border-[#3B82F6]/40'
                 : 'bg-[var(--m-surface-1)] text-[var(--m-text-muted)] border-[var(--m-border)]'
@@ -271,7 +334,7 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
             {frameKind}
           </span>
 
-          {onChangeTimeSpan && (
+          {onChangeTimeSpan && !isSatellite && (
             <div className="flex items-center bg-[var(--m-surface-1)] p-0.5 rounded border border-[var(--m-border)]">
               {(['6h', '3h', '1h'] as RadarTimeSpan[]).map((span) => (
                 <button
@@ -340,20 +403,80 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
       {/* Interactive Timeline Slider & True Frame Timestamps */}
       <div className="py-2">
         <div className="relative flex flex-col gap-1">
-          <div className="relative flex items-center">
+          <div
+            className="relative flex items-center pt-5 -mt-5"
+            onPointerMove={(e) => {
+              if (!canPlay) return;
+              const bounds = e.currentTarget.getBoundingClientRect();
+              if (bounds.width <= 0) return;
+              const ratio = Math.max(0, Math.min(1, (e.clientX - bounds.left) / bounds.width));
+              setScrubPreviewIndex(Math.round(ratio * (frames.length - 1)));
+            }}
+            onPointerLeave={() => setScrubPreviewIndex(null)}
+          >
+            {scrubPreviewIndex !== null && frames[scrubPreviewIndex] && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-0.5 z-10 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[var(--m-surface-2)] border border-[var(--m-border)] text-[9.5px] font-mono text-[var(--m-text-primary)] whitespace-nowrap shadow-md tabular-nums"
+                style={{
+                  left: `${
+                    frames.length > 1
+                      ? Math.max(8, Math.min(92, (scrubPreviewIndex / (frames.length - 1)) * 100))
+                      : 50
+                  }%`,
+                }}
+              >
+                {shortClockLabel(frames[scrubPreviewIndex])} · #{scrubPreviewIndex + 1}
+              </div>
+            )}
             <input
+              id="radar-frame-scrubber"
               type="range"
               min={0}
               max={Math.max(0, frames.length - 1)}
               value={safeIndex}
               disabled={!canPlay}
-              onChange={(e) => onChangeFrame(Number(e.target.value))}
-              aria-label="Radar time-lapse progression timeline"
-              className="w-full h-2 rounded-lg appearance-none cursor-pointer bg-[var(--m-surface-1)] border border-[var(--m-border)] accent-[var(--m-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--m-focus)] disabled:opacity-50"
+              onChange={(e) => {
+                const idx = Number(e.target.value);
+                setScrubPreviewIndex(idx);
+                onChangeFrame(idx);
+              }}
+              onPointerUp={() => setScrubPreviewIndex(null)}
+              aria-label={
+                isSatellite
+                  ? 'Satellite infrared time-lapse frame scrubber'
+                  : 'Radar time-lapse progression timeline'
+              }
+              aria-valuetext={`Frame ${safeIndex + 1} of ${frames.length}, ${shortClockLabel(currentFrame)} (${frameKind})`}
+              className="relative z-[2] w-full h-2 rounded-lg appearance-none cursor-pointer bg-[var(--m-surface-1)] border border-[var(--m-border)] accent-[var(--m-accent)] focus:outline-none focus:ring-1 focus:ring-[var(--m-focus)] disabled:opacity-50"
               style={{
-                background: `linear-gradient(to right, #3B82F6 0%, #3B82F6 ${progressPercent}%, #171A25 ${progressPercent}%, #171A25 100%)`,
+                background: `linear-gradient(to right, ${isSatellite ? '#6366F1' : '#3B82F6'} 0%, ${
+                  isSatellite ? '#6366F1' : '#3B82F6'
+                } ${progressPercent}%, #171A25 ${progressPercent}%, #171A25 100%)`,
               }}
             />
+            {frames.length > 1 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-1 bottom-[2px] flex justify-between z-[1]"
+              >
+                {frames.map((frame, idx) => {
+                  const kind = isSatellite ? 'SATELLITE IR' : getFrameKind(frame);
+                  return (
+                    <span
+                      key={`${frame.time}-${idx}`}
+                      className={`w-[2px] h-1.5 rounded-full ${
+                        kind === 'NOWCAST'
+                          ? 'bg-[#F97316]/80'
+                          : kind === 'SATELLITE IR'
+                          ? 'bg-[#818CF8]/75'
+                          : 'bg-[#60A5FA]/50'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-between text-[9.5px] font-mono text-[var(--m-text-muted)] pt-0.5 px-0.5 select-none tabular-nums gap-2">
@@ -468,6 +591,28 @@ export const RadarTimeLapseController: React.FC<RadarTimeLapseControllerProps> =
               </button>
             ))}
           </div>
+
+          {onToggleCrossfade && (
+            <button
+              id="btn-toggle-loop-crossfade"
+              type="button"
+              onClick={onToggleCrossfade}
+              aria-pressed={crossfadeEnabled}
+              title={
+                crossfadeEnabled
+                  ? 'Smooth frame crossfade enabled'
+                  : 'Instant frame step (crossfade off)'
+              }
+              className={`h-7 px-2 rounded text-[10px] font-bold flex items-center gap-1 transition-colors border cursor-pointer whitespace-nowrap ${
+                crossfadeEnabled
+                  ? 'bg-[#38BDF8]/15 text-[#7DD3FC] border-[#38BDF8]/40'
+                  : 'bg-[var(--m-surface-1)] text-[var(--m-text-muted)] border-[var(--m-border)] hover:text-[var(--m-text-primary)]'
+              }`}
+            >
+              <Layers className="w-3 h-3" />
+              <span className="hidden sm:inline">{crossfadeEnabled ? 'Fade' : 'Step'}</span>
+            </button>
+          )}
 
           {onToggleLoop && (
             <button

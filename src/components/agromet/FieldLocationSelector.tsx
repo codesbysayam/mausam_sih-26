@@ -113,6 +113,9 @@ export const FieldLocationSelector: React.FC<FieldLocationSelectorProps> = ({
             );
           })}
         </div>
+        <p className="text-[11px] font-mono text-[var(--m-text-muted)] pt-1">
+          Field boundaries appear only when supplied or verified; no parcels are synthesized.
+        </p>
       </div>
     </div>
   );

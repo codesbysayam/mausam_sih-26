@@ -28,32 +28,50 @@ export function useCyclone() {
   const [fetchedAt, setFetchedAt] = useState<string | null>(cached?.lastSync || null);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [gatewayHealth, setGatewayHealth] = useState<CycloneGatewayHealthResponse | null>(null);
+  const [cooldown, setCooldown] = useState(() => cycloneLiveDataService.getCooldownInfo());
 
   const mountedRef = useRef(true);
 
-  const applyPayload = useCallback((payload: CyclonePayload) => {
-    const status = payload.dataStatus || payload.dataState;
-    setData(payload);
-    setFetchedAt(payload.lastSync || null);
-    setStale(status === 'CACHED');
-
-    if (status === 'UNAVAILABLE' || status === 'ERROR') {
-      setError(summarizeProviderError(payload));
-    } else {
-      setError(null);
-    }
+  const syncCooldown = useCallback(() => {
+    if (!mountedRef.current) return;
+    setCooldown(cycloneLiveDataService.getCooldownInfo());
   }, []);
+
+  const applyPayload = useCallback(
+    (payload: CyclonePayload) => {
+      const status = payload.dataStatus || payload.dataState;
+      setData(payload);
+      setFetchedAt(payload.lastSync || null);
+      setStale(status === 'CACHED' || Boolean(payload.stale));
+      syncCooldown();
+
+      if (status === 'UNAVAILABLE' || status === 'ERROR') {
+        setError(summarizeProviderError(payload));
+      } else {
+        setError(null);
+      }
+    },
+    [syncCooldown]
+  );
 
   const fetchData = useCallback(
     async (manual = false) => {
+      const currentCooldown = cycloneLiveDataService.getCooldownInfo();
+      if (manual && currentCooldown.isRateLimited) {
+        setCooldown(currentCooldown);
+        return;
+      }
       if (manual) setIsRefreshing(true);
       try {
         const payload = await cycloneLiveDataService.fetchCycloneData(manual);
         if (!mountedRef.current) return;
         applyPayload(payload);
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!mountedRef.current) return;
-        setError(err?.message || 'Error connecting to MAUSAM cyclone API gateway');
+        const message =
+          err instanceof Error ? err.message : 'Error connecting to MAUSAM cyclone API gateway';
+        setError(message);
+        syncCooldown();
       } finally {
         if (mountedRef.current) {
           setLoading(false);
@@ -61,7 +79,7 @@ export function useCyclone() {
         }
       }
     },
-    [applyPayload]
+    [applyPayload, syncCooldown]
   );
 
   const checkGatewayHealth = useCallback(async () => {
@@ -88,11 +106,42 @@ export function useCyclone() {
     };
   }, [applyPayload, fetchData]);
 
+  // Run a 1s countdown tick strictly while a rate-limit or failure cooldown is active.
+  useEffect(() => {
+    if (!cooldown.active || cooldown.cooldownUntilMs <= Date.now()) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      if (!mountedRef.current) return;
+      const next = cycloneLiveDataService.getCooldownInfo();
+      setCooldown(next);
+      if (!next.active) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [cooldown.active, cooldown.cooldownUntilMs]);
+
+  const staleReason =
+    data?.staleReason ?? (cooldown.isRateLimited ? 'rate_limited' : null);
+  const retryAfterSeconds = cooldown.active
+    ? cooldown.retryAfterSeconds
+    : data?.retryAfterSeconds ?? null;
+  const cooldownUntil = cooldown.active && cooldown.cooldownUntilMs > 0
+    ? new Date(cooldown.cooldownUntilMs).toISOString()
+    : data?.cooldownUntil ?? null;
+
   return {
     data,
     loading,
     error,
     stale,
+    staleReason,
+    retryAfterSeconds,
+    cooldownUntil,
+    cooldown,
     fetchedAt,
     isRefreshing,
     gatewayHealth,

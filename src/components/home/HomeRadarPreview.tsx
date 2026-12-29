@@ -54,6 +54,9 @@ import {
   type UniversalGlobeRadarFilterMode,
 } from '../../maps/core/UniversalGlobe';
 import type { GlobalMapProjection } from '../../config/globalMapConfig';
+import type { GeographicFeature } from '../../services/map/geographicDetailService';
+import { LeafletGeographicDetailOverlay } from '../map/GeographicDetailOverlay';
+import { GeographicFeatureInspector } from '../map/GeographicFeatureInspector';
 import {
   RAINVIEWER_METADATA_URL,
   buildRainViewerTileUrl,
@@ -253,6 +256,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
   const [syncedFrameTimestamp, setSyncedFrameTimestamp] = useState<number | null>(null);
   const [mapProjection, setMapProjection] = useState<GlobalMapProjection>('globe');
   const [webglUnavailable, setWebglUnavailable] = useState<boolean>(false);
+  const [inspectedGeoFeature, setInspectedGeoFeature] = useState<GeographicFeature | null>(null);
   const basemapErrorsRef = useRef<number>(0);
 
   useEffect(() => {
@@ -933,6 +937,7 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
               showModeSwitch={true}
               showZoomControls={true}
               locked={isMapLocked}
+              detailProfile="light"
               radarTileUrl={activeTileUrl}
               radarTimestamp={displayedTimestamp}
               radarOpacity={computedTileOpacity}
@@ -1011,6 +1016,11 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
                     onLoadingChange={setIsTileLoading}
                     onTileError={setTileError}
                     onFrameSynced={(ts) => setSyncedFrameTimestamp(typeof ts === 'number' ? ts : null)}
+                  />
+                  <LeafletGeographicDetailOverlay
+                    profile="light"
+                    theme={activeBasemap.isLightSurface ? 'light' : 'dark'}
+                    onFeatureSelect={setInspectedGeoFeature}
                   />
 
                   {viewMode === 'station' && (
@@ -1104,6 +1114,15 @@ export const HomeRadarPreview: React.FC<HomeRadarPreviewProps> = ({
 
             <MapLoadingOverlay visible={isTileLoading} label="Loading radar frame…" />
             <MapErrorOverlay message={tileError} onRetry={() => setTileError(null)} />
+
+            {inspectedGeoFeature && (
+              <div className="absolute bottom-14 right-3 z-[545] pointer-events-auto">
+                <GeographicFeatureInspector
+                  feature={inspectedGeoFeature}
+                  onClose={() => setInspectedGeoFeature(null)}
+                />
+              </div>
+            )}
 
             {echoFeedback && (
               <div className="absolute top-12 left-3 bg-[var(--m-accent)] text-[var(--m-on-accent)] px-3 py-1 rounded text-xs font-semibold z-[530] flex items-center gap-1.5 pointer-events-none shadow-md">

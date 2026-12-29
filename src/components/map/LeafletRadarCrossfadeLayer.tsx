@@ -19,6 +19,7 @@ export interface LeafletRadarCrossfadeLayerProps {
   opacity: number;
   filterClass?: string;
   playbackSpeed?: number;
+  crossfadeEnabled?: boolean;
   maxNativeZoom?: number;
   maxZoom?: number;
   onLoadingChange?: (loading: boolean) => void;
@@ -33,6 +34,7 @@ export function LeafletRadarCrossfadeLayer({
   opacity,
   filterClass = '',
   playbackSpeed = 1,
+  crossfadeEnabled = true,
   maxNativeZoom = 7,
   maxZoom = 18,
   onLoadingChange,
@@ -173,7 +175,7 @@ export function LeafletRadarCrossfadeLayer({
 
     incomingLayer.setUrl(tileUrl, false);
 
-    const duration = computeRadarCrossfadeDuration(playbackSpeed, reducedMotion);
+    const duration = computeRadarCrossfadeDuration(playbackSpeed, reducedMotion || !crossfadeEnabled);
     if (duration <= 0) {
       incomingLayer.setOpacity(targetOpacity);
       if (hadActiveFrame) outgoingLayer.setOpacity(0);
@@ -217,7 +219,7 @@ export function LeafletRadarCrossfadeLayer({
         onFrameSyncedRef.current?.(frameTimestamp);
       },
     });
-  }, [visible, tileUrl, frameTimestamp, opacity, playbackSpeed, reducedMotion]);
+  }, [visible, tileUrl, frameTimestamp, opacity, playbackSpeed, reducedMotion, crossfadeEnabled]);
 
   return null;
 }

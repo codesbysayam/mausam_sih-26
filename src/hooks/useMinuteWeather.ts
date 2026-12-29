@@ -110,14 +110,14 @@ export function resolveOpenMeteoSourceSpec(sourceId: ForecastModelId): {
       return {
         modelId: 'ecmwf_ifs025',
         sourceKey: 'open_meteo_ecmwf_ifs',
-        sourceLabel: 'ECMWF IFS (Open-Meteo)',
+        sourceLabel: 'ECMWF IFS · via Open-Meteo',
         isProxyTransport: true,
       };
     case 'gfs':
       return {
         modelId: 'gfs_seamless',
         sourceKey: 'open_meteo_gfs',
-        sourceLabel: 'NOAA GFS (Open-Meteo)',
+        sourceLabel: 'NOAA GFS · via Open-Meteo',
         isProxyTransport: true,
       };
     case 'open-meteo':
@@ -151,15 +151,6 @@ export function useMinuteWeather(
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-
-    // When Google Weather API is explicitly selected, do NOT fetch Open-Meteo
-    // weather values that could silently overwrite Google data.
-    if (sourceId === 'google') {
-      setData(null);
-      setError(null);
-      setLoading(false);
-      return () => controller.abort();
-    }
 
     const spec = resolveOpenMeteoSourceSpec(sourceId);
     setLoading(true);

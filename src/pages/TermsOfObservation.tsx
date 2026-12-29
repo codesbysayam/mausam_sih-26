@@ -207,3 +207,5 @@ export const TermsOfObservation: React.FC<TermsOfObservationProps> = ({ onNaviga
     </div>
   );
 };
+
+export default TermsOfObservation;

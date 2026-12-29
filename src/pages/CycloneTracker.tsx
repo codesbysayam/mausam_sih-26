@@ -36,6 +36,14 @@ import {
   SourceStatus,
 } from '../components/ui/ObservatoryPrimitives';
 
+function formatRetryCountdown(seconds?: number | null): string {
+  if (!seconds || seconds <= 0) return 'soon';
+  if (seconds < 60) return `${Math.ceil(seconds)}s`;
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.ceil(seconds % 60);
+  return secs > 0 && mins < 10 ? `${mins}m ${secs}s` : `${Math.ceil(seconds / 60)}m`;
+}
+
 export const CycloneTrackerPage: React.FC = () => {
   const [payload, setPayload] = useState<CyclonePayload | null>(() =>
     cycloneLiveDataService.getCachedPayload()
@@ -46,6 +54,7 @@ export const CycloneTrackerPage: React.FC = () => {
   const [marineWarning, setMarineWarning] = useState<MarineWarningInfo | null>(null);
   const [gatewayHealth, setGatewayHealth] = useState<CycloneGatewayHealthResponse | null>(null);
   const [isCheckingHealth, setIsCheckingHealth] = useState<boolean>(false);
+  const [cooldown, setCooldown] = useState(() => cycloneLiveDataService.getCooldownInfo());
 
   const handleCheckHealth = useCallback(async () => {
     setIsCheckingHealth(true);
@@ -58,10 +67,16 @@ export const CycloneTrackerPage: React.FC = () => {
   }, []);
 
   const loadData = useCallback(async (force = false) => {
+    const currentCooldown = cycloneLiveDataService.getCooldownInfo();
+    if (force && currentCooldown.isRateLimited) {
+      setCooldown(currentCooldown);
+      return;
+    }
     if (force) setIsRefreshing(true);
     try {
       const data = await cycloneLiveDataService.fetchCycloneData(force);
       setPayload(data);
+      setCooldown(cycloneLiveDataService.getCooldownInfo());
       const marine = await cycloneLiveDataService.fetchMarineWarning();
       setMarineWarning(marine);
 
@@ -74,6 +89,7 @@ export const CycloneTrackerPage: React.FC = () => {
       });
     } catch (err) {
       console.error('[CycloneTracker] Load error:', err);
+      setCooldown(cycloneLiveDataService.getCooldownInfo());
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -85,6 +101,7 @@ export const CycloneTrackerPage: React.FC = () => {
 
     const unsubscribe = cycloneLiveDataService.subscribe((data) => {
       setPayload(data);
+      setCooldown(cycloneLiveDataService.getCooldownInfo());
       setSelectedSystemId((prev) => {
         if (prev && (prev === 'ALL_CLEAR_SURVEILLANCE' || data.systems.some((s) => s.id === prev))) {
           return prev;
@@ -98,6 +115,23 @@ export const CycloneTrackerPage: React.FC = () => {
       unsubscribe();
     };
   }, [loadData]);
+
+  // Run 1s countdown timer strictly while a cooldown is active.
+  useEffect(() => {
+    if (!cooldown.active || cooldown.cooldownUntilMs <= Date.now()) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const next = cycloneLiveDataService.getCooldownInfo();
+      setCooldown(next);
+      if (!next.active) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [cooldown.active, cooldown.cooldownUntilMs]);
 
   const systemStatus: SystemStatusSummary = useMemo(() => {
     return cycloneLiveDataService.getSystemStatus(payload);
@@ -139,6 +173,21 @@ export const CycloneTrackerPage: React.FC = () => {
     })} IST`;
   }, [lastVerifiedTimestamp]);
 
+  const isRateLimited =
+    cooldown.isRateLimited ||
+    payload?.staleReason === 'rate_limited' ||
+    payload?.lastError?.code === 'RATE_LIMITED';
+  const effectiveRetrySeconds = cooldown.active
+    ? cooldown.retryAfterSeconds
+    : payload?.retryAfterSeconds ?? null;
+  const retryBlocked =
+    isRefreshing ||
+    (isRateLimited && typeof effectiveRetrySeconds === 'number' && effectiveRetrySeconds > 0);
+  const retryCountdownText =
+    effectiveRetrySeconds && effectiveRetrySeconds > 0
+      ? `Try again in ${formatRetryCountdown(effectiveRetrySeconds)}`
+      : null;
+
   const unavailableSummary = useMemo(() => {
     const errors = [
       providerHealth.imdCyclone.error,
@@ -150,13 +199,16 @@ export const CycloneTrackerPage: React.FC = () => {
     const isGatewayFailure = /api gateway|unable to reach|non-json|invalid json|rate limited|timed out/i.test(
       primary
     );
+    const rateLimitClause = isRateLimited
+      ? `Live refresh is temporarily rate-limited${retryCountdownText ? ` (${retryCountdownText})` : ''}. `
+      : '';
     return {
       isGatewayFailure,
       description: formattedLastVerified
-        ? `MAUSAM could not verify a current official IMD/RSMC cyclone outlook. This is not an all-clear. Last verified bulletin: ${formattedLastVerified}.`
-        : 'MAUSAM could not verify a current official IMD/RSMC cyclone outlook. This is not an all-clear.',
+        ? `${rateLimitClause}MAUSAM could not verify a current official IMD/RSMC cyclone outlook. This is not an all-clear. Last verified bulletin: ${formattedLastVerified}.`
+        : `${rateLimitClause}MAUSAM could not verify a current official IMD/RSMC cyclone outlook. This is not an all-clear.`,
     };
-  }, [providerHealth, archiveHealth?.error, formattedLastVerified]);
+  }, [providerHealth, archiveHealth?.error, formattedLastVerified, isRateLimited, retryCountdownText]);
 
   const activeSystem: WeatherSystemEvent | null = useMemo(() => {
     if (!payload || payload.systems.length === 0) return null;
@@ -208,6 +260,10 @@ export const CycloneTrackerPage: React.FC = () => {
         lastSync={payload?.lastSync}
         isRefreshing={isRefreshing}
         onRefresh={() => loadData(true)}
+        cooldownActive={cooldown.active}
+        isRateLimited={isRateLimited}
+        retryAfterSeconds={effectiveRetrySeconds}
+        staleReason={payload?.staleReason ?? (cooldown.isRateLimited ? 'rate_limited' : null)}
       />
 
       {/* 2. Synoptic Status Hero Banner */}
@@ -215,7 +271,11 @@ export const CycloneTrackerPage: React.FC = () => {
         <div className="flex flex-col gap-2">
           <SeverityBanner
             state="UNAVAILABLE"
-            title="Live cyclone bulletin unavailable"
+            title={
+              isRateLimited
+                ? 'Live cyclone feed temporarily rate-limited'
+                : 'Live cyclone bulletin unavailable'
+            }
             description={unavailableSummary.description}
             source={unavailableSummary.isGatewayFailure ? 'MAUSAM API Gateway (/api/cyclone)' : 'Official IMD / NDMA Feeds'}
             action={
@@ -223,10 +283,14 @@ export const CycloneTrackerPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => loadData(true)}
-                  disabled={isRefreshing}
-                  className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer disabled:opacity-50 m-focus-ring"
+                  disabled={retryBlocked}
+                  className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed m-focus-ring"
                 >
-                  {isRefreshing ? 'Retrying…' : 'Retry'}
+                  {isRefreshing
+                    ? 'Retrying…'
+                    : retryBlocked && retryCountdownText
+                    ? retryCountdownText
+                    : 'Retry'}
                 </button>
                 <a
                   href="https://mausam.imd.gov.in/responsive/cycloneinformation.php"
@@ -253,24 +317,40 @@ export const CycloneTrackerPage: React.FC = () => {
       ) : isCachedFeed && !systemStatus.hasActiveMarineCyclone ? (
         <SeverityBanner
           state="WATCH"
-          title={`Cached · Last verified ${formattedLastVerified || 'earlier sync'}`}
-          description={`Previously verified official bulletin${formattedLastVerified ? ` (${formattedLastVerified})` : ''} reported no active marine cyclone. Live refresh is pending; verify with official IMD/SACHET sources for breaking updates.`}
+          title={
+            isRateLimited
+              ? 'Cached · Live refresh rate-limited'
+              : `Cached · Last verified ${formattedLastVerified || 'earlier sync'}`
+          }
+          description={
+            isRateLimited
+              ? `Previously verified official bulletin${formattedLastVerified ? ` (${formattedLastVerified})` : ''} remains visible. Live refresh is paused due to upstream rate limiting${retryCountdownText ? ` (${retryCountdownText})` : ''}; verify with official IMD/SACHET sources for breaking updates.`
+              : `Previously verified official bulletin${formattedLastVerified ? ` (${formattedLastVerified})` : ''} reported no active marine cyclone. Live refresh is pending; verify with official IMD/SACHET sources for breaking updates.`
+          }
           source="IMD RSMC New Delhi / SACHET (Cached)"
           action={
             <button
               type="button"
               onClick={() => loadData(true)}
-              disabled={isRefreshing}
-              className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer m-focus-ring"
+              disabled={retryBlocked}
+              className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed m-focus-ring"
             >
-              Retry
+              {isRefreshing
+                ? 'Retrying…'
+                : retryBlocked && retryCountdownText
+                ? retryCountdownText
+                : 'Retry'}
             </button>
           }
         />
       ) : !systemStatus.hasActiveMarineCyclone && !cycloneBulletinVerified ? (
         <SeverityBanner
           state="UNAVAILABLE"
-          title="Live cyclone bulletin unavailable"
+          title={
+            isRateLimited
+              ? 'Live cyclone feed temporarily rate-limited'
+              : 'Live cyclone bulletin unavailable'
+          }
           description={unavailableSummary.description}
           source="Official Cyclone Bulletin Unverified"
           action={
@@ -278,10 +358,14 @@ export const CycloneTrackerPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => loadData(true)}
-                disabled={isRefreshing}
-                className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer disabled:opacity-50 m-focus-ring"
+                disabled={retryBlocked}
+                className="px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-xs font-semibold text-[var(--m-text-primary)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed m-focus-ring"
               >
-                {isRefreshing ? 'Retrying…' : 'Retry'}
+                {isRefreshing
+                  ? 'Retrying…'
+                  : retryBlocked && retryCountdownText
+                  ? retryCountdownText
+                  : 'Retry'}
               </button>
               <a
                 href="https://mausam.imd.gov.in/responsive/cycloneinformation.php"
@@ -312,12 +396,38 @@ export const CycloneTrackerPage: React.FC = () => {
           source="Verified live official bulletin (IMD)"
         />
       ) : (
-        <SeverityBanner
-          state="SEVERE"
-          title={`${activeSystem?.classification.toUpperCase() || 'CYCLONE'}: ${activeSystem?.name || 'Active Marine Disturbance'}`}
-          description={activeSystem?.advisoryText || 'Severe cyclonic warning in effect for Indian coastal sectors.'}
-          source={activeSystem?.bulletinNumber || 'IMD Cyclone Warning Division'}
-        />
+        <div className="flex flex-col gap-2">
+          <SeverityBanner
+            state="SEVERE"
+            title={`${activeSystem?.classification.toUpperCase() || 'CYCLONE'}: ${activeSystem?.name || 'Active Marine Disturbance'}`}
+            description={activeSystem?.advisoryText || 'Severe cyclonic warning in effect for Indian coastal sectors.'}
+            source={
+              isCachedFeed && formattedLastVerified
+                ? `${activeSystem?.bulletinNumber || 'IMD Cyclone Warning Division'} · Verified ${formattedLastVerified}`
+                : activeSystem?.bulletinNumber || 'IMD Cyclone Warning Division'
+            }
+          />
+          {isCachedFeed && isRateLimited && (
+            <div
+              className="rounded-lg border border-[var(--m-watch)]/40 bg-[var(--m-watch-soft)] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--m-text-secondary)]"
+              role="status"
+            >
+              <span>
+                <strong className="text-[var(--m-watch)]">Cached · Live refresh rate-limited</strong>
+                {formattedLastVerified ? ` · Last verified ${formattedLastVerified}` : ''}
+                {retryCountdownText ? ` · ${retryCountdownText}` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => loadData(true)}
+                disabled={retryBlocked}
+                className="px-2.5 py-1 rounded-md bg-[var(--m-surface-1)] border border-[var(--m-border-strong)] text-[11px] font-semibold text-[var(--m-text-primary)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer m-focus-ring"
+              >
+                {retryBlocked && retryCountdownText ? retryCountdownText : 'Retry'}
+              </button>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Collapsible per-provider diagnostics */}

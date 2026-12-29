@@ -213,6 +213,8 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
         isLoading={isRefreshing}
         status={headerStatus}
         coordinates={coordsText}
+        selectedLocation={selectedLocation}
+        warnings={warningsList}
       />
 
       {effectiveUnavailable && (

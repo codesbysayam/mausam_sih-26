@@ -17,11 +17,25 @@ import {
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Globe2, Map as MapIcon, Plus, Minus, Compass } from 'lucide-react';
 import {
+  GLOBAL_MAP_CAMERA_MAX_ZOOM,
   GLOBAL_MAP_FALLBACK_STYLE,
   GLOBAL_MAP_STYLE,
   GLOBAL_RASTER_FALLBACK_STYLE,
   type GlobalMapProjection,
 } from '../../config/globalMapConfig';
+import type {
+  GeographicCategoryId,
+  GeographicCategoryVisibility,
+  GeographicDetailProfile,
+} from '../../config/geographicDetailConfig';
+import type { GeographicFeature } from '../../services/map/geographicDetailService';
+import {
+  attachMapLibreGeographicDetail,
+  createInitialCategoryVisibility,
+  GeographicDetailControl,
+  type GeographicDetailController,
+} from '../../components/map/GeographicDetailOverlay';
+import { GeographicFeatureInspector } from '../../components/map/GeographicFeatureInspector';
 import { applyMausamCartographicTheme } from '../../utils/globalMapCamera';
 import {
   MAUSAM_RADAR_BUFFER_A_LAYER,
@@ -133,6 +147,7 @@ export interface UniversalGlobeProps {
   radarTimestamp?: number | null;
   radarOpacity?: number;
   radarPlaybackSpeed?: 0.5 | 1 | 1.5 | 2 | 4;
+  radarCrossfadeEnabled?: boolean;
   radarVisible?: boolean;
   radarFilterMode?: UniversalGlobeRadarFilterMode;
   onRadarLoadingChange?: (loading: boolean) => void;
@@ -158,6 +173,12 @@ export interface UniversalGlobeProps {
   /** Optional custom accessible fallback if WebGL is unavailable */
   fallback?: React.ReactNode;
   onWebGLUnavailable?: (reason: string) => void;
+  /** Hyperlocal geographic detail profile for this map surface */
+  detailProfile?: GeographicDetailProfile;
+  /** Enable progressive geographic detail labels/stations/POIs (default true) */
+  enableGeographicDetail?: boolean;
+  /** Render the compact collapsible Places & Detail control pill */
+  showGeographicDetailControl?: boolean;
   ariaLabel?: string;
   className?: string;
   children?: React.ReactNode;
@@ -319,6 +340,7 @@ export const UniversalGlobe: React.FC<UniversalGlobeProps> = ({
   radarTimestamp = null,
   radarOpacity = 0.76,
   radarPlaybackSpeed = 1,
+  radarCrossfadeEnabled = true,
   radarVisible = true,
   radarFilterMode = 'all',
   onRadarLoadingChange,
@@ -335,6 +357,9 @@ export const UniversalGlobe: React.FC<UniversalGlobeProps> = ({
   onControlsReady,
   fallback,
   onWebGLUnavailable,
+  detailProfile = 'standard',
+  enableGeographicDetail = true,
+  showGeographicDetailControl = false,
   ariaLabel = 'Interactive MAUSAM 3D atmospheric globe',
   className = '',
   children,
@@ -389,6 +414,18 @@ export const UniversalGlobe: React.FC<UniversalGlobeProps> = ({
   const [webglFailed, setWebglFailed] = useState<string | null>(null);
   const [styleRevision, setStyleRevision] = useState(0);
   const [hoveredMarker, setHoveredMarker] = useState<UniversalGlobeMarker | null>(null);
+  const geoDetailCtrlRef = useRef<GeographicDetailController | null>(null);
+  const [geoDetailEnabled, setGeoDetailEnabled] = useState<boolean>(enableGeographicDetail);
+  const [geoDetailCategories, setGeoDetailCategories] = useState<GeographicCategoryVisibility>(() =>
+    createInitialCategoryVisibility(detailProfile)
+  );
+  const [inspectedGeoFeature, setInspectedGeoFeature] = useState<GeographicFeature | null>(null);
+  const [geoDetailStatus, setGeoDetailStatus] = useState<{
+    loading: boolean;
+    levelLabel: string;
+    featureCount: number;
+    warning?: string;
+  }>({ loading: false, levelLabel: '', featureCount: 0 });
 
   const circlesGeo = useMemo(() => buildCirclesGeoJSON(circles), [circles]);
   const linesGeo = useMemo(() => buildLinesGeoJSON(lines), [lines]);
@@ -519,7 +556,7 @@ export const UniversalGlobe: React.FC<UniversalGlobeProps> = ({
         pitch: projectionRef.current === 'globe' ? 12 : 0,
         bearing: projectionRef.current === 'globe' ? -4 : 0,
         minZoom: 0.8,
-        maxZoom: 14,
+        maxZoom: GLOBAL_MAP_CAMERA_MAX_ZOOM,
         attributionControl: false,
         canvasContextAttributes: { antialias: true },
         fadeDuration: 150,
@@ -537,6 +574,21 @@ export const UniversalGlobe: React.FC<UniversalGlobeProps> = ({
 
     const radarController = createMapLibreRadarCrossfadeController(map);
     radarControllerRef.current = radarController;
+
+    const geoDetailCtrl = attachMapLibreGeographicDetail(map, {
+      enabled: geoDetailEnabled,
+      profile: detailProfile,
+      categories: geoDetailCategories,
+      theme: 'dark',
+      isGlobeProjection: projectionRef.current === 'globe',
+      beforeLayerId: CIRCLES_FILL_LAYER_ID,
+      onFeatureSelect: (feat) => {
+        setHoveredMarker(null);
+        setInspectedGeoFeature(feat);
+      },
+      onStatusChange: (status) => setGeoDetailStatus(status),
+    });
+    geoDetailCtrlRef.current = geoDetailCtrl;
 
     let isNormalizingGlyphs = false;
     const ensureNormalizedGlyphFonts = () => {
@@ -723,6 +775,8 @@ export const UniversalGlobe: React.FC<UniversalGlobeProps> = ({
       map.off('mouseleave', MARKERS_CORE_LAYER_ID, handleMouseLeave);
       radarController.dispose();
       radarControllerRef.current = null;
+      geoDetailCtrl.destroy();
+      geoDetailCtrlRef.current = null;
       selectedMarkerRef.current?.remove();
       selectedMarkerRef.current = null;
       map.remove();
@@ -730,6 +784,25 @@ export const UniversalGlobe: React.FC<UniversalGlobeProps> = ({
       styleReadyRef.current = false;
     };
   }, []);
+
+  // Sync hyperlocal geographic detail options on state/projection change
+  useEffect(() => {
+    setGeoDetailEnabled(enableGeographicDetail);
+  }, [enableGeographicDetail]);
+
+  useEffect(() => {
+    setGeoDetailCategories(createInitialCategoryVisibility(detailProfile));
+  }, [detailProfile]);
+
+  useEffect(() => {
+    geoDetailCtrlRef.current?.updateOptions({
+      enabled: geoDetailEnabled,
+      profile: detailProfile,
+      categories: geoDetailCategories,
+      isGlobeProjection: activeProjection === 'globe',
+      beforeLayerId: CIRCLES_FILL_LAYER_ID,
+    });
+  }, [geoDetailEnabled, detailProfile, geoDetailCategories, activeProjection, styleRevision]);
 
   // Lock/unlock interaction handlers
   useEffect(() => {
@@ -839,7 +912,7 @@ export const UniversalGlobe: React.FC<UniversalGlobeProps> = ({
         frameTimestamp: radarTimestamp ?? null,
         opacity: effectiveOpacity,
         playbackSpeed: radarPlaybackSpeed,
-        reducedMotion: prefersReducedMotion(),
+        reducedMotion: prefersReducedMotion() || !radarCrossfadeEnabled,
         beforeLayerId: map.getLayer(CIRCLES_FILL_LAYER_ID) ? CIRCLES_FILL_LAYER_ID : undefined,
         onFrameSynced: (ts) => {
           onRadarLoadingChangeRef.current?.(false);
@@ -862,6 +935,7 @@ export const UniversalGlobe: React.FC<UniversalGlobeProps> = ({
     radarTimestamp,
     radarOpacity,
     radarPlaybackSpeed,
+    radarCrossfadeEnabled,
     radarFilterMode,
     styleRevision,
   ]);
@@ -1087,6 +1161,32 @@ export const UniversalGlobe: React.FC<UniversalGlobeProps> = ({
               {hoveredMarker.note}
             </p>
           )}
+        </div>
+      )}
+
+      {showGeographicDetailControl && (
+        <div className="pointer-events-auto absolute bottom-3 left-3 z-20">
+          <GeographicDetailControl
+            enabled={geoDetailEnabled}
+            onToggleEnabled={setGeoDetailEnabled}
+            categories={geoDetailCategories}
+            onToggleCategory={(id: GeographicCategoryId) =>
+              setGeoDetailCategories((prev) => ({ ...prev, [id]: !prev[id] }))
+            }
+            levelLabel={geoDetailStatus.levelLabel}
+            featureCount={geoDetailStatus.featureCount}
+            loading={geoDetailStatus.loading}
+          />
+        </div>
+      )}
+
+      {inspectedGeoFeature && (
+        <div className="pointer-events-auto absolute bottom-14 right-3 z-30">
+          <GeographicFeatureInspector
+            feature={inspectedGeoFeature}
+            onClose={() => setInspectedGeoFeature(null)}
+            coverageNote={geoDetailStatus.warning}
+          />
         </div>
       )}
 

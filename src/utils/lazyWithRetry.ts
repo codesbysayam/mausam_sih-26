@@ -6,8 +6,8 @@ import {
   safeStorageSet,
 } from './safeStorage';
 
-const RELOAD_GUARD_KEY = 'mausam_retry_lazy_reload_ts';
-const RELOAD_COOLDOWN_MS = 60_000;
+export const LAZY_RELOAD_GUARD_KEY = 'mausam_retry_lazy_reload_ts';
+export const LAZY_RELOAD_COOLDOWN_MS = 60_000;
 
 /**
  * Classifies genuine stale-chunk / dynamic module import errors only.
@@ -32,14 +32,112 @@ export function isChunkLoadError(error: unknown): boolean {
 }
 
 /**
+ * Extracts a chunk/module URL from a browser dynamic-import error message when present.
+ */
+export function extractChunkUrl(error: unknown): string | null {
+  if (!error) return null;
+  const message = String((error as { message?: string })?.message || '');
+  const match = message.match(/https?:\/\/[^\s'"]+\.(?:js|mjs|css)(?:\?[^\s'"]*)?/i);
+  return match ? match[0] : null;
+}
+
+/**
+ * Extracts a friendly module identifier from a chunk URL or fallback export name.
+ */
+export function extractModuleName(error: unknown, fallback = 'module'): string {
+  const err = error as { mausamModuleName?: string } | null;
+  if (err?.mausamModuleName) return err.mausamModuleName;
+  const url = extractChunkUrl(error);
+  if (url) {
+    const file = url.split('/').pop()?.split('?')[0] || '';
+    const cleaned = file.replace(/-[A-Za-z0-9_-]{6,}\.(?:js|mjs|css)$/i, '').replace(/\.(?:js|mjs|css)$/i, '');
+    if (cleaned) return cleaned;
+  }
+  return fallback;
+}
+
+function getBuildIdentifier(): string {
+  try {
+    const meta = (import.meta as unknown as { env?: { MODE?: string; VITE_BUILD_ID?: string } })?.env;
+    return meta?.VITE_BUILD_ID || meta?.MODE || 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
  * Checks whether a single bounded reload was already attempted within the cooldown window.
  */
-function wasRecentlyReloaded(now = Date.now()): boolean {
-  const raw = safeStorageGet('session', RELOAD_GUARD_KEY);
+export function hasRecentChunkReload(now = Date.now()): boolean {
+  const raw = safeStorageGet('session', LAZY_RELOAD_GUARD_KEY);
   if (!raw) return false;
   const ts = Number(raw);
   if (!Number.isFinite(ts)) return false;
-  return now - ts < RELOAD_COOLDOWN_MS;
+  return now - ts < LAZY_RELOAD_COOLDOWN_MS;
+}
+
+export function clearChunkReloadGuard(): void {
+  safeStorageRemove('session', LAZY_RELOAD_GUARD_KEY);
+}
+
+function markChunkReloadAttempt(now = Date.now()): void {
+  safeStorageSet('session', LAZY_RELOAD_GUARD_KEY, String(now));
+}
+
+async function clearWorkboxPrecacheOnly(): Promise<void> {
+  if (typeof window === 'undefined' || !('caches' in window)) return;
+  try {
+    const keys = await window.caches.keys();
+    await Promise.all(
+      keys
+        .filter((k) => k.includes('workbox-precache'))
+        .map((k) => window.caches.delete(k).catch(() => false))
+    );
+  } catch {
+    // Cache Storage may be unavailable in restricted iframes
+  }
+}
+
+/**
+ * Performs at most ONE cache-busted reload per cooldown window when sessionStorage
+ * is writable. Clears ONLY Workbox precache entries, preserving user preferences,
+ * saved locations, and meteorology offline caches.
+ */
+export async function attemptSingleChunkReload(options: { force?: boolean } = {}): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  if (!options.force) {
+    if (!isStorageAvailable('session') || hasRecentChunkReload()) {
+      return false;
+    }
+  }
+  if (isStorageAvailable('session')) {
+    markChunkReloadAttempt();
+  }
+  await clearWorkboxPrecacheOnly();
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set('_cb', String(Date.now()));
+    window.location.replace(url.toString());
+    return true;
+  } catch {
+    try {
+      window.location.reload();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function logChunkDiagnostic(exportName: string, error: unknown): void {
+  const url = extractChunkUrl(error);
+  const moduleName = extractModuleName(error, exportName);
+  console.warn('[MAUSAM Chunk Recovery]', {
+    module: moduleName,
+    url: url || 'unavailable',
+    build: getBuildIdentifier(),
+    reason: error instanceof Error ? error.message : String(error),
+  });
 }
 
 export interface LazyRetryOptions {
@@ -59,7 +157,7 @@ export async function loadModuleWithRetry<T extends React.ComponentType<any>>(
   const {
     exportName = 'default',
     retries = 3,
-    intervalMs = 600,
+    intervalMs = 500,
     allowReload = true,
   } = options;
 
@@ -85,7 +183,7 @@ export async function loadModuleWithRetry<T extends React.ComponentType<any>>(
         throw new Error(`Lazy module did not export "${exportName}" or a default component.`);
       }
 
-      safeStorageRemove('session', RELOAD_GUARD_KEY);
+      clearChunkReloadGuard();
       return { default: resolved as T };
     } catch (error: unknown) {
       lastError = error;
@@ -98,33 +196,35 @@ export async function loadModuleWithRetry<T extends React.ComponentType<any>>(
       }
 
       if (attempt < retries - 1) {
-        const delay = Math.round(intervalMs * Math.pow(1.6, attempt));
+        const delay = Math.round(intervalMs * Math.pow(1.5, attempt));
         await new Promise((resolve) => setTimeout(resolve, delay));
         continue;
       }
     }
   }
 
-  // Bounded single reload ONLY for confirmed chunk errors when sessionStorage is writable
-  // (skip reload if storage is blocked so we can never enter an infinite reload loop).
-  if (
-    allowReload &&
-    typeof window !== 'undefined' &&
-    isChunkLoadError(lastError) &&
-    isStorageAvailable('session') &&
-    !wasRecentlyReloaded()
-  ) {
-    safeStorageSet('session', RELOAD_GUARD_KEY, String(Date.now()));
-    try {
-      window.location.reload();
-    } catch {
-      // Fall through to throw error cleanly to ErrorBoundary
+  if (isChunkLoadError(lastError)) {
+    logChunkDiagnostic(exportName, lastError);
+    if (lastError && typeof lastError === 'object') {
+      (lastError as { mausamModuleName?: string }).mausamModuleName = extractModuleName(
+        lastError,
+        exportName
+      );
+    }
+
+    if (
+      allowReload &&
+      typeof window !== 'undefined' &&
+      isStorageAvailable('session') &&
+      !hasRecentChunkReload()
+    ) {
+      await attemptSingleChunkReload();
     }
   }
 
   throw lastError instanceof Error
     ? lastError
-    : new Error(String(lastError || 'Failed to load dynamic module'));
+    : new Error(String(lastError || `Failed to load dynamic module "${exportName}"`));
 }
 
 /**
@@ -134,7 +234,7 @@ export async function loadModuleWithRetry<T extends React.ComponentType<any>>(
 export function lazyWithRetry<T extends React.ComponentType<any>>(
   componentImport: () => Promise<Record<string, any>>,
   exportNameOrRetries: string | number = 'default',
-  intervalMs = 600
+  intervalMs = 500
 ): React.LazyExoticComponent<T> {
   const options: LazyRetryOptions =
     typeof exportNameOrRetries === 'string'

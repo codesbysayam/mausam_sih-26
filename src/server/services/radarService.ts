@@ -87,7 +87,7 @@ export class RadarService {
             past: validated.past,
             nowcast: validated.nowcast,
           },
-          satellite: { infrared: [] },
+          satellite: validated.satellite,
           maxNativeZoom: validated.maxNativeZoom,
           stale: validated.stale,
         };

@@ -13,6 +13,7 @@ import { buildRainViewerTileUrl } from '../../services/radarService';
 import type { SpatialLayerId, InspectedSpatialFeature } from '../../context/ExperienceContext';
 import type { StateWeatherData } from '../map/IndiaWeatherMap';
 import { INDIA_STATES_UTS } from '../../data/indiaRegions';
+import { resolveNearestVerifiedStations } from '../../services/map/geographicDetailService';
 
 interface AccessibleMapFallbackProps {
   activeLayer: SpatialLayerId;
@@ -126,8 +127,40 @@ export const AccessibleMapFallback: React.FC<AccessibleMapFallbackProps> = ({
     });
   };
 
+  const nearestStations = useMemo(
+    () => resolveNearestVerifiedStations(selectedLocation.lat, selectedLocation.lng),
+    [selectedLocation.lat, selectedLocation.lng]
+  );
+
+  const hierarchyText = useMemo(() => {
+    const parts = [
+      selectedLocation.locality || selectedLocation.city,
+      selectedLocation.district,
+      selectedLocation.state,
+      selectedLocation.country,
+    ].filter((v): v is string => Boolean(v && v.trim()));
+    return parts.join(', ') || `${selectedLocation.lat.toFixed(4)}, ${selectedLocation.lng.toFixed(4)}`;
+  }, [selectedLocation]);
+
   return (
     <div className="relative w-full h-full bg-[var(--m-surface-inset)]">
+      <div className="sr-only" aria-live="polite">
+        <h2>Geographic Context Summary</h2>
+        <p>Selected hierarchy: {hierarchyText}</p>
+        {nearestStations.observatory && (
+          <p>
+            Nearest verified IMD observatory: {nearestStations.observatory.name} ({nearestStations.observatory.distanceKm} km away).
+          </p>
+        )}
+        {nearestStations.radar && (
+          <p>
+            Nearest verified IMD Doppler radar: {nearestStations.radar.name} ({nearestStations.radar.distanceKm} km away).
+          </p>
+        )}
+        <p>
+          Source coverage may be incomplete for some local streets, paras, wards, or buildings.
+        </p>
+      </div>
       <MausamMap
         viewMode={viewMode}
         activeMetric={activeMetric}

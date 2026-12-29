@@ -4,6 +4,7 @@ import {
   WeatherSystemEvent,
   CycloneProviderHealth,
   CycloneFeedState,
+  CycloneStaleReason,
 } from '../../types/cyclone';
 import { PageHeader, ProvenanceStatus, SourceStatus } from '../ui/ObservatoryPrimitives';
 
@@ -19,6 +20,18 @@ interface CycloneHeaderProps {
   lastSync?: string;
   isRefreshing: boolean;
   onRefresh: () => void;
+  cooldownActive?: boolean;
+  isRateLimited?: boolean;
+  retryAfterSeconds?: number | null;
+  staleReason?: CycloneStaleReason | null;
+}
+
+function formatRetryCountdown(seconds?: number | null): string {
+  if (!seconds || seconds <= 0) return 'soon';
+  if (seconds < 60) return `${Math.ceil(seconds)}s`;
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.ceil(seconds % 60);
+  return secs > 0 && mins < 10 ? `${mins}m ${secs}s` : `${Math.ceil(seconds / 60)}m`;
 }
 
 function mapProviderToProvenance(status: CycloneProviderHealth['status']): ProvenanceStatus {
@@ -36,6 +49,10 @@ export const CycloneHeader: React.FC<CycloneHeaderProps> = ({
   lastSync,
   isRefreshing,
   onRefresh,
+  cooldownActive = false,
+  isRateLimited = false,
+  retryAfterSeconds = null,
+  staleReason = null,
 }) => {
   const anyLive =
     providerHealth.imdCyclone.status === 'LIVE' ||
@@ -96,6 +113,14 @@ export const CycloneHeader: React.FC<CycloneHeaderProps> = ({
     );
   };
 
+  const effectiveRateLimited = isRateLimited || staleReason === 'rate_limited';
+  const refreshBlocked =
+    isRefreshing || (effectiveRateLimited && typeof retryAfterSeconds === 'number' && retryAfterSeconds > 0);
+  const retryLabel =
+    retryAfterSeconds && retryAfterSeconds > 0
+      ? `Try again in ${formatRetryCountdown(retryAfterSeconds)}`
+      : null;
+
   return (
     <PageHeader
       eyebrow="RSMC NEW DELHI · IMD · NDMA SACHET"
@@ -105,11 +130,17 @@ export const CycloneHeader: React.FC<CycloneHeaderProps> = ({
       status={overallStatus}
       statusLabel={
         hasActiveMarineCyclone
-          ? activeSystem?.classification.toUpperCase() || 'CYCLONE ALERT'
+          ? effectiveRateLimited && overallStatus === 'STALE'
+            ? `${activeSystem?.classification.toUpperCase() || 'CYCLONE'} · CACHED`
+            : activeSystem?.classification.toUpperCase() || 'CYCLONE ALERT'
           : overallStatus === 'UNAVAILABLE'
-          ? 'DATA UNAVAILABLE'
+          ? effectiveRateLimited
+            ? 'RATE-LIMITED'
+            : 'DATA UNAVAILABLE'
           : overallStatus === 'STALE'
-          ? 'CACHED / STALE'
+          ? effectiveRateLimited
+            ? 'CACHED · RATE-LIMITED'
+            : 'CACHED / STALE'
           : 'ALL CLEAR · NO ACTIVE CYCLONE'
       }
       source={activeSystem?.bulletinNumber || 'RSMC Sea Area Bulletin'}
@@ -119,23 +150,37 @@ export const CycloneHeader: React.FC<CycloneHeaderProps> = ({
           <div className="flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg bg-[var(--m-surface-inset)] border border-[var(--m-border)] text-xs font-mono text-[var(--m-text-secondary)]">
             <Clock className="w-3.5 h-3.5 text-[var(--m-accent)]" />
             <span>
-              {overallStatus === 'UNAVAILABLE'
-                ? '5m cooldown'
+              {effectiveRateLimited && retryLabel
+                ? retryLabel
+                : cooldownActive && retryLabel
+                ? `Cooldown · ${retryLabel}`
+                : overallStatus === 'UNAVAILABLE'
+                ? '10m cooldown'
                 : overallStatus === 'STALE'
                 ? 'Cached snapshot'
-                : '5m cache TTL'}
+                : '10m cache TTL'}
             </span>
           </div>
 
           <button
             type="button"
             onClick={onRefresh}
-            disabled={isRefreshing}
+            disabled={refreshBlocked}
             className="px-3.5 py-2 min-h-[40px] rounded-lg bg-[var(--m-accent)] hover:bg-[var(--m-accent-hover)] disabled:opacity-50 text-[var(--m-on-accent)] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed m-focus-ring"
-            title="Force ingest latest synoptic bulletins"
+            title={
+              refreshBlocked && retryLabel
+                ? `Live refresh paused due to rate limit. ${retryLabel}.`
+                : 'Force ingest latest synoptic bulletins'
+            }
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>{isRefreshing ? 'Syncing' : 'Refresh'}</span>
+            <span>
+              {isRefreshing
+                ? 'Syncing'
+                : refreshBlocked && retryLabel
+                ? retryLabel
+                : 'Refresh'}
+            </span>
           </button>
         </div>
       }

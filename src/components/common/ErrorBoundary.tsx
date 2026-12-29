@@ -2,15 +2,15 @@ import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   clearTransientMausamCaches,
-  isStorageAvailable,
-  safeStorageGet,
-  safeStorageRemove,
-  safeStorageSet,
 } from '../../utils/safeStorage';
-import { isChunkLoadError } from '../../utils/lazyWithRetry';
-
-const EB_RELOAD_GUARD_KEY = 'mausam_eb_reloaded_ts';
-const EB_RELOAD_COOLDOWN_MS = 60_000;
+import {
+  attemptSingleChunkReload,
+  clearChunkReloadGuard,
+  extractChunkUrl,
+  extractModuleName,
+  hasRecentChunkReload,
+  isChunkLoadError,
+} from '../../utils/lazyWithRetry';
 
 interface Props {
   children: ReactNode;
@@ -47,38 +47,35 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     const stack = errorInfo?.componentStack || null;
+    const isChunk = isChunkLoadError(error);
     this.setState({ componentStack: stack });
+
+    if (isChunk) {
+      console.warn('[MAUSAM ErrorBoundary] Dynamic module load failed:', {
+        scope: this.props.scope || (this.props.fallbackTitle ? 'widget' : 'root'),
+        title: this.props.fallbackTitle,
+        module: extractModuleName(error, this.props.fallbackTitle || 'module'),
+        url: extractChunkUrl(error) || 'unavailable',
+      });
+      // Share the same session-scoped reload guard as lazyWithRetry to prevent double reloads.
+      if (typeof window !== 'undefined' && !hasRecentChunkReload()) {
+        void attemptSingleChunkReload();
+      }
+      return;
+    }
+
     console.error('[MAUSAM ErrorBoundary] Caught component error:', {
       scope: this.props.scope || (this.props.fallbackTitle ? 'widget' : 'root'),
       title: this.props.fallbackTitle,
-      error,
+      error: error.message || String(error),
       componentStack: stack,
     });
-
-    // Only auto-reload once on genuine stale-chunk load failures, and ONLY if sessionStorage
-    // is writable so we can enforce the single-reload cooldown without looping.
-    if (
-      typeof window !== 'undefined' &&
-      isChunkLoadError(error) &&
-      isStorageAvailable('session')
-    ) {
-      const prevTs = Number(safeStorageGet('session', EB_RELOAD_GUARD_KEY) || '0');
-      const recentlyReloaded = Number.isFinite(prevTs) && Date.now() - prevTs < EB_RELOAD_COOLDOWN_MS;
-      if (!recentlyReloaded) {
-        safeStorageSet('session', EB_RELOAD_GUARD_KEY, String(Date.now()));
-        try {
-          window.location.reload();
-        } catch {
-          // Stay on fallback UI
-        }
-      }
-    }
   }
 
   public componentDidMount() {
     if (typeof window !== 'undefined') {
       this.clearGuardTimer = setTimeout(() => {
-        safeStorageRemove('session', EB_RELOAD_GUARD_KEY);
+        clearChunkReloadGuard();
       }, 3000);
     }
   }
@@ -216,7 +213,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 <div className="min-w-0">
                   <h2 className="text-base font-bold text-[var(--m-text-primary)] tracking-tight">
                     {isModuleLoadError
-                      ? 'Module Update Available'
+                      ? `Unable to Load ${extractModuleName(this.state.error, this.props.fallbackTitle || 'Module')}`
                       : `${this.props.fallbackTitle || 'Workspace'} Recovery`}
                   </h2>
                   <p className="text-xs text-[var(--m-text-muted)]">
@@ -227,7 +224,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
               <p className="text-xs text-[var(--m-text-secondary)] leading-relaxed">
                 {isModuleLoadError
-                  ? 'A newer module build is available. Retry or reload to fetch the latest bundle.'
+                  ? `The dynamic module "${extractModuleName(this.state.error, this.props.fallbackTitle || 'module')}" could not be fetched (often caused by a newer build replacing a cached asset). Retry below or reload the latest build.`
                   : 'An unexpected rendering condition occurred inside this workspace. You can retry immediately, clear transient telemetry cache, or switch to another view.'}
               </p>
 
@@ -240,14 +237,27 @@ export class ErrorBoundary extends Component<Props, State> {
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Retry View</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={this.handleResetTransientCache}
-                  className="min-h-[42px] px-4 rounded-xl bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer m-focus-ring"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset Telemetry Cache</span>
-                </button>
+                {isModuleLoadError ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void attemptSingleChunkReload({ force: true });
+                    }}
+                    className="min-h-[42px] px-4 rounded-xl bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] text-[var(--m-text-primary)] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer m-focus-ring"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reload Latest Build</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={this.handleResetTransientCache}
+                    className="min-h-[42px] px-4 rounded-xl bg-[var(--m-surface-2)] hover:bg-[var(--m-surface-3)] text-[var(--m-text-secondary)] hover:text-[var(--m-text-primary)] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer m-focus-ring"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Telemetry Cache</span>
+                  </button>
+                )}
                 {this.props.onNavigateHome && (
                   <button
                     type="button"

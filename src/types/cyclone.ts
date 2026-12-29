@@ -173,7 +173,31 @@ export interface CycloneProviderHealth {
   etag?: string | null;
   notModified?: boolean;
   retryCount?: number;
+  retryAfterSeconds?: number | null;
+  cooldownUntil?: string | null;
+  errorCode?: CycloneErrorCode | null;
 }
+
+export type CycloneStaleReason =
+  | 'rate_limited'
+  | 'timeout'
+  | 'provider_unavailable'
+  | 'network_error'
+  | 'parse_error'
+  | 'cache_ttl';
+
+export type CycloneErrorCode =
+  | 'RATE_LIMITED'
+  | 'TIMEOUT'
+  | 'NETWORK_ERROR'
+  | 'UPSTREAM_5XX'
+  | 'AUTH_ERROR'
+  | 'INVALID_CONTENT_TYPE'
+  | 'PARSE_ERROR'
+  | 'STALE_BULLETIN'
+  | 'EMPTY_FEED'
+  | 'CACHE_ONLY'
+  | 'UNAVAILABLE';
 
 export type CycloneFeedState = 'LIVE' | 'CACHED' | 'UNAVAILABLE' | 'ERROR';
 export type CycloneDataState = CycloneFeedState;
@@ -240,4 +264,22 @@ export interface CyclonePayload {
   cycloneSynopticState?: CycloneSynopticState;
   verifiedNoActiveCyclone?: boolean;
   providerHealth: CycloneProviderHealthMap;
+  /** True when serving retained verified data after cache expiry or upstream failure. */
+  stale?: boolean;
+  /** Structured reason why cached or unavailable data is being served. */
+  staleReason?: CycloneStaleReason | null;
+  /** Original successful fetch timestamp (never overwritten when serving cached payloads). */
+  fetchedAt?: string | null;
+  /** Source bulletin publication timestamp when supplied by upstream. */
+  publishedAt?: string | null;
+  /** Seconds remaining until next upstream retry is allowed. */
+  retryAfterSeconds?: number | null;
+  /** ISO timestamp when the active cooldown expires. */
+  cooldownUntil?: string | null;
+  /** Structured error metadata from the latest failed refresh attempt. */
+  lastError?: {
+    code: CycloneErrorCode;
+    httpStatus?: number | null;
+    message?: string;
+  } | null;
 }

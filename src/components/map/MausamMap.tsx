@@ -20,6 +20,7 @@ import {
 import {
   RadarTimeLapseController,
   RadarTimeSpan,
+  type RadarLoopSourceMode,
 } from '../radar/RadarTimeLapseController';
 import {
   BasemapStyleSwitcher,
@@ -43,6 +44,9 @@ import {
   scanRadarTileForProximityAlert,
   type ProximityScanResult,
 } from '../../utils/radarProximityAlert';
+import type { GeographicFeature } from '../../services/map/geographicDetailService';
+import { LeafletGeographicDetailOverlay } from './GeographicDetailOverlay';
+import { GeographicFeatureInspector } from './GeographicFeatureInspector';
 
 export interface MausamMapControls {
   zoomIn: () => void;
@@ -91,6 +95,11 @@ export interface MausamMapProps {
   onToggleLoop?: () => void;
   timeSpan?: RadarTimeSpan;
   onChangeTimeSpan?: (span: RadarTimeSpan) => void;
+  loopSource?: RadarLoopSourceMode;
+  onChangeLoopSource?: (mode: RadarLoopSourceMode) => void;
+  satelliteFrameCount?: number;
+  crossfadeEnabled?: boolean;
+  onToggleCrossfade?: () => void;
   motionVector?: RadarMotionVector;
   dataStatus?: RadarDataStatus;
   inspectedCoords?: { lat: number; lng: number } | null;
@@ -435,6 +444,11 @@ export const MausamMap: React.FC<MausamMapProps> = ({
   onToggleLoop,
   timeSpan = '6h',
   onChangeTimeSpan,
+  loopSource = 'radar',
+  onChangeLoopSource,
+  satelliteFrameCount = 0,
+  crossfadeEnabled = true,
+  onToggleCrossfade,
   motionVector,
   dataStatus,
   inspectedCoords = null,
@@ -464,6 +478,7 @@ export const MausamMap: React.FC<MausamMapProps> = ({
   const [proximityScanResult, setProximityScanResult] = useState<ProximityScanResult | null>(null);
   const [activeProximityToast, setActiveProximityToast] = useState<ProximityScanResult | null>(null);
   const lastAlertedFrameKeyRef = useRef<string | null>(null);
+  const [inspectedGeoFeature, setInspectedGeoFeature] = useState<GeographicFeature | null>(null);
 
   const proximityCenter = useMemo<{ lat: number; lng: number }>(() => {
     if (proximityCenterOverride) return proximityCenterOverride;
@@ -1000,6 +1015,16 @@ export const MausamMap: React.FC<MausamMapProps> = ({
         </div>
       )}
 
+      {/* Hyperlocal Geographic Feature Click Inspector */}
+      {inspectedGeoFeature && (
+        <div className="absolute top-14 right-3 z-[430] pointer-events-auto">
+          <GeographicFeatureInspector
+            feature={inspectedGeoFeature}
+            onClose={() => setInspectedGeoFeature(null)}
+          />
+        </div>
+      )}
+
       {/* Radar Time-Lapse Playback Control directly on the map surface */}
       {effectiveShowTimeLapse && timeLapseFrames && timeLapseFrames.length > 0 && (
         <div
@@ -1022,6 +1047,11 @@ export const MausamMap: React.FC<MausamMapProps> = ({
             onToggleLoop={onToggleLoop}
             timeSpan={timeSpan}
             onChangeTimeSpan={onChangeTimeSpan}
+            sourceMode={loopSource}
+            onChangeSourceMode={onChangeLoopSource}
+            satelliteFrameCount={satelliteFrameCount}
+            crossfadeEnabled={crossfadeEnabled}
+            onToggleCrossfade={onToggleCrossfade}
             motionVector={motionVector}
             dataStatus={dataStatus}
             isFrameLoading={isRadarTileLoading}
@@ -1124,11 +1154,21 @@ export const MausamMap: React.FC<MausamMapProps> = ({
           opacity={computedTileOpacity}
           filterClass={computedTileFilterClass}
           playbackSpeed={playbackSpeed ?? 1}
+          crossfadeEnabled={crossfadeEnabled ?? true}
           maxNativeZoom={7}
           maxZoom={18}
           onLoadingChange={setIsRadarTileLoading}
           onTileError={setRadarTileError}
         />
+
+        {/* Shared Hyperlocal Geographic Detail Overlay (cities, paras, POIs & verified stations) */}
+        {!isDrawRadiusMode && (
+          <LeafletGeographicDetailOverlay
+            profile={viewMode === 'radar' ? 'radar' : 'standard'}
+            theme={activeBasemap.isLightSurface ? 'light' : 'dark'}
+            onFeatureSelect={setInspectedGeoFeature}
+          />
+        )}
 
         {/* Radar Station Range Perimeter & Station Markers */}
         {viewMode === 'radar' && (

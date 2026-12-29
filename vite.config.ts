@@ -84,7 +84,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          importScripts: ['/sw-freshness.js'],
+          importScripts: ['/sw-freshness.js', '/sw-push.js'],
           cleanupOutdatedCaches: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2}'],
@@ -99,12 +99,13 @@ export default defineConfig(() => {
             /\.(js|mjs|css|map|json|png|jpe?g|webp|svg|ico|woff2?|pbf|webmanifest)$/i,
           ],
           runtimeCaching: [
-            // CRITICAL: Never cache live telemetry diagnostics, health, postal verification, or interactive AI/TTS routes
+            // CRITICAL: Never cache live telemetry diagnostics, health, postal verification, push subscriptions, or interactive AI/TTS routes
             {
               urlPattern: ({ url }) =>
                 url.pathname.startsWith('/api/system') ||
                 url.pathname.startsWith('/api/health') ||
                 url.pathname.startsWith('/api/pincode') ||
+                url.pathname.startsWith('/api/push') ||
                 url.pathname.startsWith('/api/tts') ||
                 url.pathname.startsWith('/api/ask-mausam') ||
                 url.pathname.startsWith('/api/mausam/chat') ||

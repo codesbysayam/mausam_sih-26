@@ -31,6 +31,12 @@ import {
   type UniversalGlobeMarker,
 } from '../../maps/core/UniversalGlobe';
 import type { GlobalMapProjection } from '../../config/globalMapConfig';
+import type { GeographicFeature } from '../../services/map/geographicDetailService';
+import {
+  attachLeafletGeographicDetailLayer,
+  type GeographicDetailController,
+} from '../map/GeographicDetailOverlay';
+import { GeographicFeatureInspector } from '../map/GeographicFeatureInspector';
 
 export type AgrometMapOverlay = 'moisture' | 'rainfall' | 'thermal_stress' | 'advisory';
 
@@ -134,6 +140,8 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
   const [mapProjection, setMapProjection] = useState<GlobalMapProjection>('globe');
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const globeControlsRef = useRef<UniversalGlobeControls | null>(null);
+  const geoDetailCtrlRef = useRef<GeographicDetailController | null>(null);
+  const [inspectedGeoFeature, setInspectedGeoFeature] = useState<GeographicFeature | null>(null);
 
   // Build combined live-station + state AMFU reference nodes (zero fabricated numbers)
   const agroNodes = useMemo<AgroNode[]>(() => {
@@ -223,12 +231,21 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
 
     mapRef.current = map;
 
+    const geoDetailCtrl = attachLeafletGeographicDetailLayer(map, {
+      profile: 'agromet',
+      theme: basemapStyle === 'light' ? 'light' : 'dark',
+      onFeatureSelect: setInspectedGeoFeature,
+    });
+    geoDetailCtrlRef.current = geoDetailCtrl;
+
     const stopResize = observeElementResize(containerRef.current, () => {
       map.invalidateSize({ pan: false, animate: false });
     });
 
     return () => {
       stopResize();
+      geoDetailCtrl.destroy();
+      geoDetailCtrlRef.current = null;
       map.remove();
       mapRef.current = null;
       basemapGroupRef.current = null;
@@ -259,6 +276,10 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
     if (spec.referenceUrl) {
       L.tileLayer(spec.referenceUrl, { maxZoom: spec.maxZoom, opacity: 0.75 }).addTo(group);
     }
+
+    geoDetailCtrlRef.current?.updateOptions({
+      theme: basemapStyle === 'light' ? 'light' : 'dark',
+    });
   }, [basemapStyle, useOsmFallback, webglUnavailable]);
 
   // Render agro-climatic markers & coverage radius
@@ -559,6 +580,7 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
           onProjectionChange={setMapProjection}
           showModeSwitch={true}
           showZoomControls={false}
+          detailProfile="agromet"
           circles={globeCircles}
           markers={globeMarkers}
           selectedLocation={
@@ -575,6 +597,15 @@ export const AgrometRegionalMap: React.FC<AgrometRegionalMapProps> = ({
           ariaLabel="MAUSAM 3D Agricultural and Agro-Climatic Globe"
           fallback={<div ref={containerRef} className="w-full h-full" />}
         />
+
+        {inspectedGeoFeature && (
+          <div className="absolute bottom-14 right-3 z-[430] pointer-events-auto">
+            <GeographicFeatureInspector
+              feature={inspectedGeoFeature}
+              onClose={() => setInspectedGeoFeature(null)}
+            />
+          </div>
+        )}
 
         {hoverCoords && (
           <div className="hidden sm:flex absolute top-3 left-3 z-[400] px-2.5 py-1 rounded-md bg-[var(--m-surface-inset)]/90 backdrop-blur-md border border-[var(--m-border)] text-[10px] font-mono tabular-nums text-[var(--m-text-secondary)] pointer-events-none">

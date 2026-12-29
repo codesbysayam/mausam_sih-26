@@ -783,7 +783,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
     pointer-events: auto;
   }
 
@@ -806,15 +805,6 @@
     border-radius: 12px !important;
     padding: 6px 11px !important;
     gap: 4px !important;
-  }
-
-  /* Corner telemetry pill sits neatly beside the timeline inside the reserved dock row */
-  .explore-timeline-dock .obs-live-corner-pill {
-    position: static !important;
-    right: auto !important;
-    bottom: auto !important;
-    flex: 0 0 auto;
-    height: 30px;
   }
 
   /* Position inspected location bar cleanly inside the map stage area */
@@ -936,8 +926,7 @@
   }
 
   .explore-layer-rail,
-  .explore-weather-hud,
-  .obs-live-corner-pill {
+  .explore-weather-hud {
     left: auto !important;
     right: auto !important;
   }

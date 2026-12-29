@@ -256,3 +256,23 @@
 [data-reduced-motion='true'] .mausam-map-surface .leaflet-bar a {
   transition-duration: 0.01ms !important;
 }
+
+/* Hyperlocal geographic detail tooltips (Leaflet) */
+.mausam-geo-detail-tooltip.leaflet-tooltip {
+  background: var(--mausam-geo-tip-bg, rgba(6, 10, 18, 0.86)) !important;
+  color: var(--mausam-geo-tip-color, #e2e8f0) !important;
+  border: 1px solid var(--mausam-geo-tip-border, rgba(148, 163, 184, 0.22)) !important;
+  border-radius: 6px !important;
+  padding: 1px 5px !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  line-height: 1.25 !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.36) !important;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.mausam-geo-detail-tooltip.leaflet-tooltip::before {
+  display: none !important;
+}
+

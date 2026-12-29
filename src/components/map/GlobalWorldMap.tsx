@@ -59,9 +59,20 @@ import {
 } from '../../utils/mapGlobeCameraGuard';
 import {
   ensureLocalPlacesLayer,
-  fetchLocalPlaceGeoJSON,
   updateLocalPlacesSource,
 } from '../../utils/mapLocalLabels';
+import type {
+  GeographicCategoryId,
+  GeographicCategoryVisibility,
+} from '../../config/geographicDetailConfig';
+import type { GeographicFeature } from '../../services/map/geographicDetailService';
+import {
+  attachMapLibreGeographicDetail,
+  createInitialCategoryVisibility,
+  GeographicDetailControl,
+  type GeographicDetailController,
+} from './GeographicDetailOverlay';
+import { GeographicFeatureInspector } from './GeographicFeatureInspector';
 import { observeElementResize } from '../../utils/map/throttledResizeObserver';
 import {
   classifyMapError,
@@ -357,6 +368,18 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
   const [nearbyPois, setNearbyPois] = useState<MapPoiItem[]>([]);
   const [poiListExpanded, setPoiListExpanded] = useState(false);
   const [localInstanceKey, setLocalInstanceKey] = useState(0);
+  const geoDetailCtrlRef = useRef<GeographicDetailController | null>(null);
+  const [geoDetailEnabled, setGeoDetailEnabled] = useState(true);
+  const [geoDetailCategories, setGeoDetailCategories] = useState<GeographicCategoryVisibility>(() =>
+    createInitialCategoryVisibility('standard')
+  );
+  const [inspectedGeoFeature, setInspectedGeoFeature] = useState<GeographicFeature | null>(null);
+  const [geoDetailStatus, setGeoDetailStatus] = useState<{
+    loading: boolean;
+    levelLabel: string;
+    featureCount: number;
+    warning?: string;
+  }>({ loading: false, levelLabel: '', featureCount: 0 });
 
   useEffect(() => {
     const map = mapRef.current;
@@ -814,67 +837,24 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       }
     }, 900);
 
-    // Fetch named sub-localities/neighbourhoods/villages/towns directly on canvas (z >= 11)
+    // Sub-localities, neighbourhoods, paras, POIs, and verified IMD/DWR stations
+    // are served by the unified attachMapLibreGeographicDetail controller (with
+    // deduplication, abort safety, and category toggles) — keep legacy layer empty.
     if (localLabelsTimerRef.current) {
       clearTimeout(localLabelsTimerRef.current);
+      localLabelsTimerRef.current = null;
     }
-    const z = map.getZoom();
-    const localGen = styleGenerationRef.current;
-    // Critical guard: map.resize() fires 'moveend' before style.load completes!
-    // Wrap local-places source/layer installation in withReadyMapStyle + generation counter.
-    void withReadyMapStyle(
-      map,
-      (readyMap) => {
-        ensureLocalPlacesLayer(readyMap);
-        if (z < 11) {
-          localLabelsControllerRef.current?.abort();
-          updateLocalPlacesSource(readyMap, { type: 'FeatureCollection', features: [] });
-        } else {
-          localLabelsTimerRef.current = setTimeout(() => {
-            if (
-              styleGenerationRef.current !== localGen ||
-              !isMapStyleReady(readyMap, () => disposedRef.current) ||
-              readyMap.getZoom() < 11
-            ) {
-              return;
-            }
-            const b = readyMap.getBounds();
-            localLabelsControllerRef.current?.abort();
-            const controller = new AbortController();
-            localLabelsControllerRef.current = controller;
-            void fetchLocalPlaceGeoJSON(
-              b.getSouth(),
-              b.getWest(),
-              b.getNorth(),
-              b.getEast(),
-              controller.signal
-            )
-              .then((fc) => {
-                if (
-                  !controller.signal.aborted &&
-                  styleGenerationRef.current === localGen &&
-                  isMapStyleReady(readyMap, () => disposedRef.current)
-                ) {
-                  updateLocalPlacesSource(readyMap, fc);
-                }
-              })
-              .catch(() => {
-                // Ignore aborted or transient Overpass requests cleanly
-              });
-          }, 950);
-        }
-      },
-      {
-        timeoutMs: STYLE_LOAD_TIMEOUT_MS,
-        isDisposed: () => disposedRef.current,
-        isCurrent: () => styleGenerationRef.current === localGen && mapRef.current === map,
-      }
-    );
+    localLabelsControllerRef.current?.abort();
+    if (isMapStyleReady(map, () => disposedRef.current)) {
+      ensureLocalPlacesLayer(map);
+      updateLocalPlacesSource(map, { type: 'FeatureCollection', features: [] });
+    }
 
     // Fetch live OpenStreetMap Overpass roads (z14+) & shops/landmarks/amenities (z15.5+)
     if (poiTimerRef.current) {
       clearTimeout(poiTimerRef.current);
     }
+    const z = map.getZoom();
     if (z < 14) {
       poiControllerRef.current?.abort();
       setNearbyPois([]);
@@ -1079,6 +1059,21 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
 
     // Immediately register local gold-halo fallback sprite resolver for missing 'circle-11' icons
     const unregisterMissingImageResolver = registerMissingStyleImageResolver(map);
+
+    const geoDetailCtrl = attachMapLibreGeographicDetail(map, {
+      enabled: geoDetailEnabled,
+      profile: 'standard',
+      categories: geoDetailCategories,
+      theme: 'dark',
+      isGlobeProjection: projectionRef.current === 'globe',
+      beforeLayerId: 'mausam-anchor-halo',
+      onFeatureSelect: (feat) => {
+        if (dropPinModeRef.current) return;
+        setInspectedGeoFeature(feat);
+      },
+      onStatusChange: (status) => setGeoDetailStatus(status),
+    });
+    geoDetailCtrlRef.current = geoDetailCtrl;
 
     map.addControl(
       new NavigationControl({ visualizePitch: true, showCompass: true }),
@@ -1660,10 +1655,22 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
       map.off('mouseleave', 'mausam-anchor-dots', handleMouseLeaveAnchor);
       radarCrossfadeRef.current?.dispose();
       radarCrossfadeRef.current = null;
+      geoDetailCtrl.destroy();
+      geoDetailCtrlRef.current = null;
       map.remove();
       mapRef.current = null;
     };
   }, [attachMausamOverlayLayers, localInstanceKey, resolveCurrentMapLocation, stageBounded]);
+
+  // Sync unified hyperlocal geographic detail controls with MapLibre controller
+  useEffect(() => {
+    geoDetailCtrlRef.current?.updateOptions({
+      enabled: geoDetailEnabled,
+      categories: geoDetailCategories,
+      isGlobeProjection: projection === 'globe',
+      beforeLayerId: 'mausam-anchor-halo',
+    });
+  }, [geoDetailEnabled, geoDetailCategories, projection, styleRevision]);
 
   // Switch seamlessly between 3D Globe & Flat Mercator ONLY when projection changes
   useEffect(() => {
@@ -2607,6 +2614,33 @@ export const GlobalWorldMap: React.FC<GlobalWorldMapProps> = ({
               <span>Flat Map</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Unified Places & Geographic Detail Control (bottom-right map canvas slot) */}
+      <div className="mausam-places-detail-anchor pointer-events-auto z-20">
+        <GeographicDetailControl
+          enabled={geoDetailEnabled}
+          onToggleEnabled={setGeoDetailEnabled}
+          categories={geoDetailCategories}
+          onToggleCategory={(id: GeographicCategoryId) =>
+            setGeoDetailCategories((prev) => ({ ...prev, [id]: !prev[id] }))
+          }
+          levelLabel={geoDetailStatus.levelLabel}
+          featureCount={geoDetailStatus.featureCount}
+          loading={geoDetailStatus.loading}
+          placement="bottom-right"
+        />
+      </div>
+
+      {/* Hyperlocal Feature Click Inspector */}
+      {inspectedGeoFeature && (
+        <div className="pointer-events-auto absolute right-3 bottom-16 z-30">
+          <GeographicFeatureInspector
+            feature={inspectedGeoFeature}
+            onClose={() => setInspectedGeoFeature(null)}
+            coverageNote={geoDetailStatus.warning}
+          />
         </div>
       )}
     </div>

@@ -15,6 +15,7 @@ import { weatherNewsRouter } from './server/routes/weatherNewsRoute';
 import { agrometImdRouter } from './server/routes/agrometImdRoute';
 import { geocodeRouter } from './server/routes/geocodeRoutes';
 import { pincodeRouter } from './server/routes/pincodeRoutes';
+import { getPushAvailability, pushRouter } from './server/routes/pushRoutes';
 import weatherHandler from './api/weather';
 import googleWeatherHandler from './api/weather/google';
 import googleGeocodeHandler from './api/geocode/google';
@@ -90,6 +91,10 @@ async function startServer() {
     req.query = { ...(req.query || {}), mode: 'readiness' };
     return systemHandler(req, res);
   });
+  app.all('/api/system/capabilities', (req, res) => {
+    req.query = { ...(req.query || {}), mode: 'capabilities' };
+    return systemHandler(req, res);
+  });
   app.all('/api/ai', (req, res) => aiHandler(req, res));
   app.all('/api/cyclone', (req, res) => cycloneHandler(req, res));
   app.all('/api/cyclone/*', (req, res) => cycloneHandler(req, res));
@@ -125,6 +130,7 @@ async function startServer() {
   app.get('/api/geocode/google', (req, res) => googleGeocodeHandler(req, res));
   app.use('/api/geocode', geocodeRouter);
   app.use('/api/pincode', pincodeRouter);
+  app.use('/api/push', pushRouter);
 
   // Broadcast TTS Endpoint (gracefully instructs client to use Web Speech API when server TTS is not configured)
   app.post('/api/tts', async (req: express.Request, res: express.Response) => {
@@ -846,6 +852,9 @@ Live assistant narrative is not configured; consult the active IMD / SACHET Warn
       res.sendFile(distIndexPath);
     });
   }
+
+  // Non-blocking startup capability check (never throws or blocks boot when optional VAPID keys are absent)
+  getPushAvailability();
 
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Mausam Server running on http://localhost:${PORT}`);

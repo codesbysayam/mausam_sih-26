@@ -12,7 +12,7 @@ import type { CurrentWeather, HourlyForecastItem } from '../../types';
 import type { RadarApiResponse } from '../../services/radarService';
 import {
   FORECAST_MODEL_OPTIONS,
-  UNINTEGRATED_FORECAST_SOURCE_OPTIONS,
+  normalizeForecastModelId,
   useExperience,
   type ForecastModelId,
 } from '../../context/ExperienceContext';
@@ -63,7 +63,7 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
   const [isScrubbing, setIsScrubbing] = useState(false);
 
   const activeModelMeta =
-    FORECAST_MODEL_OPTIONS.find((m) => m.id === forecastModel) || FORECAST_MODEL_OPTIONS[1];
+    FORECAST_MODEL_OPTIONS.find((m) => m.id === forecastModel) || FORECAST_MODEL_OPTIONS[0];
 
   const series = useMemo(
     () => buildTimelineSeries(activeLayer, hourly, radarData, current, activeModelMeta.label),
@@ -215,29 +215,20 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
         <span>
           {activeLayer === 'radar'
             ? 'Radar timeline unavailable — no verified radar frames loaded (forecast hours are never substituted as radar).'
-            : `Timeline unavailable — awaiting verified hourly series for ${activeModelMeta.label}.`}
+            : 'Hourly forecast unavailable for this source.'}
         </span>
         <select
           value={forecastModel}
-          onChange={(e) => setForecastModel(e.target.value as ForecastModelId)}
-          aria-label="External forecast source"
+          onChange={(e) => setForecastModel(normalizeForecastModelId(e.target.value))}
+          aria-label="Forecast model source"
           title={`${activeModelMeta.label} — ${activeModelMeta.description}`}
-          className="min-h-[24px] max-w-[210px] px-1.5 rounded-md bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[10px] font-mono font-medium text-[var(--mausam-text)] cursor-pointer m-focus-ring"
+          className="min-h-[24px] max-w-[220px] px-1.5 rounded-md bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[10px] font-mono font-medium text-[var(--mausam-text)] cursor-pointer m-focus-ring"
         >
-          <optgroup label="Integrated Sources">
-            {FORECAST_MODEL_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id} title={opt.description}>
-                {opt.label}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Not Integrated (Direct GRIB2)">
-            {UNINTEGRATED_FORECAST_SOURCE_OPTIONS.map((opt) => (
-              <option key={opt.id} value={opt.id} disabled title={opt.description}>
-                {opt.label}
-              </option>
-            ))}
-          </optgroup>
+          {FORECAST_MODEL_OPTIONS.map((opt) => (
+            <option key={opt.id} value={opt.id} title={opt.description}>
+              {opt.label}
+            </option>
+          ))}
         </select>
       </div>
     );
@@ -472,36 +463,21 @@ export const ForecastTimeline: React.FC<ForecastTimelineProps> = ({
 
           <select
             value={forecastModel}
-            onChange={(e) => setForecastModel(e.target.value as ForecastModelId)}
-            aria-label="External forecast source"
+            onChange={(e) => setForecastModel(normalizeForecastModelId(e.target.value))}
+            aria-label="Forecast model source"
             title={`${activeModelMeta.label} — ${activeModelMeta.description}`}
-            className="min-h-[24px] max-w-[185px] sm:max-w-[215px] px-1.5 rounded-md bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[10px] font-mono font-medium text-[var(--mausam-text)] hover:border-[var(--mausam-border-active)] focus:outline-none focus:border-[var(--mausam-accent)] cursor-pointer shrink-0 m-focus-ring"
+            className="min-h-[24px] max-w-[195px] sm:max-w-[225px] px-1.5 rounded-md bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] text-[10px] font-mono font-medium text-[var(--mausam-text)] hover:border-[var(--mausam-border-active)] focus:outline-none focus:border-[var(--mausam-accent)] cursor-pointer shrink-0 m-focus-ring"
           >
-            <optgroup label="Integrated Sources">
-              {FORECAST_MODEL_OPTIONS.map((opt) => (
-                <option
-                  key={opt.id}
-                  value={opt.id}
-                  title={opt.description}
-                  className="bg-[var(--mausam-surface-1)] text-[var(--mausam-text)]"
-                >
-                  {opt.label}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Not Integrated (Direct GRIB2)">
-              {UNINTEGRATED_FORECAST_SOURCE_OPTIONS.map((opt) => (
-                <option
-                  key={opt.id}
-                  value={opt.id}
-                  disabled
-                  title={opt.description}
-                  className="bg-[var(--mausam-surface-1)] text-[var(--mausam-text-muted)]"
-                >
-                  {opt.label}
-                </option>
-              ))}
-            </optgroup>
+            {FORECAST_MODEL_OPTIONS.map((opt) => (
+              <option
+                key={opt.id}
+                value={opt.id}
+                title={opt.description}
+                className="bg-[var(--mausam-surface-1)] text-[var(--mausam-text)]"
+              >
+                {opt.label}
+              </option>
+            ))}
           </select>
 
           <button

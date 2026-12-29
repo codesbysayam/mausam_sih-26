@@ -495,8 +495,7 @@
     left: max(20px, calc((100vw - 1960px) / 2));
   }
 
-  .explore-weather-hud,
-  .obs-live-corner-pill {
+  .explore-weather-hud {
     right: max(20px, calc((100vw - 1960px) / 2));
   }
 

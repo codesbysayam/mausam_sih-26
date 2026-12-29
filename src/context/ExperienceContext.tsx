@@ -20,14 +20,11 @@ import {
 export type ExperienceMode = 'explore' | 'analyze' | 'classic';
 export type SurfaceTheme = 'paper' | 'dark';
 export type DisplayProfile = 'standard' | 'projector' | 'tv';
-export type ForecastModelId = 'google' | 'open-meteo' | 'ecmwf' | 'gfs';
+export type ForecastModelId = 'open-meteo' | 'ecmwf' | 'gfs';
 export type ForecastSourceKey =
-  | 'google_weather_api'
   | 'open_meteo_best_match'
   | 'open_meteo_ecmwf_ifs'
-  | 'open_meteo_gfs'
-  | 'ecmwf_open_data_ifs'
-  | 'noaa_gfs_native';
+  | 'open_meteo_gfs';
 
 export interface ForecastSourceOption {
   id: ForecastModelId;
@@ -36,8 +33,8 @@ export interface ForecastSourceOption {
   productId: string;
   label: string;
   shortLabel: string;
-  providerKind: 'direct-api' | 'open-meteo-composite' | 'open-meteo-proxy' | 'native-grib2';
-  integrationStatus: 'INTEGRATED' | 'NOT_INTEGRATED';
+  providerKind: 'open-meteo-composite' | 'open-meteo-proxy';
+  integrationStatus: 'INTEGRATED';
   selectable: boolean;
   upstreamEndpoint: string;
   trainingPermitted: boolean;
@@ -45,27 +42,10 @@ export interface ForecastSourceOption {
 }
 
 /**
- * Maps every header/timeline source option to its distinct canonical sourceId
- * and upstream adapter. Direct GRIB2 native feeds (ecmwf_open_data_ifs,
- * noaa_gfs_native) are explicitly marked NOT_INTEGRATED and disabled so they
- * never silently share Open-Meteo's endpoint.
+ * Verified selectable forecast sources served by Open-Meteo.
+ * Each option sends its own distinct `models=` query parameter upstream.
  */
 export const FORECAST_MODEL_OPTIONS: ReadonlyArray<ForecastSourceOption> = [
-  {
-    id: 'google',
-    sourceKey: 'google_weather_api',
-    modelId: 'google_weather_internal',
-    productId: 'weather_api_v1',
-    label: 'Google Weather API',
-    shortLabel: 'Google Weather API',
-    providerKind: 'direct-api',
-    integrationStatus: 'INTEGRATED',
-    selectable: true,
-    upstreamEndpoint: '/api/weather/google',
-    trainingPermitted: false,
-    description:
-      'Proprietary Google Weather API (combines global models/observations; WeatherNext is a primary source). Not trainable by MAUSAM; review API terms before archiving/training.',
-  },
   {
     id: 'open-meteo',
     sourceKey: 'open_meteo_best_match',
@@ -79,74 +59,47 @@ export const FORECAST_MODEL_OPTIONS: ReadonlyArray<ForecastSourceOption> = [
     upstreamEndpoint: 'https://api.open-meteo.com/v1/forecast?models=best_match',
     trainingPermitted: true,
     description:
-      'Composite/dynamic model selection managed by Open-Meteo (not a single fixed NWP model).',
+      'Composite/dynamic model selection managed by Open-Meteo (default integrated source).',
   },
   {
     id: 'ecmwf',
     sourceKey: 'open_meteo_ecmwf_ifs',
     modelId: 'ecmwf_ifs025',
     productId: 'open_meteo_ifs_open_data',
-    label: 'ECMWF IFS (Open-Meteo)',
-    shortLabel: 'ECMWF IFS (Open-Meteo)',
+    label: 'ECMWF IFS · via Open-Meteo',
+    shortLabel: 'ECMWF IFS · via Open-Meteo',
     providerKind: 'open-meteo-proxy',
     integrationStatus: 'INTEGRATED',
     selectable: true,
     upstreamEndpoint: 'https://api.open-meteo.com/v1/forecast?models=ecmwf_ifs025',
     trainingPermitted: true,
-    description:
-      'ECMWF IFS 0.25° open data via Open-Meteo. Direct GRIB2 Open Data ingestion is not implemented.',
+    description: 'ECMWF IFS 0.25° open data requested through Open-Meteo (models=ecmwf_ifs025).',
   },
   {
     id: 'gfs',
     sourceKey: 'open_meteo_gfs',
     modelId: 'gfs_seamless',
     productId: 'open_meteo_gfs_seamless',
-    label: 'NOAA GFS (Open-Meteo)',
-    shortLabel: 'NOAA GFS (Open-Meteo)',
+    label: 'NOAA GFS · via Open-Meteo',
+    shortLabel: 'NOAA GFS · via Open-Meteo',
     providerKind: 'open-meteo-proxy',
     integrationStatus: 'INTEGRATED',
     selectable: true,
     upstreamEndpoint: 'https://api.open-meteo.com/v1/forecast?models=gfs_seamless',
     trainingPermitted: true,
-    description:
-      'NOAA GFS seamless stream via Open-Meteo. Native NOAA GRIB2 ingestion is not implemented.',
+    description: 'NOAA GFS seamless stream requested through Open-Meteo (models=gfs_seamless).',
   },
 ];
 
-export const UNINTEGRATED_FORECAST_SOURCE_OPTIONS: ReadonlyArray<
-  Omit<ForecastSourceOption, 'id'> & { id: ForecastSourceKey }
-> = [
-  {
-    id: 'ecmwf_open_data_ifs',
-    sourceKey: 'ecmwf_open_data_ifs',
-    modelId: 'ifs_0p25_grib2',
-    productId: 'ecmwf_open_data_native_grib2',
-    label: 'ECMWF Open Data IFS (Direct · Not Integrated)',
-    shortLabel: 'ECMWF Direct (N/A)',
-    providerKind: 'native-grib2',
-    integrationStatus: 'NOT_INTEGRATED',
-    selectable: false,
-    upstreamEndpoint: 'https://data.ecmwf.int/forecasts/',
-    trainingPermitted: false,
-    description:
-      'Direct ECMWF GRIB2 Open Data feed is not connected in this deployment. Use ECMWF IFS (Open-Meteo) instead.',
-  },
-  {
-    id: 'noaa_gfs_native',
-    sourceKey: 'noaa_gfs_native',
-    modelId: 'gfs_0p25_grib2',
-    productId: 'noaa_gfs_native_grib2',
-    label: 'NOAA GFS Native (Direct · Not Integrated)',
-    shortLabel: 'GFS Direct (N/A)',
-    providerKind: 'native-grib2',
-    integrationStatus: 'NOT_INTEGRATED',
-    selectable: false,
-    upstreamEndpoint: 'https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl',
-    trainingPermitted: false,
-    description:
-      'Direct NOAA NOMADS GRIB2 feed is not connected in this deployment. Use NOAA GFS (Open-Meteo) instead.',
-  },
-];
+/**
+ * Safely normalizes any saved, URL-hash, or legacy forecast model ID to one
+ * of the verified active Open-Meteo models without affecting other settings.
+ */
+export function normalizeForecastModelId(raw: string | null | undefined): ForecastModelId {
+  if (raw === 'ecmwf') return 'ecmwf';
+  if (raw === 'gfs') return 'gfs';
+  return 'open-meteo';
+}
 
 export type SpatialLayerId =
   | 'conditions'
@@ -550,10 +503,12 @@ function readInitialDisplayProfile(): DisplayProfile {
 
 function readInitialForecastModel(): ForecastModelId {
   const saved = safeStorageGet('local', FORECAST_MODEL_KEY);
-  if (saved === 'google' || saved === 'open-meteo' || saved === 'ecmwf' || saved === 'gfs') {
-    return saved;
+  const normalized = normalizeForecastModelId(saved);
+  // Migrate removed/invalid legacy selections in-place without clearing other preferences.
+  if (saved !== null && saved !== normalized) {
+    safeStorageSet('local', FORECAST_MODEL_KEY, normalized);
   }
-  return 'open-meteo';
+  return normalized;
 }
 
 export const ExperienceProvider: React.FC<{
@@ -586,8 +541,9 @@ export const ExperienceProvider: React.FC<{
   const [isAlertDrawerOpen, setIsAlertDrawerOpen] = useState<boolean>(false);
 
   const setForecastModel = useCallback((nextModel: ForecastModelId) => {
-    setForecastModelState(nextModel);
-    safeStorageSet('local', FORECAST_MODEL_KEY, nextModel);
+    const normalized = normalizeForecastModelId(nextModel);
+    setForecastModelState(normalized);
+    safeStorageSet('local', FORECAST_MODEL_KEY, normalized);
   }, []);
 
   const toggleMapProjection = useCallback(() => {

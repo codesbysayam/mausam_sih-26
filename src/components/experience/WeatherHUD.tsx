@@ -33,7 +33,6 @@ import { isCoarseAccuracy } from '../../services/accurateLocationAndPin';
 import { useFreePinCode } from '../../hooks/useFreePinCode';
 import type { LiveLocationState } from '../../hooks/useLiveAccurateLocation';
 import type { FullMinuteWeather } from '../../hooks/useMinuteWeather';
-import type { UnifiedWeather } from '../../hooks/useGoogleWeatherWithFallback';
 import type { MicroLocationDetails } from '../../services/microLocation';
 import type { GlobalResolvedLocation } from '../../services/globalLocationResolver';
 
@@ -57,8 +56,6 @@ interface WeatherHUDProps {
   microLocation?: MicroLocationDetails | null;
   globalLocation?: GlobalResolvedLocation | null;
   minuteWeather?: FullMinuteWeather | null;
-  weatherSource?: 'GOOGLE_WEATHER' | 'OPEN_METEO';
-  googleWeather?: UnifiedWeather | null;
   selectedSourceError?: string | null;
   selectedSourceLoading?: boolean;
   sourceHourly?: HourlyForecastItem[];
@@ -83,8 +80,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   microLocation,
   globalLocation,
   minuteWeather,
-  weatherSource = 'OPEN_METEO',
-  googleWeather,
   selectedSourceError = null,
   selectedSourceLoading = false,
   sourceHourly,
@@ -98,7 +93,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const {
     activeLayer,
     forecastModel,
-    setForecastModel,
     timelineIndex,
     inspectedFeature,
     setInspectedFeature,
@@ -113,15 +107,10 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
 
   const current = weatherBundle.current;
   const activeModelOption =
-    FORECAST_MODEL_OPTIONS.find((m) => m.id === forecastModel) || FORECAST_MODEL_OPTIONS[1];
-  const isGoogleSelected = forecastModel === 'google';
+    FORECAST_MODEL_OPTIONS.find((m) => m.id === forecastModel) || FORECAST_MODEL_OPTIONS[0];
   const isOpenMeteoBestMatch = forecastModel === 'open-meteo';
   const activeMinuteWeather =
-    !isGoogleSelected && minuteWeather && minuteWeather.requestedSource === forecastModel
-      ? minuteWeather
-      : null;
-  const useGoogleSnapshot =
-    isGoogleSelected && weatherSource === 'GOOGLE_WEATHER' && Boolean(googleWeather);
+    minuteWeather && minuteWeather.requestedSource === forecastModel ? minuteWeather : null;
   const allowBundleFallback = isOpenMeteoBestMatch && !activeMinuteWeather && !selectedSourceLoading;
 
   const hourlyList = Array.isArray(sourceHourly) && sourceHourly.length > 0
@@ -135,15 +124,11 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
       ? 0
       : Math.max(0, Math.min(timelineIndex, hourlyList.length - 1));
   const activeHour = hourlyList[effectiveHourIndex];
-  const useGoogleCurrent = effectiveHourIndex === 0 && useGoogleSnapshot;
-  const useMinuteSnapshot =
-    effectiveHourIndex === 0 && !isGoogleSelected && Boolean(activeMinuteWeather);
+  const useMinuteSnapshot = effectiveHourIndex === 0 && Boolean(activeMinuteWeather);
 
   const displayTemp =
     effectiveHourIndex > 0 && typeof activeHour?.temp === 'number' && Number.isFinite(activeHour.temp)
       ? activeHour.temp
-      : useGoogleCurrent
-      ? googleWeather!.tempC
       : useMinuteSnapshot
       ? activeMinuteWeather!.tempC
       : allowBundleFallback && typeof current.temp === 'number' && Number.isFinite(current.temp)
@@ -155,8 +140,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const rawCond =
     effectiveHourIndex > 0 && activeHour?.condition
       ? activeHour.condition
-      : useGoogleCurrent && googleWeather!.conditionText
-      ? googleWeather!.conditionText
       : useMinuteSnapshot && activeMinuteWeather!.hourlySeries[0]?.condition
       ? activeMinuteWeather!.hourlySeries[0].condition
       : allowBundleFallback
@@ -176,8 +159,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     typeof activeHour?.windSpeed === 'number' &&
     Number.isFinite(activeHour.windSpeed)
       ? activeHour.windSpeed
-      : useGoogleCurrent
-      ? googleWeather!.windKmh
       : useMinuteSnapshot
       ? activeMinuteWeather!.windKmh
       : allowBundleFallback && typeof current.windSpeed === 'number' && Number.isFinite(current.windSpeed)
@@ -186,8 +167,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const displayWindDir =
     effectiveHourIndex > 0 && activeHour?.windDirection
       ? activeHour.windDirection
-      : useGoogleCurrent
-      ? googleWeather!.windDirCardinal
       : useMinuteSnapshot && activeMinuteWeather!.windDeg !== null
       ? `${degToCompassShort(activeMinuteWeather!.windDeg)} (${Math.round(activeMinuteWeather!.windDeg)}°)`
       : allowBundleFallback
@@ -198,8 +177,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     typeof activeHour?.humidity === 'number' &&
     Number.isFinite(activeHour.humidity)
       ? activeHour.humidity
-      : useGoogleCurrent
-      ? googleWeather!.humidityPct
       : useMinuteSnapshot
       ? activeMinuteWeather!.humidityPct
       : allowBundleFallback && typeof current.humidity === 'number' && Number.isFinite(current.humidity)
@@ -210,8 +187,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     typeof activeHour?.rainProb === 'number' &&
     Number.isFinite(activeHour.rainProb)
       ? activeHour.rainProb
-      : useGoogleCurrent && googleWeather!.rainProbPct !== null
-      ? googleWeather!.rainProbPct
       : useMinuteSnapshot && activeMinuteWeather!.rainProbPct !== null
       ? activeMinuteWeather!.rainProbPct
       : allowBundleFallback &&
@@ -224,20 +199,16 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
 
   const obsStatus = selectedSourceLoading && !hasValidTemp
     ? 'LOADING'
-    : useGoogleCurrent || (isGoogleSelected && effectiveHourIndex > 0 && hasValidTemp)
-    ? 'GOOGLE WEATHER'
     : !hasValidTemp
     ? 'UNAVAILABLE'
     : isStationObserved
     ? 'OBSERVED'
     : allowBundleFallback && current.observationStatus === 'STALE'
     ? 'STALE'
-    : isOpenMeteoBestMatch
-    ? 'MODEL VALID'
     : 'MODEL VALID';
 
   const statusColorClass =
-    obsStatus === 'OBSERVED' || obsStatus === 'GOOGLE WEATHER'
+    obsStatus === 'OBSERVED'
       ? 'text-[#60A5FA]'
       : obsStatus === 'MODEL VALID'
       ? 'text-[var(--m-accent)]'
@@ -256,8 +227,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const timestampLine =
     effectiveHourIndex > 0 && activeHour
       ? `${activeModelOption.label} · ${formatValidStamp(activeHour.time)}`
-      : useGoogleCurrent && googleWeather?.updatedAt
-      ? `Google Weather API · ${formatValidStamp(googleWeather.updatedAt)}`
       : useMinuteSnapshot && activeMinuteWeather?.validAt
       ? `${activeMinuteWeather.sourceLabel} · valid ${formatValidStamp(activeMinuteWeather.validAt)}${isRadarTimelineMode ? ' · radar scrubber active' : ''}`
       : hasValidTemp && allowBundleFallback && current.lastUpdated
@@ -382,8 +351,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const displayFeelsLike =
     effectiveHourIndex > 0 && typeof activeHour?.feelsLike === 'number' && Number.isFinite(activeHour.feelsLike)
       ? activeHour.feelsLike
-      : useGoogleCurrent
-      ? googleWeather!.feelsLikeC
       : useMinuteSnapshot
       ? activeMinuteWeather!.feelsLikeC
       : allowBundleFallback && typeof current.feelsLike === 'number' && Number.isFinite(current.feelsLike)
@@ -392,8 +359,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const displayGusts =
     effectiveHourIndex > 0 && typeof activeHour?.windGusts === 'number' && Number.isFinite(activeHour.windGusts)
       ? activeHour.windGusts
-      : useGoogleCurrent
-      ? googleWeather!.windGustKmh
       : useMinuteSnapshot
       ? activeMinuteWeather!.windGustKmh
       : allowBundleFallback && typeof current.windGusts === 'number' && Number.isFinite(current.windGusts)
@@ -402,8 +367,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const displayPressure =
     effectiveHourIndex > 0 && typeof activeHour?.pressure === 'number' && Number.isFinite(activeHour.pressure)
       ? activeHour.pressure
-      : useGoogleCurrent && googleWeather!.pressureHpa !== null
-      ? googleWeather!.pressureHpa
       : useMinuteSnapshot && activeMinuteWeather!.mslPressureHpa !== null
       ? activeMinuteWeather!.mslPressureHpa
       : allowBundleFallback && typeof current.pressure === 'number' && Number.isFinite(current.pressure)
@@ -426,8 +389,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     typeof activeHour?.cloudCover === 'number' &&
     Number.isFinite(activeHour.cloudCover)
       ? activeHour.cloudCover
-      : useGoogleCurrent
-      ? googleWeather!.cloudCoverPct
       : useMinuteSnapshot
       ? activeMinuteWeather!.cloudTotalPct
       : allowBundleFallback && typeof current.cloudCover === 'number' && Number.isFinite(current.cloudCover)
@@ -436,8 +397,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
   const displayUv =
     effectiveHourIndex > 0 && typeof activeHour?.uv === 'number' && Number.isFinite(activeHour.uv)
       ? activeHour.uv
-      : useGoogleCurrent && googleWeather!.uvIndex !== null
-      ? googleWeather!.uvIndex
       : useMinuteSnapshot && activeMinuteWeather!.uvIndex !== null
       ? activeMinuteWeather!.uvIndex
       : allowBundleFallback && typeof current.uvIndex === 'number' && Number.isFinite(current.uvIndex)
@@ -448,8 +407,6 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
     typeof activeHour?.visibilityKm === 'number' &&
     Number.isFinite(activeHour.visibilityKm)
       ? activeHour.visibilityKm
-      : useGoogleCurrent && googleWeather!.visibilityKm !== null
-      ? googleWeather!.visibilityKm
       : useMinuteSnapshot && activeMinuteWeather!.visibilityKm !== null
       ? activeMinuteWeather!.visibilityKm
       : allowBundleFallback && typeof current.visibilityKm === 'number' && Number.isFinite(current.visibilityKm)
@@ -711,24 +668,12 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             </div>
 
             {/* Explicit Source Error Notice (no silent fallback) */}
-            {!selectedSourceLoading && !hasValidTemp && (selectedSourceError || isGoogleSelected) && (
+            {!selectedSourceLoading && !hasValidTemp && selectedSourceError && (
               <div
                 role="alert"
-                className="px-2.5 py-1.5 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/35 text-[10px] font-mono text-[#FCA5A5] flex flex-col gap-1.5"
+                className="px-2.5 py-1.5 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/35 text-[10px] font-mono text-[#FCA5A5]"
               >
-                <span className="leading-snug">
-                  {selectedSourceError ||
-                    `${activeModelOption.label} did not return valid data for this location. No other source was substituted.`}
-                </span>
-                {forecastModel !== 'open-meteo' && (
-                  <button
-                    type="button"
-                    onClick={() => setForecastModel('open-meteo')}
-                    className="self-start px-2 py-0.5 rounded border border-[#FCA5A5]/45 text-[#FEE2E2] hover:bg-[#EF4444]/20 cursor-pointer m-focus-ring"
-                  >
-                    Switch to Open-Meteo Best Match
-                  </button>
-                )}
+                <span className="leading-snug">{selectedSourceError}</span>
               </div>
             )}
 
@@ -960,20 +905,12 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
             <div className="text-[10px] text-[var(--mausam-text-muted)] leading-snug pt-2 border-t border-[var(--mausam-border)] flex flex-wrap items-center justify-between gap-1.5">
               <span
                 className="break-words min-w-0"
-                title={
-                  isGoogleSelected
-                    ? 'Selected source: Google Weather API (via /api/weather/google proxy)'
-                    : `${activeMinuteWeather?.sourceLabel || activeModelOption.label} (model-derived point forecast; AQI from Open-Meteo CAMS)`
-                }
+                title={`${activeMinuteWeather?.sourceLabel || activeModelOption.label} (model-derived point forecast; AQI from Open-Meteo CAMS)`}
               >
                 {activeMinuteWeather?.sourceLabel || activeModelOption.label}
               </span>
               <span
-                className={`inline-flex items-center gap-1.5 font-mono shrink-0 font-semibold text-[9px] px-1.5 py-0.5 rounded border ${
-                  obsStatus === 'GOOGLE WEATHER'
-                    ? 'bg-[var(--mausam-accent-soft)] border-[var(--mausam-border-active)] text-[var(--mausam-accent)]'
-                    : 'bg-[var(--mausam-surface-inset)] border-[var(--mausam-border)]'
-                } ${statusColorClass}`}
+                className={`inline-flex items-center gap-1.5 font-mono shrink-0 font-semibold text-[9px] px-1.5 py-0.5 rounded border bg-[var(--mausam-surface-inset)] border-[var(--mausam-border)] ${statusColorClass}`}
                 title={
                   obsStatus === 'MODEL VALID'
                     ? `${activeModelOption.label} forecast grid value.`
@@ -984,9 +921,7 @@ export const WeatherHUD: React.FC<WeatherHUDProps> = ({
                     : undefined
                 }
               >
-                {(obsStatus === 'GOOGLE WEATHER' ||
-                  obsStatus === 'OBSERVED' ||
-                  obsStatus === 'MODEL VALID') && (
+                {(obsStatus === 'OBSERVED' || obsStatus === 'MODEL VALID') && (
                   <span
                     className="inline-flex h-1.5 w-1.5 rounded-full bg-current shrink-0"
                     aria-hidden="true"

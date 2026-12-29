@@ -174,13 +174,17 @@ function parseCapXml(xml: string, fetchedAt: string): ParsedFeedResult {
         const onset = extractXmlTag(info, 'onset') || effective;
         const expires = extractXmlTag(info, 'expires');
 
-        // Extract area
+        // Extract area & optional official CAP geometry (<circle> or <polygon>)
         const areaDesc = extractXmlTag(info, 'areaDesc');
         const areaBlocks = info.match(/<(?:cap:)?area[\s\S]*?<\/(?:cap:)?area>/gi) || [];
         const areasFromTags: string[] = [];
+        let capPoint: { lat: number; lng: number } | null = null;
         for (const ab of areaBlocks) {
           const desc = extractXmlTag(ab, 'areaDesc');
           if (desc) areasFromTags.push(desc);
+          if (!capPoint) {
+            capPoint = extractCapAreaCoordinates(ab);
+          }
         }
 
         const combinedText = `${headline} ${description} ${areaDesc} ${areasFromTags.join(' ')} ${sender}`;
@@ -238,6 +242,8 @@ function parseCapXml(xml: string, fetchedAt: string): ParsedFeedResult {
           category,
           certainty,
           urgency,
+          latitude: capPoint?.lat,
+          longitude: capPoint?.lng,
           rawSeverityText: severityRaw,
         });
       }
@@ -723,4 +729,49 @@ function computeDefaultExpiryIso(issuedIso: string, text: string): string {
   }
 
   return new Date(baseMs + validityHours * 3600 * 1000).toISOString();
+}
+
+/**
+ * Extracts a validated geographic point from a CAP v1.2 <area> XML block.
+ * Supports <circle>lat,lng radius</circle> and <polygon>lat1,lng1 lat2,lng2 ...</polygon>.
+ */
+export function extractCapAreaCoordinates(areaXml: string): { lat: number; lng: number } | null {
+  if (!areaXml || typeof areaXml !== 'string') return null;
+
+  const isValidCoord = (lat: number, lng: number) =>
+    Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+
+  const circleMatch = areaXml.match(/<(?:cap:)?circle[^>]*>([\s\S]*?)<\/(?:cap:)?circle>/i);
+  if (circleMatch && circleMatch[1]) {
+    const firstPair = circleMatch[1].trim().split(/\s+/)[0];
+    const [latStr, lngStr] = firstPair.split(',');
+    const lat = Number(latStr);
+    const lng = Number(lngStr);
+    if (isValidCoord(lat, lng)) {
+      return { lat, lng };
+    }
+  }
+
+  const polygonMatch = areaXml.match(/<(?:cap:)?polygon[^>]*>([\s\S]*?)<\/(?:cap:)?polygon>/i);
+  if (polygonMatch && polygonMatch[1]) {
+    const pairs = polygonMatch[1].trim().split(/\s+/);
+    let latSum = 0;
+    let lngSum = 0;
+    let count = 0;
+    for (const pair of pairs) {
+      const [latStr, lngStr] = pair.split(',');
+      const lat = Number(latStr);
+      const lng = Number(lngStr);
+      if (isValidCoord(lat, lng)) {
+        latSum += lat;
+        lngSum += lng;
+        count += 1;
+      }
+    }
+    if (count > 0) {
+      return { lat: latSum / count, lng: lngSum / count };
+    }
+  }
+
+  return null;
 }

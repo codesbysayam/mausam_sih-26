@@ -138,6 +138,7 @@ function validateRainViewerPayload(raw: any): ValidatedRainViewerPayload | null 
 
   const past = normalizeFrames(raw.radar?.past);
   const nowcast = normalizeFrames(raw.radar?.nowcast);
+  const infrared = normalizeFrames(raw.satellite?.infrared);
   if (past.length === 0) return null;
 
   const latestAgeMinutes = (Date.now() / 1000 - past[past.length - 1].time) / 60;
@@ -147,7 +148,7 @@ function validateRainViewerPayload(raw: any): ValidatedRainViewerPayload | null 
     generated: typeof raw.generated === 'number' && Number.isFinite(raw.generated) ? raw.generated : undefined,
     host: cleanHost,
     radar: { past, nowcast },
-    satellite: { infrared: [] },
+    satellite: { infrared },
     maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
     stale: latestAgeMinutes > 120,
   };

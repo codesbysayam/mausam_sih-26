@@ -14,10 +14,10 @@ import './styles/mausam-force-ui.css';
 import './styles/mausam-overhaul.css';
 import './styles/mausam-complete-ui.css';
 import './styles/explore-workspace.css';
-import './styles/mausam-viewport-compatibility.css';
 import './styles/mausam-explore-layout-repair.css';
 import './styles/mausam-offline-responsive-fix.css';
 import './styles/mausam-world-directory-responsive.css';
+import './styles/mausam-viewport-compatibility.css';
 
 export const REACT_MOUNTED_EVENT = 'mausam:react-mounted';
 export const STARTUP_WATCHDOG_TIMEOUT_MS = 12_000;

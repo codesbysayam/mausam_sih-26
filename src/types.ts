@@ -318,6 +318,7 @@ export interface WeatherAlert {
 
 export interface HourlyForecastItem {
   time: string;
+  validAt?: string | null;
   hourNumber: number;
   temp: number;
   feelsLike?: number | null;

@@ -2510,3 +2510,113 @@ img, svg, canvas, video {
   background: #090A0F !important;
   font-family: var(--font-body);
 }
+
+/* Analyze Current Atmospheric Context Strip (container-query responsive) */
+.analyze-context-shell {
+  container-type: inline-size;
+}
+
+.analyze-context-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.625rem;
+}
+
+@media (min-width: 900px) {
+  .analyze-context-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+}
+
+@container (min-width: 720px) {
+  .analyze-context-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+}
+
+@keyframes classicEvoDraw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.classic-evo-path {
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .classic-evo-path--animated {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 0;
+    animation: classicEvoDraw 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+[data-reduced-motion='true'] .classic-evo-path--animated,
+.is-reduced-motion .classic-evo-path--animated {
+  stroke-dasharray: none;
+  animation: none;
+}
+
+/* =========================================
+   ACTIVE WEATHER WARNING PRIORITY HIGHLIGHTS
+   Reduced-motion safe subtle pulse beacon
+   ========================================= */
+@keyframes mausamWarningPulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 currentColor;
+  }
+  50% {
+    opacity: 0.72;
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+.mausam-warning-card--severe {
+  border-left: 3px solid var(--m-danger, #ef4444);
+  background: color-mix(in srgb, var(--m-danger-soft, rgba(239, 68, 68, 0.12)) 72%, transparent);
+}
+
+.mausam-warning-card--alert {
+  border-left: 3px solid var(--m-alert, #f97316);
+  background: color-mix(in srgb, var(--m-alert-soft, rgba(249, 115, 22, 0.12)) 64%, transparent);
+}
+
+.mausam-warning-card--watch {
+  border-left: 3px solid var(--m-watch, #eab308);
+  background: color-mix(in srgb, var(--m-watch-soft, rgba(234, 179, 8, 0.1)) 48%, transparent);
+}
+
+.mausam-warning-dot {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 9999px;
+  background-color: currentColor;
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mausam-warning-dot--severe {
+    animation: mausamWarningPulse 2.4s ease-in-out infinite;
+  }
+  .mausam-warning-dot--alert {
+    animation: mausamWarningPulse 3.2s ease-in-out infinite;
+  }
+}
+
+[data-reduced-motion='true'] .mausam-warning-dot--severe,
+[data-reduced-motion='true'] .mausam-warning-dot--alert,
+.is-reduced-motion .mausam-warning-dot--severe,
+.is-reduced-motion .mausam-warning-dot--alert {
+  animation: none;
+  box-shadow: none;
+}

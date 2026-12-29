@@ -53,6 +53,9 @@ import {
 
 import { RadarProductAlertInfo } from './RadarProductAlert';
 import { observeElementResize } from '../../utils/map/throttledResizeObserver';
+import type { GeographicFeature } from '../../services/map/geographicDetailService';
+import { LeafletGeographicDetailOverlay } from '../map/GeographicDetailOverlay';
+import { GeographicFeatureInspector } from '../map/GeographicFeatureInspector';
 
 export type { RadarStation, RadarProduct, RadarProductType, RadarDataStatus };
 
@@ -659,6 +662,8 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
   const [showLatLngGrid, setShowLatLngGrid] = useState<boolean>(true);
   const [showCities, setShowCities] = useState<boolean>(true);
   const [showCoverageMask, setShowCoverageMask] = useState<boolean>(true);
+  const [showGeoDetail, setShowGeoDetail] = useState<boolean>(true);
+  const [inspectedGeoFeature, setInspectedGeoFeature] = useState<GeographicFeature | null>(null);
   const [showLayerMenu, setShowLayerMenu] = useState<boolean>(false);
 
   // Leaflet Map Reference and Layer State
@@ -1143,6 +1148,15 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
                   />
                   <span>Perimeter Boundary ({selectedRangeKm}km)</span>
                 </label>
+                <label className="flex items-center gap-2 text-xs text-[var(--m-text-secondary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showGeoDetail}
+                    onChange={(e) => setShowGeoDetail(e.target.checked)}
+                    className="rounded accent-[var(--m-accent)]"
+                  />
+                  <span>Places &amp; Geographic Detail</span>
+                </label>
 
                 <div className="pt-2 border-t border-[var(--m-border-strong)] flex flex-col gap-1">
                   <div className="flex justify-between text-[10px] text-[var(--m-text-muted)]">
@@ -1184,7 +1198,7 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
           center={[station.lat, station.lng]}
           zoom={selectedRangeKm > 250 ? 7 : 8}
           minZoom={2}
-          maxZoom={12}
+          maxZoom={18}
           worldCopyJump={true}
           scrollWheelZoom={true}
           wheelPxPerZoomLevel={120}
@@ -1220,7 +1234,8 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
             updateWhenZooming={false}
             updateInterval={100}
             minZoom={2}
-            maxZoom={12}
+            maxNativeZoom={12}
+            maxZoom={18}
             eventHandlers={{
               load: () => {
                 setBasemapReady(true);
@@ -1247,8 +1262,23 @@ export const DopplerRadarViewer: React.FC<DopplerRadarViewerProps> = ({
             showCities={showCities}
             showCoverageMask={showCoverageMask}
           />
+          <LeafletGeographicDetailOverlay
+            enabled={showGeoDetail}
+            profile="radar"
+            theme={basemapStyle === 'standard' ? 'light' : 'dark'}
+            onFeatureSelect={setInspectedGeoFeature}
+          />
           <MapLockHandler isLocked={isMapLocked} />
         </MapContainer>
+
+        {inspectedGeoFeature && (
+          <div className="absolute bottom-14 right-4 z-[430] pointer-events-auto">
+            <GeographicFeatureInspector
+              feature={inspectedGeoFeature}
+              onClose={() => setInspectedGeoFeature(null)}
+            />
+          </div>
+        )}
 
         {/* Animated Rotating Radar Sweep Arm Overlay */}
         <div className="radar-sweep-container pointer-events-none" aria-hidden="true">

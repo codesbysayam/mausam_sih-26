@@ -531,6 +531,9 @@ export interface UpstreamFetchResult {
   bodyPrefix?: string | null;
   notModified?: boolean;
   retryCount?: number;
+  retryAfterMs?: number | null;
+  cooldownUntilMs?: number | null;
+  errorCode?: string | null;
 }
 
 export interface UpstreamBinaryFetchResult {
@@ -561,7 +564,52 @@ const DEFAULT_RSS_MAX_AGE_HOURS = 24;
 const FUTURE_CLOCK_SKEW_MS = 60 * 60 * 1000;
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
 const ARCHIVE_TIMEOUT_MS = 15000;
-const ARCHIVE_CACHE_TTL_MS = 5 * 60 * 1000;
+const ARCHIVE_CACHE_TTL_MS = 30 * 60 * 1000; // 30m — official IMD archive bulletins update infrequently
+const DEFAULT_RATE_LIMIT_COOLDOWN_MS = 10 * 60 * 1000; // 10m fallback when upstream sends 429 without Retry-After
+const MAX_RATE_LIMIT_COOLDOWN_MS = 60 * 60 * 1000; // 60m hard cap
+const RATE_LIMIT_JITTER_MAX_MS = 30 * 1000; // up to 30s bounded jitter when no explicit Retry-After header
+
+export function parseUpstreamRetryAfterMs(
+  headerValue: string | null | undefined,
+  consecutive429s = 1,
+  nowMs = Date.now(),
+  jitterMs = 0
+): number {
+  const exponent = Math.max(0, Math.min(4, consecutive429s - 1));
+  const fallbackMs = Math.min(
+    MAX_RATE_LIMIT_COOLDOWN_MS,
+    DEFAULT_RATE_LIMIT_COOLDOWN_MS * Math.pow(2, exponent) + Math.max(0, Math.min(RATE_LIMIT_JITTER_MAX_MS, jitterMs))
+  );
+
+  if (!headerValue || !headerValue.trim()) {
+    return fallbackMs;
+  }
+
+  const trimmed = headerValue.trim();
+  const numericSeconds = Number(trimmed);
+  if (Number.isFinite(numericSeconds) && numericSeconds > 0) {
+    // Honor a valid provider Retry-After (never shorten it below requested seconds, capped at 60m)
+    return Math.min(MAX_RATE_LIMIT_COOLDOWN_MS, Math.round(numericSeconds * 1000));
+  }
+
+  const dateMs = Date.parse(trimmed);
+  if (Number.isFinite(dateMs)) {
+    const deltaMs = dateMs - nowMs;
+    if (deltaMs > 0) {
+      return Math.min(MAX_RATE_LIMIT_COOLDOWN_MS, Math.round(deltaMs));
+    }
+  }
+
+  return fallbackMs;
+}
+
+interface SourceCooldownEntry {
+  cooldownUntilMs: number;
+  consecutive429s: number;
+  lastLoggedAtMs: number;
+  lastHttpStatus: number;
+  retryAfterMs: number;
+}
 const CAP_XML_FETCH_LIMIT = 3;
 const CAP_XML_TIMEOUT_MS = 5000;
 export const SACHET_NOT_CONFIGURED_ERROR =
@@ -1776,8 +1824,12 @@ export class CycloneIngestionService {
   };
   private rssCache: Partial<Record<'imdWarnings' | 'sachet', ConditionalFeedCache>> = {};
   private archiveCache: ArchiveCacheEntry | null = null;
-  private readonly CACHE_TTL_MS = 60 * 1000; // 60s
-  private readonly STALE_TTL_MS = 15 * 60 * 1000; // 15 mins
+  private inFlightArchivePromise: Promise<ImdArchiveEvaluation> | null = null;
+  // Per-instance in-memory cooldown map keyed by upstream source (not shared across serverless instances).
+  private sourceCooldowns = new Map<string, SourceCooldownEntry>();
+  private lastWarningLogAtMs = 0;
+  private readonly CACHE_TTL_MS = 10 * 60 * 1000; // 10m live bulletin cache TTL
+  private readonly STALE_TTL_MS = 60 * 60 * 1000; // 60m retain verified cache during outages/429
   private readonly TOTAL_INGESTION_BUDGET_MS = 8500;
   private readonly PROVIDER_TIMEOUT_MS = 3500;
 
@@ -1825,6 +1877,9 @@ export class CycloneIngestionService {
   public resetCache(): void {
     this.cachedPayload = null;
     this.inFlightPayloadPromise = null;
+    this.inFlightArchivePromise = null;
+    this.sourceCooldowns.clear();
+    this.lastWarningLogAtMs = 0;
     this.lastFetchTime = 0;
     this.lastVerifiedSync = null;
     this.rssCache = {};
@@ -1844,6 +1899,108 @@ export class CycloneIngestionService {
       sachet: null,
       imdArchive: null,
     };
+  }
+
+  private deriveSourceKey(url: string, explicitKey?: string): string {
+    if (explicitKey) return explicitKey;
+    try {
+      const parsed = new URL(url);
+      const host = parsed.hostname.toLowerCase();
+      if (host.includes('rsmcnewdelhi')) return 'rsmc';
+      if (host.includes('cap-sources.s3')) return 'imdWarnings';
+      if (host.includes('sachet.ndma')) return 'sachet';
+      if (parsed.pathname.includes('archive')) return 'imdArchive';
+      if (host.includes('mausam.imd')) return 'imdInfo';
+      return host;
+    } catch {
+      return 'unknown';
+    }
+  }
+
+  public getSourceCooldownStatus(sourceKey: string, nowMs = Date.now()): {
+    active: boolean;
+    cooldownUntilMs: number;
+    retryAfterSeconds: number;
+    consecutive429s: number;
+  } {
+    const entry = this.sourceCooldowns.get(sourceKey);
+    if (!entry || nowMs >= entry.cooldownUntilMs) {
+      return { active: false, cooldownUntilMs: 0, retryAfterSeconds: 0, consecutive429s: entry?.consecutive429s ?? 0 };
+    }
+    return {
+      active: true,
+      cooldownUntilMs: entry.cooldownUntilMs,
+      retryAfterSeconds: Math.max(1, Math.ceil((entry.cooldownUntilMs - nowMs) / 1000)),
+      consecutive429s: entry.consecutive429s,
+    };
+  }
+
+  public getActiveRateLimitSummary(nowMs = Date.now()): {
+    rateLimited: boolean;
+    maxCooldownUntilMs: number;
+    retryAfterSeconds: number;
+    sources: string[];
+  } {
+    let maxUntil = 0;
+    const sources: string[] = [];
+    for (const [key, entry] of this.sourceCooldowns.entries()) {
+      if (entry.cooldownUntilMs > nowMs) {
+        sources.push(key);
+        if (entry.cooldownUntilMs > maxUntil) maxUntil = entry.cooldownUntilMs;
+      }
+    }
+    return {
+      rateLimited: sources.length > 0,
+      maxCooldownUntilMs: maxUntil,
+      retryAfterSeconds: maxUntil > nowMs ? Math.max(1, Math.ceil((maxUntil - nowMs) / 1000)) : 0,
+      sources,
+    };
+  }
+
+  private recordSourceRateLimit(
+    sourceKey: string,
+    retryAfterHeader: string | null,
+    httpStatus = 429,
+    nowMs = Date.now(),
+    requestId?: string
+  ): SourceCooldownEntry {
+    const prev = this.sourceCooldowns.get(sourceKey);
+    const consecutive429s = (prev?.consecutive429s ?? 0) + 1;
+    const jitterMs = Math.floor(Math.random() * RATE_LIMIT_JITTER_MAX_MS);
+    const retryAfterMs = parseUpstreamRetryAfterMs(retryAfterHeader, consecutive429s, nowMs, jitterMs);
+    const cooldownUntilMs = Math.max(prev?.cooldownUntilMs ?? 0, nowMs + retryAfterMs);
+    const shouldLog = !prev || nowMs >= prev.cooldownUntilMs || nowMs - prev.lastLoggedAtMs >= DEFAULT_RATE_LIMIT_COOLDOWN_MS;
+    const entry: SourceCooldownEntry = {
+      cooldownUntilMs,
+      consecutive429s,
+      lastLoggedAtMs: shouldLog ? nowMs : prev.lastLoggedAtMs,
+      lastHttpStatus: httpStatus,
+      retryAfterMs,
+    };
+    this.sourceCooldowns.set(sourceKey, entry);
+
+    if (shouldLog && process.env.NODE_ENV !== 'test') {
+      console.warn(
+        JSON.stringify({
+          event: 'cyclone_upstream_rate_limited',
+          requestId: requestId || null,
+          source: sourceKey,
+          httpStatus,
+          consecutive429s,
+          retryAfterSeconds: Math.ceil((cooldownUntilMs - nowMs) / 1000),
+          cooldownUntil: new Date(cooldownUntilMs).toISOString(),
+          cacheAvailable: Boolean(this.cachedPayload),
+          at: new Date(nowMs).toISOString(),
+        })
+      );
+    }
+    return entry;
+  }
+
+  private clearSourceCooldownOnSuccess(sourceKey: string): void {
+    if (this.sourceCooldowns.has(sourceKey)) {
+      this.sourceCooldowns.delete(sourceKey);
+    }
   }
 
   public getCacheMeta(): { lastVerifiedSync: string | null; staleCacheAvailable: boolean } {
@@ -2077,20 +2234,69 @@ export class CycloneIngestionService {
         payload.providerHealth.sachet.status === 'LIVE' ||
         payload.providerHealth.imdArchive?.status === 'LIVE';
 
+      const anyRateLimited = [
+        payload.providerHealth.imdCyclone,
+        payload.providerHealth.imdWarnings,
+        payload.providerHealth.sachet,
+      ].some((h) => h.httpStatus === 429 || h.errorCode === 'RATE_LIMITED');
+      const rlSummary = this.getActiveRateLimitSummary(Date.now());
+
       if (anyLive) {
-        this.cachedPayload = payload;
+        const livePayload: CyclonePayload = {
+          ...payload,
+          fetchedAt: payload.fetchedAt || payload.lastSync,
+          stale: false,
+          staleReason: null,
+          retryAfterSeconds: null,
+          cooldownUntil: null,
+          lastError: null,
+        };
+        this.cachedPayload = livePayload;
         this.lastFetchTime = now;
-        this.lastVerifiedSync = payload.lastSync;
+        this.lastVerifiedSync = livePayload.lastSync;
         this.lastDataStatus = 'LIVE';
-        return payload;
+        return livePayload;
       }
 
       if (this.cachedPayload && now - this.lastFetchTime < this.STALE_TTL_MS) {
         this.lastDataStatus = 'CACHED';
-        return this.buildCachedFallbackPayload(payload.providerHealth);
+        const fallback = this.buildCachedFallbackPayload(payload.providerHealth);
+        if (anyRateLimited || rlSummary.rateLimited) {
+          return {
+            ...fallback,
+            stale: true,
+            staleReason: 'rate_limited',
+            retryAfterSeconds: rlSummary.retryAfterSeconds || Math.ceil(DEFAULT_RATE_LIMIT_COOLDOWN_MS / 1000),
+            cooldownUntil: rlSummary.maxCooldownUntilMs
+              ? new Date(rlSummary.maxCooldownUntilMs).toISOString()
+              : new Date(Date.now() + DEFAULT_RATE_LIMIT_COOLDOWN_MS).toISOString(),
+            lastError: {
+              code: 'RATE_LIMITED',
+              httpStatus: 429,
+              message: 'Upstream cyclone feed rate limited (HTTP 429). Serving verified cached data.',
+            },
+          };
+        }
+        return fallback;
       }
 
       this.lastDataStatus = payload.dataStatus || 'UNAVAILABLE';
+      if (anyRateLimited || rlSummary.rateLimited) {
+        return {
+          ...payload,
+          stale: false,
+          staleReason: 'rate_limited',
+          retryAfterSeconds: rlSummary.retryAfterSeconds || Math.ceil(DEFAULT_RATE_LIMIT_COOLDOWN_MS / 1000),
+          cooldownUntil: rlSummary.maxCooldownUntilMs
+            ? new Date(rlSummary.maxCooldownUntilMs).toISOString()
+            : new Date(Date.now() + DEFAULT_RATE_LIMIT_COOLDOWN_MS).toISOString(),
+          lastError: {
+            code: 'RATE_LIMITED',
+            httpStatus: 429,
+            message: 'Upstream cyclone feed temporarily rate limited (HTTP 429).',
+          },
+        };
+      }
       return payload;
     } catch (err: unknown) {
       this.lastIngestionDurationMs = Date.now() - startedAt;
@@ -2129,10 +2335,21 @@ export class CycloneIngestionService {
     latestHealth?: CyclonePayload['providerHealth']
   ): CyclonePayload {
     const cached = this.cachedPayload!;
+    const rl = this.getActiveRateLimitSummary(Date.now());
+    const any429 =
+      rl.rateLimited ||
+      [latestHealth?.imdCyclone, latestHealth?.imdWarnings, latestHealth?.sachet].some(
+        (h) => h?.httpStatus === 429 || h?.errorCode === 'RATE_LIMITED'
+      );
     return {
       ...cached,
       dataStatus: 'CACHED',
       dataState: 'CACHED',
+      fetchedAt: cached.fetchedAt || cached.lastSync,
+      stale: true,
+      staleReason: any429 ? 'rate_limited' : 'provider_unavailable',
+      retryAfterSeconds: any429 && rl.retryAfterSeconds > 0 ? rl.retryAfterSeconds : null,
+      cooldownUntil: any429 && rl.maxCooldownUntilMs > 0 ? new Date(rl.maxCooldownUntilMs).toISOString() : null,
       providerHealth: {
         imdCyclone: {
           ...cached.providerHealth.imdCyclone,
@@ -2723,6 +2940,9 @@ export class CycloneIngestionService {
           ageHours: null,
           freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
           bodyPrefix: res.bodyPrefix || null,
+          errorCode: (res.errorCode as CycloneProviderHealth['errorCode']) ?? (res.status === 429 ? 'RATE_LIMITED' : null),
+          retryAfterSeconds: res.retryAfterMs ? Math.max(1, Math.ceil(res.retryAfterMs / 1000)) : null,
+          cooldownUntil: res.cooldownUntilMs ? new Date(res.cooldownUntilMs).toISOString() : null,
           error: res.error || `${sourceLabel} unreachable`,
         },
         items: [],
@@ -2787,6 +3007,52 @@ export class CycloneIngestionService {
       return this.archiveCache.evaluation;
     }
 
+    // Deduplicate concurrent archive refreshes without colliding with live bundle refreshes.
+    if (this.inFlightArchivePromise) {
+      return this.inFlightArchivePromise;
+    }
+
+    const archiveCooldown = this.getSourceCooldownStatus('imdArchive', nowMs);
+    if (archiveCooldown.active) {
+      if (this.archiveCache) {
+        return {
+          ...this.archiveCache.evaluation,
+          health: {
+            ...this.archiveCache.evaluation.health,
+            status: 'STALE',
+            httpStatus: 429,
+            errorCode: 'RATE_LIMITED',
+            retryAfterSeconds: archiveCooldown.retryAfterSeconds,
+            cooldownUntil: new Date(archiveCooldown.cooldownUntilMs).toISOString(),
+            error: `IMD Archive rate limited (HTTP 429). Retry after ${archiveCooldown.retryAfterSeconds}s.`,
+          },
+        };
+      }
+      return {
+        record: null,
+        system: null,
+        verifiedNoActiveCyclone: false,
+        health: {
+          name: 'IMD Archive',
+          status: 'UNAVAILABLE',
+          latencyMs: null,
+          lastFetch: null,
+          lastSuccessfulFetch: lastSuccess,
+          httpStatus: 429,
+          errorCode: 'RATE_LIMITED',
+          retryAfterSeconds: archiveCooldown.retryAfterSeconds,
+          cooldownUntil: new Date(archiveCooldown.cooldownUntilMs).toISOString(),
+          endpoint: sanitizedEndpoint,
+          finalUrl: null,
+          contentType: null,
+          freshnessStatus: 'UNAVAILABLE',
+          freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
+          error: `IMD Archive rate limited (HTTP 429). Retry after ${archiveCooldown.retryAfterSeconds}s.`,
+        },
+      };
+    }
+
+    const pendingArchive = (async (): Promise<ImdArchiveEvaluation> => {
     const archiveRes = await this.fetchWithTimeout(archiveUrl, ARCHIVE_TIMEOUT_MS, {
       etag: this.archiveCache?.etag,
       lastModified: this.archiveCache?.lastModified,
@@ -2846,6 +3112,9 @@ export class CycloneIngestionService {
           freshnessLimitHours: DEFAULT_RSS_MAX_AGE_HOURS,
           bodyPrefix: archiveRes.bodyPrefix || null,
           retryCount: archiveRes.retryCount ?? 0,
+          errorCode: (archiveRes.errorCode as CycloneProviderHealth['errorCode']) ?? (archiveRes.status === 429 ? 'RATE_LIMITED' : null),
+          retryAfterSeconds: archiveRes.retryAfterMs ? Math.max(1, Math.ceil(archiveRes.retryAfterMs / 1000)) : null,
+          cooldownUntil: archiveRes.cooldownUntilMs ? new Date(archiveRes.cooldownUntilMs).toISOString() : null,
           error: archiveRes.error || 'IMD cyclone bulletin archive unreachable.',
         },
       };
@@ -3101,6 +3370,15 @@ export class CycloneIngestionService {
     };
 
     return archiveEvalResult;
+    })();
+    this.inFlightArchivePromise = pendingArchive;
+    try {
+      return await pendingArchive;
+    } finally {
+      if (this.inFlightArchivePromise === pendingArchive) {
+        this.inFlightArchivePromise = null;
+      }
+    }
   }
 
   private getCachedArchiveEvaluation(nowMs = Date.now()): ImdArchiveEvaluation {
@@ -3959,6 +4237,25 @@ export class CycloneIngestionService {
       };
     }
 
+    const sourceKey = this.deriveSourceKey(url);
+    const activeCooldown = this.getSourceCooldownStatus(sourceKey);
+    if (activeCooldown.active) {
+      return {
+        ok: false,
+        status: 429,
+        body: '',
+        latencyMs: 0,
+        contentType: null,
+        finalUrl: sanitizeUrl(url),
+        bodyPrefix: null,
+        retryCount: 0,
+        retryAfterMs: activeCooldown.retryAfterSeconds * 1000,
+        cooldownUntilMs: activeCooldown.cooldownUntilMs,
+        errorCode: 'RATE_LIMITED',
+        error: `Upstream HTTP 429 cooldown active for ${sourceKey}. Retry after ${activeCooldown.retryAfterSeconds}s.`,
+      };
+    }
+
     const maxAttempts = options.retryTransientOnce ? 2 : 1;
     let lastResult: UpstreamFetchResult | null = null;
 
@@ -4009,9 +4306,11 @@ export class CycloneIngestionService {
             const contentType = res.headers?.get?.('content-type') || null;
             const etag = res.headers?.get?.('etag') || null;
             const lastModified = res.headers?.get?.('last-modified') || null;
+            const retryAfterHeader = res.headers?.get?.('retry-after') || null;
             const finalUrl = sanitizeUrl(res.url || url);
 
             if (res.status === 304) {
+              this.clearSourceCooldownOnSuccess(sourceKey);
               return {
                 ok: false,
                 status: 304,
@@ -4028,8 +4327,32 @@ export class CycloneIngestionService {
               };
             }
 
+            if (res.status === 429) {
+              const cd = this.recordSourceRateLimit(sourceKey, retryAfterHeader, 429, Date.now());
+              const retrySec = Math.max(1, Math.ceil((cd.cooldownUntilMs - Date.now()) / 1000));
+              return {
+                ok: false,
+                status: 429,
+                body: '',
+                latencyMs: Date.now() - start,
+                contentType,
+                finalUrl,
+                etag,
+                lastModified,
+                bodyPrefix: null,
+                retryCount: attempt,
+                retryAfterMs: cd.retryAfterMs,
+                cooldownUntilMs: cd.cooldownUntilMs,
+                errorCode: 'RATE_LIMITED',
+                error: `HTTP 429 Too Many Requests from ${sourceKey}. Retry after ${retrySec}s.`,
+              };
+            }
+
             // IMPORTANT: keep the abort timer active while reading the body so stalls abort too.
             const text = await res.text();
+            if (res.ok) {
+              this.clearSourceCooldownOnSuccess(sourceKey);
+            }
             return {
               ok: res.ok,
               status: res.status,
@@ -4041,6 +4364,13 @@ export class CycloneIngestionService {
               lastModified,
               bodyPrefix: sanitizeBodyPrefix(text),
               retryCount: attempt,
+              errorCode: res.ok
+                ? null
+                : res.status === 401 || res.status === 403
+                ? 'AUTH_ERROR'
+                : res.status >= 500
+                ? 'UPSTREAM_5XX'
+                : 'UNAVAILABLE',
               error: res.ok
                 ? null
                 : sanitizeErrorMessage(
@@ -4052,7 +4382,7 @@ export class CycloneIngestionService {
           abortPromise,
         ]);
 
-        // Retry ONCE only on 5xx transient errors when explicitly opted in; never retry on 4xx.
+        // Retry ONCE only on 5xx transient errors when explicitly opted in; never retry on 4xx or 429.
         if (!result.ok && result.status >= 500 && attempt + 1 < maxAttempts) {
           lastResult = result;
           continue;
@@ -4074,6 +4404,7 @@ export class CycloneIngestionService {
           finalUrl: sanitizeUrl(url),
           bodyPrefix: null,
           retryCount: attempt,
+          errorCode: isAbort ? 'TIMEOUT' : 'NETWORK_ERROR',
           error: isAbort
             ? `Request timed out after ${timeoutMs}ms`
             : sanitizeErrorMessage(err, 'Upstream network error'),
@@ -4313,10 +4644,16 @@ export default async function cycloneHandler(req: any, res: any) {
     }
 
     const payload = payloadOrDeadline;
+    const isRateLimitedPayload =
+      payload.staleReason === 'rate_limited' || payload.lastError?.code === 'RATE_LIMITED';
+    const retryAfterHdr =
+      isRateLimitedPayload && payload.retryAfterSeconds && payload.retryAfterSeconds > 0
+        ? { 'Retry-After': String(Math.ceil(payload.retryAfterSeconds)) }
+        : {};
     const cacheHeader =
       force || payload.dataStatus !== 'LIVE'
         ? 'no-cache, no-store, must-revalidate'
-        : 'public, s-maxage=60, stale-while-revalidate=300';
+        : 'public, s-maxage=600, stale-while-revalidate=1800';
 
     if (process.env.NODE_ENV !== 'test') {
       console.info(
@@ -4326,6 +4663,8 @@ export default async function cycloneHandler(req: any, res: any) {
           mode,
           durationMs: Date.now() - handlerStartedAt,
           status: payload.dataStatus,
+          staleReason: payload.staleReason ?? null,
+          retryAfterSeconds: payload.retryAfterSeconds ?? null,
         })
       );
     }
@@ -4339,12 +4678,18 @@ export default async function cycloneHandler(req: any, res: any) {
             200,
             {
               status: 'DATA_UNAVAILABLE',
-              message: 'Live cyclone bulletin could not be verified from upstream RSMC/IMD/SACHET servers.',
+              staleReason: payload.staleReason ?? null,
+              retryAfterSeconds: payload.retryAfterSeconds ?? null,
+              cooldownUntil: payload.cooldownUntil ?? null,
+              message: isRateLimitedPayload
+                ? 'Live cyclone feed temporarily rate-limited. Verified synoptic status could not be refreshed.'
+                : 'Live cyclone bulletin could not be verified from upstream RSMC/IMD/SACHET servers.',
             },
             {
               'Cache-Control': 'no-cache, no-store, must-revalidate',
               'X-MAUSAM-Request-ID': requestId,
               'Server-Timing': serverTimingHeader(),
+              ...retryAfterHdr,
             }
           );
         }
@@ -4355,12 +4700,16 @@ export default async function cycloneHandler(req: any, res: any) {
             200,
             {
               status: 'DATA_UNAVAILABLE',
+              staleReason: payload.staleReason ?? null,
+              retryAfterSeconds: payload.retryAfterSeconds ?? null,
+              cooldownUntil: payload.cooldownUntil ?? null,
               message: 'No active cyclone bulletin verified. Alert feed alone does not confirm an all-clear.',
             },
             {
               'Cache-Control': 'no-cache, no-store, must-revalidate',
               'X-MAUSAM-Request-ID': requestId,
               'Server-Timing': serverTimingHeader(),
+              ...retryAfterHdr,
             }
           );
         }
@@ -4375,6 +4724,7 @@ export default async function cycloneHandler(req: any, res: any) {
             'Cache-Control': cacheHeader,
             'X-MAUSAM-Request-ID': requestId,
             'Server-Timing': serverTimingHeader(),
+            ...retryAfterHdr,
           }
         );
       }
@@ -4385,6 +4735,7 @@ export default async function cycloneHandler(req: any, res: any) {
           'Cache-Control': cacheHeader,
           'X-MAUSAM-Request-ID': requestId,
           'Server-Timing': serverTimingHeader(),
+          ...retryAfterHdr,
         });
       }
 
@@ -4394,6 +4745,7 @@ export default async function cycloneHandler(req: any, res: any) {
           'Cache-Control': cacheHeader,
           'X-MAUSAM-Request-ID': requestId,
           'Server-Timing': serverTimingHeader(),
+          ...retryAfterHdr,
         });
       }
     }

@@ -1,11 +1,12 @@
 // ====================================================================
 // MAUSAM - Atmospheric Intelligence Platform
 // Consolidated System Diagnostics Gateway (/api/system)
-// Multiplexed via mode query parameter: health | providers | readiness
+// Multiplexed via mode query parameter: health | providers | readiness | capabilities
 // Direct support for:
 //   /api/system?mode=health       (and /api/system/health)
 //   /api/system?mode=providers    (and /api/system/providers)
 //   /api/system?mode=readiness    (and /api/system/readiness)
+//   /api/system?mode=capabilities (and /api/system/capabilities)
 //
 // Strict Truthfulness & Independent Probe Contract:
 // 1. An API key NEVER proves operational availability.
@@ -22,6 +23,7 @@ import {
   MAUSAM_RUNTIME_CONFIG,
   OPTIONAL_INTEGRATION_DISABLED_MESSAGE,
 } from '../lib/providers/ai';
+import { getServerCapabilities } from '../server/core/serverCapabilities';
 
 export const APP_BUILD_ID = process.env.APP_BUILD_ID || 'MAUSAM-V1.5.0-20261121';
 export const GIT_COMMIT_SHA =
@@ -1071,10 +1073,23 @@ export default async function handler(req: any, res: any) {
     mode = 'providers';
   } else if (urlPath.endsWith('/readiness')) {
     mode = 'readiness';
+  } else if (urlPath.endsWith('/capabilities')) {
+    mode = 'capabilities';
   }
 
   try {
     switch (mode) {
+      case 'capabilities': {
+        const capabilities = getServerCapabilities();
+        return sendJson(res, 200, {
+          buildId: APP_BUILD_ID,
+          gitCommit: GIT_COMMIT_SHA,
+          warningServiceVersion: WARNING_SERVICE_VERSION,
+          environment: process.env.VERCEL_ENV || (process.env.VERCEL ? 'production' : process.env.NODE_ENV || 'development'),
+          ...capabilities,
+        });
+      }
+
       case 'providers': {
         const items = await checkAllProviders();
         return sendJson(res, 200, {

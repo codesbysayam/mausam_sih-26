@@ -2,7 +2,10 @@ import React from 'react';
 import { RefreshCw } from 'lucide-react';
 import { formatIndianDateTime } from '../../utils/dateUtils';
 import { AudioAlertToggle } from '../common/AudioAlertToggle';
+import { DistrictPushToggle } from './DistrictPushToggle';
 import { PageHeader, ProvenanceStatus } from '../ui/ObservatoryPrimitives';
+import type { LocationRecord } from '../../types';
+import type { WarningRecord } from '../../types/warningTypes';
 
 interface WarningHeaderProps {
   lastUpdated?: string;
@@ -11,6 +14,8 @@ interface WarningHeaderProps {
   source?: string;
   status?: ProvenanceStatus;
   coordinates?: string;
+  selectedLocation?: LocationRecord;
+  warnings?: WarningRecord[];
 }
 
 export const WarningHeader: React.FC<WarningHeaderProps> = ({
@@ -20,6 +25,8 @@ export const WarningHeader: React.FC<WarningHeaderProps> = ({
   source = 'NDMA SACHET CAP · IMD',
   status = 'RECENT',
   coordinates,
+  selectedLocation,
+  warnings = [],
 }) => {
   const displayTimestamp = lastUpdated || formatIndianDateTime(new Date());
 
@@ -35,6 +42,7 @@ export const WarningHeader: React.FC<WarningHeaderProps> = ({
       updatedAt={displayTimestamp}
       actions={
         <div className="flex flex-wrap items-center gap-2">
+          <DistrictPushToggle selectedLocation={selectedLocation} warnings={warnings} />
           <AudioAlertToggle variant="header" />
           <button
             id="btn-refresh-warning-telemetry"

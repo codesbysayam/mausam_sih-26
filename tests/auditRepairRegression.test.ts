@@ -318,7 +318,7 @@ describe('Root-cause repair regressions', () => {
     assert.match(viteCfg, /maxAgeSeconds:\s*60\s*\*\s*30/);
     assert.match(viteCfg, /cacheName:\s*'mausam-meteorology-api-v2'/);
     assert.match(viteCfg, /maxAgeSeconds:\s*60\s*\*\s*60\s*\*\s*2/);
-    assert.match(viteCfg, /importScripts:\s*\['\/sw-freshness\.js'\]/);
+    assert.match(viteCfg, /importScripts:\s*\['\/sw-freshness\.js',\s*'\/sw-push\.js'\]/);
 
     assert.equal(OFFLINE_CACHE_NAMES.includes('mausam-warnings-api-v2'), true);
     assert.equal(OFFLINE_CACHE_NAMES.includes('mausam-meteorology-api-v2'), true);

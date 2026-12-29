@@ -109,25 +109,76 @@ test('layer accuracy service reports not evaluated without held-out verification
   assert.equal(getLayerAccuracySummary('mosdac').provenanceBadge, 'SATELLITE');
 });
 
-test('FORECAST_MODEL_OPTIONS identify exact integrated sources without listing unintegrated direct/native feeds', async () => {
-  const { FORECAST_MODEL_OPTIONS, UNINTEGRATED_FORECAST_SOURCE_OPTIONS } = await import(
-    '../src/context/ExperienceContext'
-  );
-  const labels = FORECAST_MODEL_OPTIONS.map((o) => o.label);
-  assert.deepEqual(labels, [
-    'Google Weather API',
-    'Open-Meteo Best Match',
-    'ECMWF IFS (Open-Meteo)',
-    'NOAA GFS (Open-Meteo)',
-  ]);
-  assert.equal(labels.some((l) => l.includes('Direct Open Data')), false);
-  assert.equal(labels.some((l) => l.includes('Native')), false);
+test('FORECAST_MODEL_OPTIONS expose only verified Open-Meteo models and migrate removed legacy IDs', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const ctx = await import('../src/context/ExperienceContext');
+  const { resolveOpenMeteoSourceSpec } = await import('../src/hooks/useMinuteWeather');
 
-  assert.equal(UNINTEGRATED_FORECAST_SOURCE_OPTIONS.length, 2);
-  for (const opt of UNINTEGRATED_FORECAST_SOURCE_OPTIONS) {
-    assert.equal(opt.integrationStatus, 'NOT_INTEGRATED');
-    assert.equal(opt.selectable, false);
+  const { FORECAST_MODEL_OPTIONS, normalizeForecastModelId } = ctx;
+  assert.equal('UNINTEGRATED_FORECAST_SOURCE_OPTIONS' in ctx, false);
+
+  const ids = FORECAST_MODEL_OPTIONS.map((o) => o.id);
+  const labels = FORECAST_MODEL_OPTIONS.map((o) => o.label);
+  const modelIds = FORECAST_MODEL_OPTIONS.map((o) => o.modelId);
+
+  assert.deepEqual(ids, ['open-meteo', 'ecmwf', 'gfs']);
+  assert.deepEqual(labels, [
+    'Open-Meteo Best Match',
+    'ECMWF IFS · via Open-Meteo',
+    'NOAA GFS · via Open-Meteo',
+  ]);
+  assert.deepEqual(modelIds, ['best_match', 'ecmwf_ifs025', 'gfs_seamless']);
+  assert.equal(FORECAST_MODEL_OPTIONS[0].id, 'open-meteo');
+
+  for (const opt of FORECAST_MODEL_OPTIONS) {
+    assert.equal(opt.integrationStatus, 'INTEGRATED');
+    assert.equal(opt.selectable, true);
+    assert.equal(opt.label.toLowerCase().includes('google'), false);
+    assert.equal(opt.label.toLowerCase().includes('not integrated'), false);
+    assert.equal(opt.label.toLowerCase().includes('grib2'), false);
   }
+
+  // Distinct upstream Open-Meteo model parameters and matching labels
+  assert.equal(resolveOpenMeteoSourceSpec('open-meteo').modelId, 'best_match');
+  assert.equal(resolveOpenMeteoSourceSpec('open-meteo').sourceLabel, 'Open-Meteo Best Match');
+  assert.equal(resolveOpenMeteoSourceSpec('ecmwf').modelId, 'ecmwf_ifs025');
+  assert.equal(resolveOpenMeteoSourceSpec('ecmwf').sourceLabel, 'ECMWF IFS · via Open-Meteo');
+  assert.equal(resolveOpenMeteoSourceSpec('gfs').modelId, 'gfs_seamless');
+  assert.equal(resolveOpenMeteoSourceSpec('gfs').sourceLabel, 'NOAA GFS · via Open-Meteo');
+
+  // Legacy/removed selections migrate cleanly to open-meteo
+  assert.equal(normalizeForecastModelId('open-meteo'), 'open-meteo');
+  assert.equal(normalizeForecastModelId('ecmwf'), 'ecmwf');
+  assert.equal(normalizeForecastModelId('gfs'), 'gfs');
+  assert.equal(normalizeForecastModelId('google'), 'open-meteo');
+  assert.equal(normalizeForecastModelId('google_weather_api'), 'open-meteo');
+  assert.equal(normalizeForecastModelId('ecmwf_open_data_ifs'), 'open-meteo');
+  assert.equal(normalizeForecastModelId('noaa_gfs_native'), 'open-meteo');
+  assert.equal(normalizeForecastModelId('unknown-model'), 'open-meteo');
+  assert.equal(normalizeForecastModelId(null), 'open-meteo');
+  assert.equal(normalizeForecastModelId(undefined), 'open-meteo');
+
+  // Verify user-facing workspace components contain no removed provider UI strings
+  const uiFiles = [
+    'src/components/experience/ForecastTimeline.tsx',
+    'src/components/experience/ExploreWorkspace.tsx',
+    'src/components/experience/WeatherHUD.tsx',
+    'src/components/experience/AnalyzeWorkspace.tsx',
+    'src/components/experience/ClassicWorkspace.tsx',
+  ];
+  for (const rel of uiFiles) {
+    const src = readFileSync(resolve(process.cwd(), rel), 'utf8');
+    assert.equal(src.includes('Not Integrated (Direct GRIB2)'), false, `${rel} must not show Direct GRIB2 optgroup`);
+    assert.equal(src.includes('Google Weather API'), false, `${rel} must not expose Google Weather API`);
+    assert.equal(src.includes('Switch to Open-Meteo'), false, `${rel} must not show Google switch button`);
+    assert.equal(src.includes('useGoogleWeatherWithFallback'), false, `${rel} must not call Google weather hook`);
+  }
+  const timelineSrc = readFileSync(
+    resolve(process.cwd(), 'src/components/experience/ForecastTimeline.tsx'),
+    'utf8'
+  );
+  assert.equal(timelineSrc.includes('Hourly forecast unavailable for this source.'), true);
 });
 
 test('u10/v10 wind component decomposition, circular direction MAE, and vector RMSE handle 0/360 wrap-around', async () => {

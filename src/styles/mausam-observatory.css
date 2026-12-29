@@ -449,25 +449,6 @@
   box-shadow: 0 0 18px rgba(37, 99, 235, 0.45);
 }
 
-/* Compact Telemetry Corner Pill inside Explore Stage */
-.obs-live-corner-pill {
-  position: fixed;
-  right: 12px;
-  bottom: 10px;
-  z-index: 25;
-  height: 28px;
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border-radius: var(--obs-radius-pill);
-  font-family: var(--obs-font-mono);
-  font-size: 10.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--obs-text-secondary);
-}
-
 @media (max-width: 820px) {
   .obs-top-center {
     top: auto;

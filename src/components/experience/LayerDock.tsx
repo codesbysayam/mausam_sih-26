@@ -164,7 +164,7 @@ export const LayerDock: React.FC<LayerDockProps> = ({
   const activeSourceOption = useMemo(
     () =>
       FORECAST_MODEL_OPTIONS.find((opt) => opt.id === forecastModel) ||
-      FORECAST_MODEL_OPTIONS[1],
+      FORECAST_MODEL_OPTIONS[0],
     [forecastModel]
   );
 
@@ -565,6 +565,9 @@ export const LayerDock: React.FC<LayerDockProps> = ({
                           <div className="flex items-center justify-between gap-2 text-[8.5px] text-[var(--m-text-muted)]">
                             <span>Circular Dir MAE: not evaluated</span>
                             <span>Vector RMSE: —</span>
+                          </div>
+                          <div className="text-[8.5px] text-[var(--m-text-muted)] leading-snug">
+                            Global 10m field (kt) · right panel reports local wind (km/h)
                           </div>
                           <div className="text-[8.5px] text-[var(--m-text-muted)] leading-snug">
                             Source: {activeSourceOption.label} ·{' '}

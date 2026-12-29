@@ -8,7 +8,6 @@
 // ====================================================================
 
 import React, { Suspense, useEffect, useRef, useState } from 'react';
-import { Info, ChevronUp, ChevronDown } from 'lucide-react';
 import type { LocationRecord } from '../../types';
 import type { WeatherDataBundle } from '../../services/weatherService';
 import type { RadarApiResponse } from '../../services/radarService';
@@ -16,9 +15,9 @@ import type { CyclonePayload } from '../../types/cyclone';
 import { MainNavTab } from '../layout/MainNavigation';
 import {
   FORECAST_MODEL_OPTIONS,
+  normalizeForecastModelId,
   SPATIAL_LAYERS,
   useExperience,
-  type ForecastModelId,
   type SpatialLayerId,
 } from '../../context/ExperienceContext';
 import { useProvider } from '../../store/providerStore';
@@ -32,7 +31,6 @@ import { MobileObservatoryDock, type MobilePanelId } from '../mausam/MobileObser
 import { useAtomicLocation } from '../../hooks/useAtomicLocation';
 import { MAX_LIVE_GEOCODE_KM } from '../../hooks/useActualLiveLocationOnly';
 import { useMinuteWeather } from '../../hooks/useMinuteWeather';
-import { useGoogleWeatherWithFallback } from '../../hooks/useGoogleWeatherWithFallback';
 import { resolveMicroLocation, type MicroLocationDetails } from '../../services/microLocation';
 import {
   resolveGlobalLocation,
@@ -101,7 +99,6 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
   } = useExperience();
 
   const { state: radarProvider } = useProvider<RadarApiResponse>('RADAR');
-  const [infoExpanded, setInfoExpanded] = useState(false);
   const [isDropPinMode, setIsDropPinMode] = useState(false);
   const [microLocation, setMicroLocation] = useState<MicroLocationDetails | null>(null);
   const [globalLocation, setGlobalLocation] = useState<GlobalResolvedLocation | null>(null);
@@ -122,8 +119,8 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
       setActiveLayer(hashOverlay as SpatialLayerId);
     }
     const hashModel = params.get('model');
-    if (hashModel && FORECAST_MODEL_OPTIONS.some((m) => m.id === hashModel)) {
-      setForecastModel(hashModel as ForecastModelId);
+    if (hashModel) {
+      setForecastModel(normalizeForecastModelId(hashModel));
     }
     const hashStep = params.get('t');
     if (hashStep !== null) {
@@ -162,35 +159,14 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
     loading: minuteLoading,
     error: minuteError,
   } = useMinuteWeather(validLat, validLng, forecastModel);
-  const {
-    weather: unifiedWeather,
-    loading: googleLoading,
-    error: googleError,
-  } = useGoogleWeatherWithFallback(validLat, validLng, {
-    enabled: forecastModel === 'google',
-    allowFallback: false,
-  });
 
   const activeModelOption =
-    FORECAST_MODEL_OPTIONS.find((m) => m.id === forecastModel) || FORECAST_MODEL_OPTIONS[1];
-  const validGoogleWeather =
-    forecastModel === 'google' &&
-    validLat !== null &&
-    validLng !== null &&
-    unifiedWeather?.source === 'GOOGLE_WEATHER' &&
-    isWithinGeocodeRadius(validLat, validLng, unifiedWeather.lat, unifiedWeather.lon, MAX_LIVE_GEOCODE_KM)
-      ? unifiedWeather
-      : null;
+    FORECAST_MODEL_OPTIONS.find((m) => m.id === forecastModel) || FORECAST_MODEL_OPTIONS[0];
   const matchingMinuteWeather =
-    forecastModel !== 'google' && minuteWeather?.requestedSource === forecastModel
-      ? minuteWeather
-      : null;
-  const selectedSourceLoading = forecastModel === 'google' ? googleLoading : minuteLoading;
-  const selectedSourceError = forecastModel === 'google' ? googleError : minuteError;
-  const activeSourceHourly =
-    forecastModel === 'google'
-      ? validGoogleWeather?.hourlySeries ?? []
-      : matchingMinuteWeather?.hourlySeries ?? [];
+    minuteWeather?.requestedSource === forecastModel ? minuteWeather : null;
+  const selectedSourceLoading = minuteLoading;
+  const selectedSourceError = minuteError;
+  const activeSourceHourly = matchingMinuteWeather?.hourlySeries ?? [];
 
   const atomicLocation = useAtomicLocation({
     onCommit: (loc, meta) => {
@@ -592,8 +568,6 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
               : null
           }
           minuteWeather={matchingMinuteWeather}
-          weatherSource={validGoogleWeather ? 'GOOGLE_WEATHER' : 'OPEN_METEO'}
-          googleWeather={validGoogleWeather}
           selectedSourceError={selectedSourceError}
           selectedSourceLoading={selectedSourceLoading}
           sourceHourly={activeSourceHourly}
@@ -635,20 +609,7 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
               : []
           }
           current={
-            forecastModel === 'google'
-              ? {
-                  ...weatherBundle.current,
-                  temp: validGoogleWeather?.tempC ?? Number.NaN,
-                  windSpeed: validGoogleWeather?.windKmh ?? Number.NaN,
-                  precipitationProbability: validGoogleWeather?.rainProbPct ?? 0,
-                  dataSource: activeModelOption.label,
-                  observationStatus: validGoogleWeather
-                    ? 'LIVE'
-                    : googleLoading
-                    ? 'LOADING'
-                    : 'UNAVAILABLE',
-                }
-              : matchingMinuteWeather
+            matchingMinuteWeather
               ? {
                   ...weatherBundle.current,
                   temp: matchingMinuteWeather.tempC ?? Number.NaN,
@@ -672,32 +633,6 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
           radarData={radarProvider.data}
           locationKey={`${selectedLocation.id}:${forecastModel}`}
         />
-
-        {/* Telemetry Status Micro-Indicator tucked beside timeline in reserved dock */}
-        <div className="obs-live-corner-pill spatial-hud-surface hidden min-[1200px]:inline-flex max-w-[220px] shrink-0">
-          {infoExpanded && (
-            <span className="text-[#93C5FD] truncate">
-              {selectedLocation.lat.toFixed(2)}°{selectedLocation.lat >= 0 ? 'N' : 'S'},{' '}
-              {selectedLocation.lng.toFixed(2)}°{selectedLocation.lng >= 0 ? 'E' : 'W'} ·{' '}
-              {activeModelOption.label}
-            </span>
-          )}
-          <Info className="w-3 h-3 text-[#60A5FA] shrink-0" />
-          <span className="tabular-nums text-[#F8FAFC] shrink-0">{SPATIAL_LAYERS.length}</span>
-          <button
-            type="button"
-            onClick={() => setInfoExpanded((v) => !v)}
-            aria-expanded={infoExpanded}
-            aria-label="Toggle observatory telemetry details"
-            className="text-[#94A3B8] hover:text-[#F8FAFC] cursor-pointer flex items-center m-focus-ring rounded shrink-0"
-          >
-            {infoExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronUp className="w-3.5 h-3.5" />
-            )}
-          </button>
-        </div>
       </div>
 
       <FirstVisitGuide />
@@ -707,10 +642,8 @@ export const ExploreWorkspace: React.FC<ExploreWorkspaceProps> = ({
         onSelectPanel={setMobilePanel}
         tempLabel={(() => {
           const t =
-            forecastModel === 'google'
-              ? validGoogleWeather?.tempC ?? null
-              : matchingMinuteWeather?.tempC ??
-                (forecastModel === 'open-meteo' ? weatherBundle.current.temp : null);
+            matchingMinuteWeather?.tempC ??
+            (forecastModel === 'open-meteo' ? weatherBundle.current.temp : null);
           return typeof t === 'number' && Number.isFinite(t) ? `${Math.round(t)}°C` : '—';
         })()}
         alertCount={Array.isArray(weatherBundle.alerts) ? weatherBundle.alerts.length : 0}

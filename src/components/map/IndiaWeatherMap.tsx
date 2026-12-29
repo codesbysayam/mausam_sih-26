@@ -25,7 +25,20 @@ import {
   Copy,
   Check,
   MousePointerClick,
+  Play,
+  Pause,
+  Zap,
+  X,
 } from 'lucide-react';
+import {
+  IndiaWindParticleLayer,
+  type IndiaWindLayerStatus,
+} from './IndiaWindParticleLayer';
+import {
+  IndiaLightningOverlay,
+  type IndiaLightningStatus,
+} from './IndiaLightningOverlay';
+import type { IndiaLightningMarker } from './indiaLightningOverlay';
 import { WeatherMapMetric, MapLayerControl } from './MapLayerControl';
 import { MapLegend } from './MapLegend';
 import { INDIA_WEATHER_DATA } from '../../data/indiaWeatherData';
@@ -34,6 +47,13 @@ import {
   SectionHeading,
   SourceStatus,
 } from '../ui/ObservatoryPrimitives';
+import { ALL_INDIA_STATES_MET_PROFILES } from '../../data/allIndiaStatesProfiles';
+import {
+  getVerifiedStationsInBounds,
+  resolveNearestVerifiedStations,
+  type GeographicFeature,
+} from '../../services/map/geographicDetailService';
+import { GeographicFeatureInspector } from './GeographicFeatureInspector';
 
 export interface StateWeatherData {
   id: string;
@@ -313,7 +333,13 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
 
   useEffect(() => {
     if (controlledMetric) {
-      setInternalMetric(normalizeMetric(controlledMetric));
+      const next = normalizeMetric(controlledMetric);
+      setInternalMetric(next);
+      if (next === 'wind') {
+        setShowWindParticles(true);
+      } else if (next === 'warnings') {
+        setShowLightningOverlay(true);
+      }
     }
   }, [controlledMetric]);
 
@@ -321,6 +347,11 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
 
   const handleMetricChange = (newMetric: WeatherMapMetric) => {
     setInternalMetric(newMetric);
+    if (newMetric === 'wind') {
+      setShowWindParticles(true);
+    } else if (newMetric === 'warnings') {
+      setShowLightningOverlay(true);
+    }
     if (onMetricChange) {
       onMetricChange(newMetric);
     }
@@ -336,8 +367,31 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
   const [isCopied, setIsCopied] = useState<boolean>(false);
   const [isStationSaved, setIsStationSaved] = useState<boolean>(false);
   const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false);
+  const [inspectedStation, setInspectedStation] = useState<GeographicFeature | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isMapLocked, setIsMapLocked] = useState<boolean>(false);
+  const [showWindParticles, setShowWindParticles] = useState<boolean>(
+    () => normalizeMetric(controlledMetric || 'temperature') === 'wind'
+  );
+  const [isWindPaused, setIsWindPaused] = useState<boolean>(false);
+  const [windLayerStatus, setWindLayerStatus] = useState<IndiaWindLayerStatus>({
+    source: 'loading',
+    reducedMotion: false,
+    fetchedAt: null,
+    peakSpeedKmh: null,
+  });
+  const [showLightningOverlay, setShowLightningOverlay] = useState<boolean>(
+    () => normalizeMetric(controlledMetric || 'temperature') === 'warnings'
+  );
+  const [lightningStatus, setLightningStatus] = useState<IndiaLightningStatus>({
+    feedStatus: 'LOADING',
+    count: 0,
+    capExactCount: 0,
+    label: 'Loading IMD/CAP feed…',
+    lastUpdated: null,
+  });
+  const [selectedLightningMarker, setSelectedLightningMarker] =
+    useState<IndiaLightningMarker | null>(null);
 
   const mapSvgRef = useRef<SVGSVGElement>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -835,6 +889,49 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                 <MapPin className="w-3.5 h-3.5" />
               </button>
               <button
+                id="btn-toggle-wind-particles"
+                type="button"
+                title={showWindParticles ? 'Hide Wind Flow Field' : 'Show Real-Time Wind Flow Field'}
+                aria-label={showWindParticles ? 'Hide wind flow particles' : 'Show wind flow particles'}
+                aria-pressed={showWindParticles}
+                onClick={() => setShowWindParticles((prev) => !prev)}
+                className={`w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                  showWindParticles
+                    ? 'bg-[var(--m-accent)] text-[var(--m-on-accent)]'
+                    : 'bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
+                }`}
+              >
+                <Wind className="w-3.5 h-3.5" />
+              </button>
+              <button
+                id="btn-toggle-lightning-overlay"
+                type="button"
+                title={
+                  showLightningOverlay
+                    ? 'Hide Live IMD/CAP Lightning Alerts'
+                    : 'Show Live IMD/CAP Lightning Alerts'
+                }
+                aria-label={
+                  showLightningOverlay
+                    ? 'Hide live lightning overlay'
+                    : 'Show live lightning overlay'
+                }
+                aria-pressed={showLightningOverlay}
+                onClick={() => {
+                  setShowLightningOverlay((prev) => {
+                    if (prev) setSelectedLightningMarker(null);
+                    return !prev;
+                  });
+                }}
+                className={`w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                  showLightningOverlay
+                    ? 'bg-[#F59E0B] text-[#0B0F19]'
+                    : 'bg-[var(--m-surface-inset)] text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)]'
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5" />
+              </button>
+              <button
                 id="btn-toggle-map-fullscreen"
                 type="button"
                 title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
@@ -866,7 +963,7 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
           )}
 
           <div
-            className="w-full flex items-center justify-center transition-transform duration-300 ease-out"
+            className="relative w-full flex items-center justify-center transition-transform duration-300 ease-out"
             style={{
               transform: `scale(${zoomLevel}) translate(${panOffset.x}px, ${panOffset.y}px)`,
               transformOrigin: 'center center',
@@ -961,8 +1058,159 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
                     </g>
                   );
                 })}
+            <IndiaLightningOverlay
+              enabled={showLightningOverlay}
+              onStatusChange={setLightningStatus}
+              onSelectMarker={setSelectedLightningMarker}
+              selectedMarkerId={selectedLightningMarker?.id || null}
+            />
             </svg>
+            <IndiaWindParticleLayer
+              enabled={showWindParticles}
+              paused={isWindPaused}
+              stateData={data}
+              svgRef={mapSvgRef}
+              onStatusChange={setWindLayerStatus}
+            />
           </div>
+
+          {(showWindParticles || showLightningOverlay) && (
+            <div className="absolute bottom-3 left-3 z-20 flex flex-col gap-1.5 max-w-[calc(100%-24px)]">
+              {showLightningOverlay && (
+                <div
+                  id="india-lightning-status-pill"
+                  className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--m-surface-inset)]/95 border border-[var(--m-border)] text-[10px] font-mono text-[var(--m-text-secondary)] w-fit"
+                >
+                  <Zap
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      lightningStatus.count > 0
+                        ? 'text-[#FACC15]'
+                        : lightningStatus.feedStatus === 'UNAVAILABLE'
+                        ? 'text-[#F97316]'
+                        : 'text-[var(--m-text-muted)]'
+                    }`}
+                  />
+                  <div className="flex flex-col leading-tight">
+                    <span className="text-[var(--m-text-primary)] font-semibold">
+                      {lightningStatus.label}
+                    </span>
+                    <span className="text-[9px] text-[var(--m-text-muted)]">
+                      {lightningStatus.count > 0
+                        ? `IMD/SACHET CAP · ${lightningStatus.capExactCount} exact coords`
+                        : 'NDMA SACHET / IMD CAP Feed'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {showWindParticles && (
+                <div
+                  id="india-wind-flow-legend"
+                  className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-[var(--m-surface-inset)]/95 border border-[var(--m-border)] text-[10px] font-mono text-[var(--m-text-secondary)] w-fit"
+                >
+                  <Wind className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" />
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-[var(--m-text-primary)] font-semibold leading-tight">
+                      {windLayerStatus.source === 'unavailable'
+                        ? 'Wind flow unavailable'
+                        : windLayerStatus.source === 'loading'
+                        ? 'Loading 10m wind field…'
+                        : windLayerStatus.reducedMotion
+                        ? 'Static Vectors (Reduced Motion)'
+                        : windLayerStatus.source === 'open-meteo'
+                        ? 'LIVE · Open-Meteo 10m U/V'
+                        : 'State Wind IDW'}
+                    </span>
+                    {windLayerStatus.source !== 'unavailable' && windLayerStatus.source !== 'loading' && (
+                      <div className="flex items-center gap-1.5 text-[9px] text-[var(--m-text-muted)]">
+                        <span>0</span>
+                        <span
+                          className="inline-block w-16 h-1.5 rounded-full"
+                          style={{
+                            background:
+                              'linear-gradient(90deg, #38BDF8 0%, #2DD4BF 35%, #FBBF24 70%, #F97316 100%)',
+                          }}
+                        />
+                        <span>{windLayerStatus.peakSpeedKmh !== null ? `${windLayerStatus.peakSpeedKmh}+ km/h` : '45+ km/h'}</span>
+                      </div>
+                    )}
+                  </div>
+                  {windLayerStatus.source !== 'unavailable' &&
+                    windLayerStatus.source !== 'loading' &&
+                    !windLayerStatus.reducedMotion && (
+                      <button
+                        id="btn-wind-particles-play-pause"
+                        type="button"
+                        onClick={() => setIsWindPaused((prev) => !prev)}
+                        aria-label={isWindPaused ? 'Resume wind flow animation' : 'Pause wind flow animation'}
+                        className="w-6 h-6 rounded border border-[var(--m-border)] bg-[var(--m-surface-1)] hover:bg-[var(--m-surface-2)] text-[var(--m-text-primary)] flex items-center justify-center cursor-pointer"
+                      >
+                        {isWindPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                      </button>
+                    )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {showLightningOverlay && selectedLightningMarker && (
+            <div
+              id="india-lightning-inspector-card"
+              role="dialog"
+              aria-label="Selected Lightning Alert Details"
+              className="absolute bottom-3 right-3 z-30 w-[265px] max-w-[calc(100%-24px)] rounded-xl bg-[var(--m-surface-inset)]/98 border border-[#F59E0B]/60 shadow-2xl p-3 text-xs flex flex-col gap-1.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold uppercase text-[#0B0F19]"
+                      style={{ backgroundColor: selectedLightningMarker.color }}
+                    >
+                      {selectedLightningMarker.severity}
+                    </span>
+                    <span className="font-mono text-[9px] text-[var(--m-text-muted)] uppercase">
+                      {selectedLightningMarker.precision === 'cap-exact'
+                        ? 'CAP Coordinates'
+                        : 'State Bulletin Zone'}
+                    </span>
+                  </div>
+                  <div className="font-semibold text-[var(--m-text-primary)] mt-1 leading-snug">
+                    {selectedLightningMarker.title}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedLightningMarker(null)}
+                  aria-label="Close lightning alert details"
+                  className="p-1 rounded hover:bg-[var(--m-surface-2)] text-[var(--m-text-muted)] hover:text-[var(--m-text-primary)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="text-[11px] text-[var(--m-text-secondary)] line-clamp-3">
+                {selectedLightningMarker.description}
+              </div>
+              <div className="pt-1 border-t border-[var(--m-border)] flex flex-col gap-0.5 text-[10px] font-mono text-[var(--m-text-muted)]">
+                <span>
+                  Area: {selectedLightningMarker.district ? `${selectedLightningMarker.district}, ` : ''}
+                  {selectedLightningMarker.state}
+                </span>
+                <span>Source: {selectedLightningMarker.source}</span>
+                {selectedLightningMarker.sourceUrl && (
+                  <a
+                    href={selectedLightningMarker.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[var(--m-accent)] hover:underline mt-0.5 w-fit"
+                  >
+                    <span>Official CAP Bulletin</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
 
           {hoveredState && (
             <div className="absolute top-12 right-14 bg-[var(--m-surface-inset)]/95 border border-[var(--m-accent)] rounded-xl p-3 pointer-events-none text-xs z-20 min-w-[195px]">
@@ -1260,6 +1508,69 @@ export const IndiaWeatherMap: React.FC<IndiaWeatherMapProps> = ({
           </div>
 
           <MapLegend metric={activeMetric} />
+
+          {/* Verified Nearby Observatories & Reference Stations for Active State */}
+          {(() => {
+            const stateProfile = ALL_INDIA_STATES_MET_PROFILES.find(
+              (p) =>
+                p.name.toLowerCase() === activeObservationState.name.toLowerCase() ||
+                p.id.toLowerCase() === activeObservationState.id.toLowerCase()
+            );
+            if (!stateProfile) return null;
+            const stations = getVerifiedStationsInBounds({
+              south: stateProfile.lat - 3.2,
+              west: stateProfile.lng - 3.2,
+              north: stateProfile.lat + 3.2,
+              east: stateProfile.lng + 3.2,
+            }).slice(0, 6);
+            const nearest = resolveNearestVerifiedStations(stateProfile.lat, stateProfile.lng);
+            return (
+              <div className="p-3 bg-[var(--m-surface-inset)] border border-[var(--m-border)] rounded-xl flex flex-col gap-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-semibold text-[10px] uppercase tracking-wider text-[#93C5FD]">
+                    Verified Observatories · {stateProfile.name}
+                  </span>
+                  <span className="font-mono text-[10px] text-[var(--m-text-muted)]">
+                    {stations.length} near center
+                  </span>
+                </div>
+                {stations.length > 0 ? (
+                  <div className="flex flex-col gap-1">
+                    {stations.map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setInspectedStation(st)}
+                        className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md bg-white/[0.03] hover:bg-white/[0.08] border border-white/5 text-left cursor-pointer transition-colors"
+                      >
+                        <span className="text-[var(--m-text-primary)] truncate">{st.name}</span>
+                        <span className="text-[9.5px] font-mono text-[#93C5FD] shrink-0">
+                          {st.stationMeta?.stationType === 'IMD_DWR' ? 'DWR' : 'IMD'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[10.5px] text-[var(--m-text-muted)]">
+                    {nearest.observatory
+                      ? `Nearest IMD observatory: ${nearest.observatory.name} (${nearest.observatory.distanceKm} km)`
+                      : 'Data not available'}
+                  </div>
+                )}
+                <p className="text-[10px] text-[var(--m-text-muted)] leading-snug">
+                  This SVG view shows official state/UT polygons only. Street, para, and POI vector zoom is available in the interactive Explore &amp; 2D maps.
+                </p>
+              </div>
+            );
+          })()}
+
+          {inspectedStation && (
+            <GeographicFeatureInspector
+              feature={inspectedStation}
+              onClose={() => setInspectedStation(null)}
+              className="!w-full !max-w-full"
+            />
+          )}
 
           <div className="p-3 bg-[var(--m-surface-inset)] border border-[var(--m-border)] rounded-xl text-[11px] text-[var(--m-text-muted)] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">

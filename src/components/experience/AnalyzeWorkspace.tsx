@@ -20,10 +20,15 @@ import { useProviderStore } from '../../store/providerStore';
 import { getProviderStatusVisual } from '../../services/providers/providerStatus';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { ErrorBoundary } from '../common/ErrorBoundary';
-import { Globe, Menu } from 'lucide-react';
+import { CloudRain, Droplets, Globe, Menu, Thermometer, Wind } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { MOTION_SPRING } from '../../motion';
 import { RouteTransition } from '../motion';
+import {
+  formatFiniteNumber,
+  isFiniteNumber,
+  resolveBundleProvenance,
+} from '../../utils/atmosphericEvolution';
 
 const ForecastPage = lazyWithRetry(() => import('../../pages/Forecast'), 'ForecastPage');
 const RadarPage = lazyWithRetry(() => import('../../pages/Radar'), 'RadarPage');
@@ -41,6 +46,7 @@ const ClimateAnomaliesPage = lazyWithRetry(() => import('../../pages/ClimateAnom
 
 const ANALYZE_TABS: Array<{ id: MainNavTab; label: string }> = [
   { id: 'home', label: 'Overview' },
+  { id: 'weather', label: 'Weather Detail' },
   { id: 'radar', label: 'Weather Map' },
   { id: 'forecast', label: 'Forecast' },
   { id: 'warnings', label: 'Warnings' },
@@ -51,6 +57,177 @@ const ANALYZE_TABS: Array<{ id: MainNavTab; label: string }> = [
   { id: 'reports', label: 'Reports' },
   { id: 'debug', label: 'Data Sources' },
 ];
+
+interface ContextMetricDef {
+  id: string;
+  label: string;
+  value: number | null | undefined;
+  unit: string;
+  digits: number;
+  detail: string;
+  Icon: React.FC<{ className?: string; 'aria-hidden'?: boolean }>;
+}
+
+const CurrentAtmosphericContextStrip: React.FC<{
+  weatherBundle: WeatherDataBundle;
+  selectedLocation: LocationRecord;
+  isLoadingWeather: boolean;
+}> = ({ weatherBundle, selectedLocation, isLoadingWeather }) => {
+  const cur = weatherBundle.current;
+  const prov = resolveBundleProvenance(weatherBundle, selectedLocation.timezone, {
+    isLoadingOverride: isLoadingWeather,
+  });
+
+  const windDir =
+    typeof cur.windDirection === 'string' && cur.windDirection.trim() !== '' && cur.windDirection.trim() !== '—'
+      ? cur.windDirection.trim()
+      : null;
+
+  const metrics: ContextMetricDef[] = [
+    {
+      id: 'temp',
+      label: 'Air Temperature',
+      value: cur.temp,
+      unit: '°C',
+      digits: 1,
+      detail: prov.isUnavailable ? 'Source unavailable' : '2m surface reading',
+      Icon: Thermometer,
+    },
+    {
+      id: 'humidity',
+      label: 'Relative Humidity',
+      value: cur.humidity,
+      unit: '%',
+      digits: 0,
+      detail: prov.isUnavailable ? 'Source unavailable' : 'Relative moisture',
+      Icon: Droplets,
+    },
+    {
+      id: 'wind',
+      label: '10m Wind',
+      value: cur.windSpeed,
+      unit: 'km/h',
+      digits: 0,
+      detail: windDir ? `Direction: ${windDir}` : 'Direction unavailable',
+      Icon: Wind,
+    },
+    {
+      id: 'precip',
+      label: 'Precipitation',
+      value: cur.precipitation,
+      unit: 'mm',
+      digits: 1,
+      detail: prov.isUnavailable ? 'Source unavailable' : 'Current accumulation',
+      Icon: CloudRain,
+    },
+  ];
+
+  const badgeTone = prov.isLoading
+    ? 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border-[var(--m-accent)]/30'
+    : prov.isUnavailable
+    ? 'bg-[var(--m-danger-soft)] text-[var(--m-danger)] border-[var(--m-danger)]/35'
+    : prov.isStale
+    ? 'bg-[var(--m-watch-soft)] text-[var(--m-watch)] border-[var(--m-watch)]/35'
+    : 'bg-[var(--m-ok-soft)] text-[var(--m-ok)] border-[var(--m-ok)]/30';
+
+  const timestampNode = prov.isModelData
+    ? prov.validLabel
+      ? `Valid: ${prov.validLabel}`
+      : prov.observedLabel
+      ? `Observed: ${prov.observedLabel}`
+      : 'Valid time unavailable'
+    : prov.observedLabel
+    ? `Observed: ${prov.observedLabel}`
+    : prov.validLabel
+    ? `Valid: ${prov.validLabel}`
+    : 'Observation time unavailable';
+
+  return (
+    <section
+      aria-label="Current Atmospheric Context"
+      data-testid="analyze-context-strip"
+      className="w-full border-b border-[var(--m-border)] bg-[var(--m-canvas)]"
+    >
+      <div className="mausam-page py-3 analyze-context-shell">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span className="mausam-eyebrow text-[var(--m-text-muted)]">
+              Current Atmospheric Context
+            </span>
+            {selectedLocation.city && (
+              <span className="text-[11px] font-medium text-[var(--m-text-secondary)] truncate">
+                {selectedLocation.city}
+                {selectedLocation.state ? `, ${selectedLocation.state}` : ''}
+              </span>
+            )}
+          </div>
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[10px] font-mono font-semibold uppercase tracking-wide whitespace-nowrap ${badgeTone}`}
+          >
+            {prov.statusLabel}
+          </span>
+        </div>
+
+        <div className="analyze-context-grid">
+          {metrics.map(({ id, label, value, unit, digits, detail, Icon }) => {
+            const valid = isFiniteNumber(value);
+            return (
+              <div
+                key={id}
+                className="min-w-0 rounded-xl border border-[var(--m-border)] bg-[var(--m-surface-1)] px-3 py-2.5 flex flex-col justify-between gap-1"
+              >
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <span className="text-[11px] font-medium text-[var(--m-text-secondary)] truncate">
+                    {label}
+                  </span>
+                  <Icon className="w-3.5 h-3.5 text-[var(--m-accent)] shrink-0" aria-hidden={true} />
+                </div>
+
+                {prov.isLoading ? (
+                  <div
+                    className="h-6 w-20 rounded bg-[var(--m-surface-3)] animate-pulse my-0.5"
+                    aria-label={`Loading ${label}`}
+                  />
+                ) : valid ? (
+                  <div className="flex items-baseline gap-1 min-w-0 tabular-nums">
+                    <span className="text-lg font-bold tracking-tight text-[var(--m-text-primary)] leading-tight">
+                      {formatFiniteNumber(value, digits)}
+                    </span>
+                    <span className="text-xs font-mono text-[var(--m-text-muted)]">{unit}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-baseline gap-1.5 min-w-0">
+                    <span className="text-lg font-bold text-[var(--m-text-muted)] leading-tight">
+                      —
+                    </span>
+                    <span className="text-[11px] font-mono text-[var(--m-text-muted)]">
+                      Unavailable
+                    </span>
+                  </div>
+                )}
+
+                <span className="text-[11px] text-[var(--m-text-muted)] leading-snug break-words">
+                  {valid ? detail : 'Not reported by source'}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-[var(--m-text-muted)] break-words">
+          <span>Source: {prov.sourceLabel}</span>
+          <span>{timestampNode}</span>
+          {prov.fetchedLabel && <span>Retrieved: {prov.fetchedLabel}</span>}
+          {prov.isStale && (
+            <span className="text-[var(--m-watch)] font-semibold">
+              Cached reading — awaiting fresh update
+            </span>
+          )}
+        </p>
+      </div>
+    </section>
+  );
+};
 
 interface AnalyzeWorkspaceProps {
   activeTab: AnalyzeOrFooterView;
@@ -188,6 +365,13 @@ export const AnalyzeWorkspace: React.FC<AnalyzeWorkspaceProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Compact Current Atmospheric Context Strip */}
+      <CurrentAtmosphericContextStrip
+        weatherBundle={weatherBundle}
+        selectedLocation={selectedLocation}
+        isLoadingWeather={isLoadingWeather}
+      />
 
       {/* Active Route View (Route-Isolated ErrorBoundary + Seamless RouteTransition) */}
       <PageContainer id="mausam-main-page-container" fluid={effectiveTab === 'radar'}>

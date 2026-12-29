@@ -9,6 +9,7 @@ import { INDIA_WEATHER_DATA } from '../data/indiaWeatherData';
 import { RadarStation, RadarProductType } from '../types/radar';
 import {
   OFFICIAL_RADAR_STATIONS,
+  buildRainViewerSatelliteTileUrl,
   RadarApiResponse,
   RadarFrame,
 } from '../services/radarService';
@@ -20,7 +21,7 @@ import { MapLocationInspector } from '../components/map/MapLocationInspector';
 import { RadarStationNetwork } from '../components/radar/RadarStationNetwork';
 import { RadarProductSelector } from '../components/radar/RadarProductSelector';
 import { RadarTechnicalSpecs } from '../components/radar/RadarTechnicalSpecs';
-import { RadarTimeSpan } from '../components/radar/RadarTimeLapseController';
+import { RadarTimeSpan, type RadarLoopSourceMode } from '../components/radar/RadarTimeLapseController';
 import { useFramePlayback } from '../hooks/useFramePlayback';
 import { buildRadarPlaybackFrames } from '../services/map/mapFrameService';
 import type { BasemapStyleId } from '../utils/mapBasemaps';
@@ -109,6 +110,9 @@ export const RadarPage: React.FC<RadarPageProps> = ({
   // Selected State in Synoptic Mode
   const [selectedStateName, setSelectedStateName] = useState<string>('Odisha');
   const [timeSpan, setTimeSpan] = useState<RadarTimeSpan>('6h');
+  const [loopSource, setLoopSource] = useState<RadarLoopSourceMode>('radar');
+  const [crossfadeEnabled, setCrossfadeEnabled] = useState<boolean>(true);
+  const handleToggleCrossfade = useCallback(() => setCrossfadeEnabled((prev) => !prev), []);
 
   const selectedStateData = useMemo<StateWeatherData>(() => {
     const clean = selectedStateName.toLowerCase().trim();
@@ -168,14 +172,24 @@ export const RadarPage: React.FC<RadarPageProps> = ({
     return fallbackFrames;
   }, [radarData, timeSpan]);
 
-  // Unified, cleanup-safe playback hook for Radar Time-Lapse
+  const satelliteTimelineFrames = useMemo<RadarFrame[]>(() => {
+    if (!radarData?.satelliteFrames || radarData.satelliteFrames.length === 0) return [];
+    return radarData.satelliteFrames;
+  }, [radarData?.satelliteFrames]);
+
+  const effectiveTimelineFrames = useMemo<RadarFrame[]>(() => {
+    if (loopSource === 'satellite') return satelliteTimelineFrames;
+    return activeTimelineFrames;
+  }, [loopSource, satelliteTimelineFrames, activeTimelineFrames]);
+
+  // Unified, cleanup-safe playback hook for Radar & Satellite IR Time-Lapse
   const radarPlayback = useFramePlayback<RadarFrame>({
-    frames: activeTimelineFrames,
+    frames: effectiveTimelineFrames,
     baseIntervalMs: 750,
     initialSpeed: 1,
     initialLoop: true,
     initialPosition: 'latest',
-    resetKey: `${timeSpan}:${selectedStation.id}:${viewMode}`,
+    resetKey: `${loopSource}:${timeSpan}:${selectedStation.id}:${viewMode}`,
     sortByTime: true,
     pauseWhenHidden: true,
   });
@@ -216,8 +230,11 @@ export const RadarPage: React.FC<RadarPageProps> = ({
       return frame.tileUrl;
     }
     if (!frame.path || !radarData.host) return null;
+    if (loopSource === 'satellite') {
+      return buildRainViewerSatelliteTileUrl(radarData.host, frame.path);
+    }
     return `${radarData.host}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`;
-  }, [radarData, radarPlayback.currentFrame]);
+  }, [radarData, radarPlayback.currentFrame, loopSource]);
 
   const lastFetchTime = useMemo<string>(() => {
     if (radarProvider.lastSuccessfulFetch) {
@@ -564,6 +581,7 @@ export const RadarPage: React.FC<RadarPageProps> = ({
                   radarTimestamp={viewMode === 'radar' ? radarPlayback.currentFrame?.time ?? null : null}
                   radarOpacity={effectiveRadarOpacity}
                   radarPlaybackSpeed={radarPlayback.speed as 0.5 | 1 | 1.5 | 2 | 4}
+                  radarCrossfadeEnabled={crossfadeEnabled}
                   radarVisible={viewMode === 'radar' && Boolean(currentTileUrl)}
                   radarFilterMode={radarFilterMode}
                   onRadarLoadingChange={setIsTileLoading}
@@ -652,6 +670,14 @@ export const RadarPage: React.FC<RadarPageProps> = ({
                         radarPlayback.pause();
                         setTimeSpan(span);
                       }}
+                      loopSource={loopSource}
+                      onChangeLoopSource={(mode) => {
+                        radarPlayback.pause();
+                        setLoopSource(mode);
+                      }}
+                      satelliteFrameCount={satelliteTimelineFrames.length}
+                      crossfadeEnabled={crossfadeEnabled}
+                      onToggleCrossfade={handleToggleCrossfade}
                       motionVector={radarData?.motionVector}
                       dataStatus={currentDataStatus}
                     />
@@ -664,18 +690,37 @@ export const RadarPage: React.FC<RadarPageProps> = ({
                         className="absolute top-3 left-3 z-20 px-3 py-1.5 rounded-lg bg-[#050811]/90 border border-[#94A3B8]/25 backdrop-blur-md text-xs font-mono flex items-center gap-2 max-w-[calc(100%-210px)]"
                       >
                         <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-[#3B82F6]/20 text-[#93C5FD]">
-                          {radarPlayback.currentFrame?.relativeLabel?.startsWith('+') ? 'NOWCAST' : 'OBSERVED'}
+                          {loopSource === 'satellite'
+                            ? 'SATELLITE IR'
+                            : radarPlayback.currentFrame?.relativeLabel?.startsWith('+')
+                            ? 'NOWCAST'
+                            : 'OBSERVED'}
                         </span>
                         <span className="text-[#F8FAFC] font-semibold truncate tabular-nums">
-                          {currentObsTimestamp}
+                          {loopSource === 'satellite' && satelliteTimelineFrames.length === 0
+                            ? 'Satellite IR loop unavailable'
+                            : currentObsTimestamp}
                         </span>
                       </div>
+
+                      {loopSource === 'satellite' && satelliteTimelineFrames.length === 0 && (
+                        <div className="absolute top-14 left-3 z-20 px-3 py-2 rounded-lg bg-[#050811]/92 border border-[#6366F1]/50 text-[11px] text-[#C7D2FE] flex items-center gap-2 max-w-[300px]">
+                          <span>RainViewer currently returned no infrared satellite frames for this cycle.</span>
+                          <button
+                            type="button"
+                            onClick={() => setLoopSource('radar')}
+                            className="text-[#93C5FD] underline font-semibold shrink-0 cursor-pointer"
+                          >
+                            Radar
+                          </button>
+                        </div>
+                      )}
 
                       <div className="absolute bottom-[116px] sm:bottom-[104px] left-3 z-20">
                         <MapOpacitySlider
                           opacity={radarOpacity}
                           onChange={setRadarOpacity}
-                          label="Radar Opacity"
+                          label={loopSource === 'satellite' ? 'Satellite Opacity' : 'Radar Opacity'}
                         />
                       </div>
 
@@ -709,14 +754,22 @@ export const RadarPage: React.FC<RadarPageProps> = ({
                             radarPlayback.pause();
                             setTimeSpan(span);
                           }}
-                          motionVector={radarData?.motionVector}
+                          sourceMode={loopSource}
+                          onChangeSourceMode={(mode) => {
+                            radarPlayback.pause();
+                            setLoopSource(mode);
+                          }}
+                          satelliteFrameCount={satelliteTimelineFrames.length}
+                          crossfadeEnabled={crossfadeEnabled}
+                          onToggleCrossfade={handleToggleCrossfade}
+                          motionVector={loopSource === 'radar' ? radarData?.motionVector : undefined}
                           dataStatus={currentDataStatus}
                           isFrameLoading={isTileLoading}
                           isCollapsible={true}
                         />
                       </div>
 
-                      <MapLoadingOverlay visible={isTileLoading} label="Syncing radar frame…" />
+                      <MapLoadingOverlay visible={isTileLoading} label={loopSource === 'satellite' ? 'Syncing satellite IR frame…' : 'Syncing radar frame…'} />
                       <MapErrorOverlay message={tileError} onRetry={() => setTileError(null)} />
                     </>
                   )}

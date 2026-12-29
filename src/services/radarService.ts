@@ -58,7 +58,7 @@ export const RainViewerMetadataSchema = z.object({
   }),
   satellite: z
     .object({
-      infrared: z.array(z.unknown()).optional(),
+      infrared: z.array(RainViewerRawFrameSchema).default([]),
     })
     .optional(),
 });
@@ -69,6 +69,9 @@ export interface ValidatedRainViewerMetadata {
   host: string;
   past: Array<{ time: number; path: string }>;
   nowcast: Array<{ time: number; path: string }>;
+  satellite: {
+    infrared: Array<{ time: number; path: string }>;
+  };
   maxNativeZoom: number;
   stale: boolean;
 }
@@ -96,6 +99,7 @@ export function validateRainViewerMetadata(
 
   const past = dedupeAndSort(parsed.data.radar.past);
   const nowcast = dedupeAndSort(parsed.data.radar.nowcast);
+  const infrared = dedupeAndSort(parsed.data.satellite?.infrared || []);
   if (past.length === 0) return null;
 
   const latestPastTimeSec = past[past.length - 1].time;
@@ -107,6 +111,7 @@ export function validateRainViewerMetadata(
     host: cleanHost,
     past,
     nowcast,
+    satellite: { infrared },
     maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
     stale: latestAgeMinutes > 120,
   };
@@ -136,6 +141,16 @@ export function buildRainViewerTileUrl(
   return `${cleanHost}/${cleanPath}/256/{z}/{x}/{y}/${colorScheme}/${options}.png`;
 }
 
+/**
+ * Builds a RainViewer infrared satellite tile template URL (colorScheme=0, options=0_0).
+ */
+export function buildRainViewerSatelliteTileUrl(
+  host?: string | null,
+  framePath?: string | null
+): string | null {
+  return buildRainViewerTileUrl(host, framePath, 0, '0_0');
+}
+
 export type RadarDataStatus = 'LIVE' | 'RECENT' | 'STALE' | 'UNAVAILABLE' | 'LOADING' | 'ERROR';
 
 export interface RadarFrame {
@@ -163,6 +178,7 @@ export interface RadarApiResponse {
   host: string;
   pastFrames: RadarFrame[];
   nowcastFrames: RadarFrame[];
+  satelliteFrames?: RadarFrame[];
   sixHourFrames?: RadarFrame[];
   motionVector?: RadarMotionVector;
   currentProduct?: RadarProduct;
@@ -613,13 +629,14 @@ export async function fetchLiveRadarData(
         host: '',
         pastFrames: [],
         nowcastFrames: [],
+        satelliteFrames: [],
         sixHourFrames: [],
         sourceAttribution: 'Weather radar data by RainViewer',
         originalProvider: 'Global weather radar composite network',
       };
     }
 
-    const { host, past, nowcast } = validated;
+    const { host, past, nowcast, satellite } = validated;
 
     const formatTimestamp = (unixSeconds: number): string => {
       const d = new Date(unixSeconds * 1000);
@@ -702,18 +719,42 @@ export async function fetchLiveRadarData(
     // Synthesize full 6-hour continuous time-lapse frames (25 frames, 15m cadence)
     const { frames: sixHourFrames, motionVector } = buildSixHourRadarTimeline(pastFrames, 15);
 
+    const satelliteFrames: RadarFrame[] = (satellite?.infrared || []).map((item, idx, arr) => {
+      const isLatest = idx === arr.length - 1;
+      const ageMinutes = Math.max(0, Math.round((nowSeconds - item.time) / 60));
+      const hours = Math.floor(ageMinutes / 60);
+      const mins = ageMinutes % 60;
+      const relativeLabel = isLatest
+        ? ageMinutes > 0
+          ? `IR LATEST (${ageMinutes}m ago)`
+          : 'IR LATEST'
+        : hours > 0
+        ? `-${hours}h ${mins === 0 ? '00m' : (mins < 10 ? '0' + mins : mins) + 'm'}`
+        : `-${mins}m`;
+      return {
+        time: item.time,
+        path: item.path,
+        tileUrl: buildRainViewerSatelliteTileUrl(host, item.path) || undefined,
+        formattedTime: formatTimestamp(item.time),
+        ageMinutes,
+        relativeLabel,
+        isInterpolated: false,
+      };
+    });
+
     const result: RadarApiResponse = {
       status,
       available: true,
       host,
       pastFrames,
       nowcastFrames,
+      satelliteFrames,
       sixHourFrames,
       motionVector,
       currentProduct,
       lastAvailableTimestamp: latestFrame.formattedTime,
-      sourceAttribution: 'Weather radar data by RainViewer',
-      originalProvider: 'Global weather radar composite network',
+      sourceAttribution: 'Weather radar & satellite IR data by RainViewer',
+      originalProvider: 'Global weather radar & infrared satellite composite network',
       rawTimestamp: latestFrame.time * 1000,
     };
 

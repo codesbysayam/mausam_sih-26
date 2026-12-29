@@ -32,6 +32,12 @@ import {
   type UniversalGlobeMarker,
 } from '../../maps/core/UniversalGlobe';
 import type { GlobalMapProjection } from '../../config/globalMapConfig';
+import type { GeographicFeature } from '../../services/map/geographicDetailService';
+import {
+  attachLeafletGeographicDetailLayer,
+  type GeographicDetailController,
+} from '../map/GeographicDetailOverlay';
+import { GeographicFeatureInspector } from '../map/GeographicFeatureInspector';
 
 interface CycloneTrackMapProps {
   activeSystem: WeatherSystemEvent | null;
@@ -80,6 +86,8 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
   const [mapProjection, setMapProjection] = useState<GlobalMapProjection>('globe');
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const globeControlsRef = useRef<UniversalGlobeControls | null>(null);
+  const geoDetailCtrlRef = useRef<GeographicDetailController | null>(null);
+  const [inspectedGeoFeature, setInspectedGeoFeature] = useState<GeographicFeature | null>(null);
 
   // Build real chronological track playback frames (historical -> current -> forecast)
   const trackFrames = useMemo(
@@ -137,6 +145,13 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
 
     mapInstanceRef.current = map;
 
+    const geoDetailCtrl = attachLeafletGeographicDetailLayer(map, {
+      profile: 'cyclone',
+      theme: basemapStyle === 'light' ? 'light' : 'dark',
+      onFeatureSelect: setInspectedGeoFeature,
+    });
+    geoDetailCtrlRef.current = geoDetailCtrl;
+
     const container = mapContainerRef.current;
     const stopResize = observeElementResize(container, () => {
       map.invalidateSize({ pan: false, animate: false });
@@ -149,6 +164,8 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
     return () => {
       stopResize();
       clearTimeout(initialTimer);
+      geoDetailCtrl.destroy();
+      geoDetailCtrlRef.current = null;
       map.remove();
       mapInstanceRef.current = null;
       layersGroupRef.current = null;
@@ -187,6 +204,10 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
         opacity: 0.78,
       }).addTo(basemapGroup);
     }
+
+    geoDetailCtrlRef.current?.updateOptions({
+      theme: basemapStyle === 'light' ? 'light' : 'dark',
+    });
   }, [basemapStyle, usingOsmFallback, webglUnavailable]);
 
   // Render DWR network + static system track geometry
@@ -710,6 +731,7 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
           onProjectionChange={setMapProjection}
           showModeSwitch={true}
           showZoomControls={false}
+          detailProfile="cyclone"
           circles={globeCircles}
           lines={globeLines}
           markers={globeMarkers}
@@ -731,6 +753,15 @@ export const CycloneTrackMap: React.FC<CycloneTrackMapProps> = ({ activeSystem }
           ariaLabel="MAUSAM 3D Synoptic Basin and Cyclone Track Globe"
           fallback={<div ref={mapContainerRef} className="w-full h-full" />}
         />
+
+        {inspectedGeoFeature && (
+          <div className="absolute bottom-14 right-3 z-[430] pointer-events-auto">
+            <GeographicFeatureInspector
+              feature={inspectedGeoFeature}
+              onClose={() => setInspectedGeoFeature(null)}
+            />
+          </div>
+        )}
 
         {/* Cursor Geodetic Coordinate Readout */}
         {hoverCoords && (

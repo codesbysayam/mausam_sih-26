@@ -13,6 +13,7 @@
   overflow: hidden;
   background: #05080f;
   isolation: isolate;
+  container-type: inline-size;
 }
 
 .global-map-shell--stage-bounded {
@@ -141,6 +142,56 @@
     bottom: max(106px, calc(env(safe-area-inset-bottom, 0px) + 104px));
     left: 12px;
     z-index: 25;
+  }
+
+  .global-map-shell--stage-bounded .mausam-places-detail-anchor {
+    bottom: max(106px, calc(env(safe-area-inset-bottom, 0px) + 104px));
+    right: 56px;
+  }
+}
+
+/* Bottom-right map-canvas anchor for Places & Detail (adjacent to zoom stack, clear of timeline) */
+.mausam-places-detail-anchor {
+  position: absolute;
+  bottom: 12px;
+  right: 56px;
+  max-width: calc(100% - 68px);
+}
+
+.global-map-shell:not(.global-map-shell--embedded):not(.global-map-shell--stage-bounded) .mausam-places-detail-anchor {
+  bottom: max(106px, calc(env(safe-area-inset-bottom, 0px) + 104px));
+  right: calc(clamp(256px, 22vw, 300px) + 68px);
+}
+
+.mausam-places-label-full {
+  display: inline;
+}
+
+.mausam-places-label-short {
+  display: none;
+}
+
+.mausam-places-scope {
+  display: inline;
+}
+
+@container (max-width: 519px) {
+  .mausam-places-label-full {
+    display: none;
+  }
+  .mausam-places-label-short {
+    display: inline;
+  }
+  .mausam-places-scope {
+    display: none;
+  }
+}
+
+@container (max-width: 299px) {
+  .mausam-places-label-full,
+  .mausam-places-label-short,
+  .mausam-places-scope {
+    display: none;
   }
 }
 

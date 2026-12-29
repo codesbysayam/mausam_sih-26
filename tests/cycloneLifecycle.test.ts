@@ -958,7 +958,7 @@ test('24. Cyclone failover & archive recovery patch — all 14 regression checks
     // (11) Cached payload remains CACHED with original verified timestamp during subsequent outage
     const originalSync = b5.lastSync;
     if ((cycloneIngestionService as any).archiveCache) {
-      (cycloneIngestionService as any).archiveCache.cachedAtMs = Date.now() - 6 * 60 * 1000;
+      (cycloneIngestionService as any).archiveCache.cachedAtMs = Date.now() - 31 * 60 * 1000;
     }
     globalThis.fetch = (async () => new Response('Down', { status: 503 })) as typeof fetch;
     const r11 = createMockRes();

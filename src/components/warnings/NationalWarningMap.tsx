@@ -25,6 +25,9 @@ import {
 } from '../../utils/mapBasemaps';
 import { BasemapStyleSwitcher } from '../maps';
 import { observeElementResize } from '../../utils/map/throttledResizeObserver';
+import type { GeographicFeature } from '../../services/map/geographicDetailService';
+import { LeafletGeographicDetailOverlay } from '../map/GeographicDetailOverlay';
+import { GeographicFeatureInspector } from '../map/GeographicFeatureInspector';
 
 interface NationalWarningMapProps {
   selectedState: string | null;
@@ -243,6 +246,7 @@ export const NationalWarningMap: React.FC<NationalWarningMapProps> = ({
   );
 
   const tileErrorCountRef = React.useRef(0);
+  const [inspectedGeoFeature, setInspectedGeoFeature] = useState<GeographicFeature | null>(null);
   const handleTileError = useCallback(() => {
     tileErrorCountRef.current += 1;
     if (tileErrorCountRef.current >= 3 && !useOsmFallback) {
@@ -421,6 +425,11 @@ export const NationalWarningMap: React.FC<NationalWarningMapProps> = ({
             zoomDeltaCounter={zoomDeltaCounter}
             isFullscreen={isFullscreen}
           />
+          <LeafletGeographicDetailOverlay
+            profile="warnings"
+            theme={basemapStyle === 'light' ? 'light' : 'dark'}
+            onFeatureSelect={setInspectedGeoFeature}
+          />
 
           {ALL_INDIA_STATES_MET_PROFILES.map((profile) => {
             const summary = resolveStateSummary(profile);
@@ -567,6 +576,16 @@ export const NationalWarningMap: React.FC<NationalWarningMapProps> = ({
         <div className="absolute bottom-2 left-2 z-[400] px-2.5 py-1 rounded-md bg-[var(--m-surface-1)]/90 border border-[var(--m-border)] text-[10px] font-mono text-[var(--m-text-muted)] pointer-events-none">
           Representative State/UT Coordinates · {reconciled.affectedStateCount}/{reconciled.totalStatesAndUTs} Alerted
         </div>
+
+        {/* Hyperlocal Feature Click Inspector */}
+        {inspectedGeoFeature && (
+          <div className="absolute bottom-11 right-3 z-[430] pointer-events-auto">
+            <GeographicFeatureInspector
+              feature={inspectedGeoFeature}
+              onClose={() => setInspectedGeoFeature(null)}
+            />
+          </div>
+        )}
       </div>
 
       {/* Reconciled Severity Legend */}

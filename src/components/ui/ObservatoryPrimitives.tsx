@@ -521,10 +521,24 @@ export const SeverityBanner: React.FC<SeverityBannerProps> = ({
 
   const current = styles[state];
   const Icon = current.Icon;
+  const priorityCardClass =
+    state === 'SEVERE'
+      ? 'mausam-warning-card--severe'
+      : state === 'ALERT'
+      ? 'mausam-warning-card--alert'
+      : state === 'WATCH'
+      ? 'mausam-warning-card--watch'
+      : '';
+  const pulseDotClass =
+    state === 'SEVERE'
+      ? 'mausam-warning-dot mausam-warning-dot--severe'
+      : state === 'ALERT'
+      ? 'mausam-warning-dot mausam-warning-dot--alert'
+      : null;
 
   return (
     <div
-      className={`rounded-xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${current.wrap} ${className}`}
+      className={`rounded-xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${current.wrap} ${priorityCardClass} ${className}`}
       role="region"
       aria-label={title}
     >
@@ -532,8 +546,9 @@ export const SeverityBanner: React.FC<SeverityBannerProps> = ({
         <Icon className="w-4 h-4 shrink-0 mt-0.5" />
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`text-[10px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${current.badge}`}>
-              {current.label}
+            <span className={`inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${current.badge}`}>
+              {pulseDotClass && <span className={pulseDotClass} aria-hidden="true" />}
+              <span>{current.label}</span>
             </span>
             <span className="text-xs sm:text-sm font-semibold text-[var(--m-text-primary)]">
               {title}

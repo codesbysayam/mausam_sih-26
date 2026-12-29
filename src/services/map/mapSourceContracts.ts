@@ -181,6 +181,19 @@ export const MAP_SOURCE_CONTRACTS: Readonly<Record<string, MapSourceContract>> =
     fallbackSourceId: null,
     requiresCredential: false,
   },
+  'mausam-geo-detail-src': {
+    sourceId: 'mausam-geo-detail-src',
+    provider: 'MAUSAM Unified Geographic Detail (OSM Overpass + Verified IMD Registry)',
+    type: 'geojson',
+    minzoom: 5,
+    maxzoom: GLOBAL_MAP_CAMERA_MAX_ZOOM,
+    cameraMaxZoom: GLOBAL_MAP_CAMERA_MAX_ZOOM,
+    attribution: '© OpenStreetMap contributors · IMD Station Registry',
+    coverage: 'global',
+    overzoomSupported: true,
+    fallbackSourceId: null,
+    requiresCredential: false,
+  },
 });
 
 export function getMapSourceContract(sourceId: string): MapSourceContract | null {

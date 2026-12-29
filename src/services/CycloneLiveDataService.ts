@@ -13,6 +13,8 @@
 import {
   CyclonePayload,
   CycloneFeedState,
+  CycloneErrorCode,
+  CycloneStaleReason,
   CycloneGatewayHealthResponse,
   WeatherSystemEvent,
   RegionalWarningStatus,
@@ -66,10 +68,13 @@ export class CycloneLiveDataService {
   private cachedPayload: CyclonePayload | null = null;
   private lastFetchTime = 0;
 
-  private readonly CACHE_TTL_MS = 5 * 60 * 1000;
-  private readonly FAILURE_COOLDOWN_MS = 5 * 60 * 1000;
-  private readonly MAX_BACKOFF_MS = 15 * 60 * 1000;
+  private readonly CACHE_TTL_MS = 10 * 60 * 1000; // 10m live bulletin TTL
+  private readonly FAILURE_COOLDOWN_MS = 5 * 60 * 1000; // 5m transient failure cooldown
+  private readonly RATE_LIMIT_BASE_COOLDOWN_MS = 10 * 60 * 1000; // 10m base cooldown on HTTP 429
+  private readonly MAX_BACKOFF_MS = 60 * 60 * 1000; // 60m max exponential cap
   private readonly REQUEST_TIMEOUT_MS = 15000;
+  private readonly CACHE_STORAGE_KEY = 'mausam_cyclone_verified_cache_v1';
+  private readonly COOLDOWN_STORAGE_KEY = 'mausam_cyclone_rate_limit_v1';
 
   private inFlightPromise: Promise<CyclonePayload> | null = null;
   private abortController: AbortController | null = null;
@@ -77,7 +82,9 @@ export class CycloneLiveDataService {
 
   private lastFailureTime = 0;
   private cooldownUntil = 0;
+  private consecutive429s = 0;
   private lastFailureState: 'UNAVAILABLE' | 'ERROR' = 'UNAVAILABLE';
+  private lastFailureCode: CycloneErrorCode | null = null;
   private lastFailureMessage = '';
   private lastWarningTime = 0;
   private lastResponseDiagnostics: { requestId: string | null; serverTiming: string | null } = {
@@ -88,20 +95,126 @@ export class CycloneLiveDataService {
   private listeners: Set<CycloneDataListener> = new Set();
 
   private onlineHandler: (() => void) | null = null;
+  private tabChannel: BroadcastChannel | null = null;
 
   private constructor() {
     if (typeof window === 'undefined') return;
 
+    this.hydrateFromStorage();
+
     this.onlineHandler = () => {
-      if (this.isFailureCooldownOver()) {
+      if (this.isFailureCooldownOver() && this.isCacheStale() && !this.isDocumentHidden()) {
         void this.fetchCycloneData(false);
       }
     };
-
     window.addEventListener('online', this.onlineHandler);
+    // Deliberately no visibilitychange auto-fetch listener or setInterval polling.
 
-    // Deliberately no setInterval and no visibilitychange auto-fetches.
-    // Refresh is strictly state-driven (explicit demand, online recovery after cooldown, or manual retry).
+    if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
+      try {
+        this.tabChannel = new BroadcastChannel('mausam_cyclone_sync');
+        this.tabChannel.onmessage = (event: MessageEvent) => {
+          const msg = event.data as
+            | { type: 'RATE_LIMITED'; until: number; consecutive429s?: number; message?: string }
+            | { type: 'VERIFIED_CACHE'; payload: CyclonePayload; fetchedAtMs: number }
+            | undefined;
+          if (!msg) return;
+          if (msg.type === 'RATE_LIMITED' && typeof msg.until === 'number' && msg.until > this.cooldownUntil) {
+            this.cooldownUntil = msg.until;
+            this.lastFailureTime = Date.now();
+            this.lastFailureCode = 'RATE_LIMITED';
+            this.consecutive429s = Math.max(this.consecutive429s, msg.consecutive429s ?? 1);
+            if (msg.message) this.lastFailureMessage = msg.message;
+          } else if (msg.type === 'VERIFIED_CACHE' && this.isValidPayload(msg.payload)) {
+            if ((msg.fetchedAtMs || 0) >= this.lastFetchTime) {
+              this.cachedPayload = msg.payload;
+              this.lastFetchTime = msg.fetchedAtMs || Date.now();
+              this.consecutive429s = 0;
+              this.lastFailureCode = null;
+              this.cooldownUntil = 0;
+              this.notifyListeners(msg.payload);
+            }
+          }
+        };
+      } catch {
+        this.tabChannel = null;
+      }
+    }
+
+    // Deliberately no setInterval. Refresh is strictly demand-driven, online-recovery, or stale foreground return.
+  }
+
+  private isDocumentHidden(): boolean {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  }
+
+  private hydrateFromStorage(): void {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      const rawCooldown = window.localStorage.getItem(this.COOLDOWN_STORAGE_KEY);
+      if (rawCooldown) {
+        const parsed = JSON.parse(rawCooldown) as {
+          cooldownUntil?: number;
+          consecutive429s?: number;
+          message?: string;
+        };
+        if (typeof parsed.cooldownUntil === 'number' && parsed.cooldownUntil > Date.now()) {
+          this.cooldownUntil = parsed.cooldownUntil;
+          this.lastFailureTime = Date.now();
+          this.lastFailureCode = 'RATE_LIMITED';
+          this.consecutive429s = Math.max(1, Number(parsed.consecutive429s) || 1);
+          this.lastFailureMessage =
+            parsed.message || 'Cyclone API gateway rate limited (HTTP 429). Retrying after cooldown.';
+        }
+      }
+      const rawCache = window.localStorage.getItem(this.CACHE_STORAGE_KEY);
+      if (rawCache) {
+        const parsed = JSON.parse(rawCache) as {
+          payload?: unknown;
+          fetchedAtMs?: number;
+        };
+        if (
+          parsed.payload &&
+          this.isValidPayload(parsed.payload) &&
+          this.isPayloadVerified(parsed.payload)
+        ) {
+          this.cachedPayload = {
+            ...parsed.payload,
+            dataStatus: 'CACHED',
+            dataState: 'CACHED',
+            stale: true,
+          };
+          this.lastFetchTime = typeof parsed.fetchedAtMs === 'number' ? parsed.fetchedAtMs : 0;
+        }
+      }
+    } catch {
+      // Ignore storage access/quota errors in restricted browsing contexts.
+    }
+  }
+
+  private persistVerifiedCache(payload: CyclonePayload, fetchedAtMs: number): void {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      window.localStorage.setItem(
+        this.CACHE_STORAGE_KEY,
+        JSON.stringify({ payload, fetchedAtMs })
+      );
+      window.localStorage.removeItem(this.COOLDOWN_STORAGE_KEY);
+    } catch {
+      // Ignore storage quota errors.
+    }
+  }
+
+  private persistRateLimitCooldown(cooldownUntil: number, consecutive429s: number, message: string): void {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return;
+      window.localStorage.setItem(
+        this.COOLDOWN_STORAGE_KEY,
+        JSON.stringify({ cooldownUntil, consecutive429s, message })
+      );
+    } catch {
+      // Ignore storage quota errors.
+    }
   }
 
   public static getInstance(): CycloneLiveDataService {
@@ -182,17 +295,51 @@ export class CycloneLiveDataService {
     return now >= targetUntil;
   }
 
+  private isRateLimitCooldownActive(now = Date.now()): boolean {
+    return this.lastFailureCode === 'RATE_LIMITED' && this.cooldownUntil > now;
+  }
+
+  public getCooldownInfo(now = Date.now()): {
+    active: boolean;
+    isRateLimited: boolean;
+    cooldownUntilMs: number;
+    retryAfterSeconds: number;
+    reason: CycloneStaleReason | null;
+  } {
+    const targetUntil = Math.max(
+      this.cooldownUntil,
+      this.lastFailureTime ? this.lastFailureTime + this.FAILURE_COOLDOWN_MS : 0
+    );
+    const active = targetUntil > now;
+    const isRateLimited = active && this.lastFailureCode === 'RATE_LIMITED';
+    return {
+      active,
+      isRateLimited,
+      cooldownUntilMs: active ? targetUntil : 0,
+      retryAfterSeconds: active ? Math.max(1, Math.ceil((targetUntil - now) / 1000)) : 0,
+      reason: isRateLimited ? 'rate_limited' : active ? 'provider_unavailable' : null,
+    };
+  }
+
   public isCacheStale(): boolean {
     if (!this.cachedPayload) return true;
-    return Date.now() - this.lastFetchTime > this.CACHE_TTL_MS;
+    return Date.now() - this.lastFetchTime >= this.CACHE_TTL_MS;
   }
 
   public getCachedPayload(): CyclonePayload | null {
     if (!this.cachedPayload) return null;
+    const cd = this.getCooldownInfo();
     return {
       ...this.cachedPayload,
       dataStatus: 'CACHED',
       dataState: 'CACHED',
+      fetchedAt: this.cachedPayload.fetchedAt || this.cachedPayload.lastSync,
+      stale: true,
+      staleReason: cd.isRateLimited
+        ? 'rate_limited'
+        : this.cachedPayload.staleReason ?? (this.isCacheStale() ? 'cache_ttl' : null),
+      retryAfterSeconds: cd.isRateLimited ? cd.retryAfterSeconds : this.cachedPayload.retryAfterSeconds ?? null,
+      cooldownUntil: cd.isRateLimited ? new Date(cd.cooldownUntilMs).toISOString() : this.cachedPayload.cooldownUntil ?? null,
     };
   }
 
@@ -251,12 +398,33 @@ export class CycloneLiveDataService {
     state: 'UNAVAILABLE' | 'ERROR',
     message: string
   ): CyclonePayload {
+    const cd = this.getCooldownInfo();
+    const isRateLimited = cd.isRateLimited || this.lastFailureCode === 'RATE_LIMITED';
+    const staleReason: CycloneStaleReason = isRateLimited
+      ? 'rate_limited'
+      : this.lastFailureCode === 'TIMEOUT'
+      ? 'timeout'
+      : 'provider_unavailable';
+    const retryAfterSeconds = isRateLimited && cd.retryAfterSeconds > 0 ? cd.retryAfterSeconds : null;
+    const cooldownUntilIso = isRateLimited && cd.cooldownUntilMs > 0 ? new Date(cd.cooldownUntilMs).toISOString() : null;
+    const lastError = {
+      code: (this.lastFailureCode || (isRateLimited ? 'RATE_LIMITED' : 'UNAVAILABLE')) as CycloneErrorCode,
+      httpStatus: isRateLimited ? 429 : null,
+      message,
+    };
+
     if (this.cachedPayload) {
-      // Preserve original verified lastSync timestamp and mark explicitly as CACHED.
+      // Preserve original verified lastSync/fetchedAt timestamps and mark explicitly as CACHED.
       return {
         ...this.cachedPayload,
         dataStatus: 'CACHED',
         dataState: 'CACHED',
+        fetchedAt: this.cachedPayload.fetchedAt || this.cachedPayload.lastSync,
+        stale: true,
+        staleReason,
+        retryAfterSeconds,
+        cooldownUntil: cooldownUntilIso,
+        lastError,
       };
     }
 
@@ -265,12 +433,22 @@ export class CycloneLiveDataService {
       ...fallback,
       dataStatus: state,
       dataState: state,
+      verifiedCycloneStatus: 'UNAVAILABLE',
+      stale: false,
+      staleReason,
+      retryAfterSeconds,
+      cooldownUntil: cooldownUntilIso,
+      lastError,
     };
   }
 
   private logFailureOnce(message: string, requestId?: string): void {
     const now = Date.now();
-    if (this.lastWarningTime && now - this.lastWarningTime < this.FAILURE_COOLDOWN_MS) {
+    const suppressUntil = Math.max(
+      this.lastWarningTime + this.FAILURE_COOLDOWN_MS,
+      this.cooldownUntil > now ? this.cooldownUntil : 0
+    );
+    if (this.lastWarningTime && now < suppressUntil) {
       return;
     }
 
@@ -282,20 +460,26 @@ export class CycloneLiveDataService {
     );
   }
 
-  private parseRetryAfterMs(headerValue: string | null): number {
-    if (!headerValue) return this.FAILURE_COOLDOWN_MS;
-    const seconds = Number(headerValue);
+  private parseRetryAfterMs(headerValue: string | null, consecutive429s = 1): number {
+    const exponent = Math.max(0, Math.min(4, consecutive429s - 1));
+    const fallbackMs = Math.min(
+      this.MAX_BACKOFF_MS,
+      this.RATE_LIMIT_BASE_COOLDOWN_MS * Math.pow(2, exponent)
+    );
+    if (!headerValue || !headerValue.trim()) return fallbackMs;
+    const trimmed = headerValue.trim();
+    const seconds = Number(trimmed);
     if (Number.isFinite(seconds) && seconds > 0) {
-      return Math.min(this.MAX_BACKOFF_MS, Math.max(this.FAILURE_COOLDOWN_MS, seconds * 1000));
+      return Math.min(this.MAX_BACKOFF_MS, Math.round(seconds * 1000));
     }
-    const dateMs = Date.parse(headerValue);
+    const dateMs = Date.parse(trimmed);
     if (!Number.isNaN(dateMs)) {
       const delta = dateMs - Date.now();
       if (delta > 0) {
-        return Math.min(this.MAX_BACKOFF_MS, Math.max(this.FAILURE_COOLDOWN_MS, delta));
+        return Math.min(this.MAX_BACKOFF_MS, Math.round(delta));
       }
     }
-    return this.FAILURE_COOLDOWN_MS;
+    return fallbackMs;
   }
 
   /**
@@ -315,6 +499,11 @@ export class CycloneLiveDataService {
       return this.inFlightPromise;
     }
 
+    // Never allow manual refresh or background calls to bypass an active HTTP 429 cooldown.
+    if (this.isRateLimitCooldownActive()) {
+      return this.getFallbackPayload(this.lastFailureState, this.lastFailureMessage);
+    }
+
     // Do not repeatedly hit an unavailable endpoint inside cooldown.
     if (!forceRefresh && !this.isFailureCooldownOver()) {
       return this.getFallbackPayload(this.lastFailureState, this.lastFailureMessage);
@@ -327,6 +516,7 @@ export class CycloneLiveDataService {
     this.inFlightPromise = (async () => {
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
       let failureState: 'UNAVAILABLE' | 'ERROR' = 'UNAVAILABLE';
+      let failureCode: CycloneErrorCode = 'UNAVAILABLE';
       let backoffMs = this.FAILURE_COOLDOWN_MS;
       const requestId = this.generateRequestId();
 
@@ -356,15 +546,23 @@ export class CycloneLiveDataService {
         if (!response.ok) {
           if (response.status === 401 || response.status === 403) {
             failureState = 'ERROR';
+            failureCode = 'AUTH_ERROR';
             throw new Error(`Cyclone API gateway access denied (HTTP ${response.status}).`);
+          } else if (response.status === 404) {
+            failureState = 'UNAVAILABLE';
+            failureCode = 'UNAVAILABLE';
+            throw new Error(`Cyclone API gateway endpoint not found (HTTP 404).`);
           } else if (response.status === 429) {
             failureState = 'UNAVAILABLE';
-            backoffMs = this.parseRetryAfterMs(response.headers.get('retry-after'));
+            failureCode = 'RATE_LIMITED';
+            this.consecutive429s += 1;
+            backoffMs = this.parseRetryAfterMs(response.headers.get('retry-after'), this.consecutive429s);
             throw new Error(
               `Cyclone API gateway rate limited (HTTP 429). Retrying after cooldown.`
             );
           } else if (response.status === 502 || response.status === 503 || response.status === 504) {
             failureState = 'UNAVAILABLE';
+            failureCode = response.status === 504 ? 'TIMEOUT' : 'UPSTREAM_5XX';
             throw new Error(
               response.status === 504
                 ? `Cyclone API gateway timed out (HTTP 504 serverless function/gateway timeout).`
@@ -372,11 +570,13 @@ export class CycloneLiveDataService {
             );
           } else if (response.status >= 500) {
             failureState = 'UNAVAILABLE';
+            failureCode = 'UPSTREAM_5XX';
             throw new Error(
               `Cyclone API gateway returned a temporary server error (HTTP ${response.status}).`
             );
           } else {
             failureState = 'UNAVAILABLE';
+            failureCode = 'UNAVAILABLE';
             throw new Error(`Cyclone API HTTP ${response.status}`);
           }
         }
@@ -384,6 +584,7 @@ export class CycloneLiveDataService {
         const contentType = response.headers.get('content-type') || '';
         if (!contentType.toLowerCase().includes('application/json')) {
           failureState = 'ERROR';
+          failureCode = 'INVALID_CONTENT_TYPE';
           throw new Error(
             'Cyclone API gateway returned non-JSON content (possible routing or HTML error page).'
           );
@@ -394,53 +595,133 @@ export class CycloneLiveDataService {
           raw = await response.json();
         } catch {
           failureState = 'ERROR';
+          failureCode = 'PARSE_ERROR';
           throw new Error('Cyclone API gateway returned invalid JSON.');
         }
 
         if (!this.isValidPayload(raw)) {
           failureState = 'ERROR';
+          failureCode = 'PARSE_ERROR';
           throw new Error('Cyclone API gateway returned an invalid payload shape.');
         }
 
-        // Distinguish gateway reachability (HTTP 200 JSON) from upstream provider verification.
-        if (!this.isPayloadVerified(raw)) {
+        // Honor structured gateway-reported HTTP 429 rate-limit metadata even inside HTTP 200 responses.
+        const rawRateLimited =
+          raw.staleReason === 'rate_limited' ||
+          raw.lastError?.code === 'RATE_LIMITED' ||
+          (raw.providerHealth &&
+            [raw.providerHealth.imdCyclone, raw.providerHealth.imdWarnings, raw.providerHealth.sachet].some(
+              (h) => h?.httpStatus === 429 || h?.errorCode === 'RATE_LIMITED'
+            ));
+
+        const isStructuredCached = raw.dataStatus === 'CACHED' || raw.dataState === 'CACHED' || raw.stale === true;
+
+        // Distinguish gateway reachability (HTTP 200 JSON) from fresh upstream verification.
+        // Never promote a rate-limited or CACHED payload to LIVE.
+        if (rawRateLimited || isStructuredCached || !this.isPayloadVerified(raw)) {
           const upstreamError = this.summarizeUpstreamErrors(raw);
           const now = Date.now();
           this.lastFailureTime = now;
-          this.cooldownUntil = now + this.FAILURE_COOLDOWN_MS;
+          if (rawRateLimited) {
+            this.consecutive429s += 1;
+            const retrySec =
+              typeof raw.retryAfterSeconds === 'number' && raw.retryAfterSeconds > 0
+                ? raw.retryAfterSeconds
+                : null;
+            const hdrRetry = response.headers.get('retry-after');
+            const waitMs = retrySec
+              ? Math.min(this.MAX_BACKOFF_MS, retrySec * 1000)
+              : this.parseRetryAfterMs(hdrRetry, this.consecutive429s);
+            this.cooldownUntil = now + waitMs;
+            this.lastFailureCode = 'RATE_LIMITED';
+            this.persistRateLimitCooldown(this.cooldownUntil, this.consecutive429s, upstreamError);
+            this.tabChannel?.postMessage({
+              type: 'RATE_LIMITED',
+              until: this.cooldownUntil,
+              consecutive429s: this.consecutive429s,
+              message: upstreamError,
+            });
+          } else {
+            this.cooldownUntil = now + this.FAILURE_COOLDOWN_MS;
+            this.lastFailureCode = 'UNAVAILABLE';
+          }
           this.lastFailureState = 'UNAVAILABLE';
           this.lastFailureMessage = upstreamError;
           this.logFailureOnce(upstreamError, requestId);
 
-          if (this.cachedPayload) {
-            return {
-              ...this.cachedPayload,
+          const verifiedIncomingCache = isStructuredCached && this.isPayloadVerified(raw);
+          if (this.cachedPayload || verifiedIncomingCache) {
+            const baseCache = this.cachedPayload || raw;
+            if (!this.cachedPayload && verifiedIncomingCache) {
+              this.cachedPayload = baseCache;
+            }
+            const cachedOut: CyclonePayload = {
+              ...baseCache,
               dataStatus: 'CACHED',
               dataState: 'CACHED',
+              fetchedAt: baseCache.fetchedAt || baseCache.lastSync,
+              stale: true,
+              staleReason: rawRateLimited
+                ? 'rate_limited'
+                : raw.staleReason ?? 'provider_unavailable',
+              retryAfterSeconds: rawRateLimited
+                ? Math.max(1, Math.ceil((this.cooldownUntil - now) / 1000))
+                : null,
+              cooldownUntil: rawRateLimited ? new Date(this.cooldownUntil).toISOString() : null,
+              lastError: rawRateLimited
+                ? { code: 'RATE_LIMITED', httpStatus: 429, message: upstreamError }
+                : raw.lastError ?? { code: 'UNAVAILABLE', message: upstreamError },
             };
+            this.notifyListeners(cachedOut);
+            return cachedOut;
           }
 
           return {
             ...raw,
             dataStatus: 'UNAVAILABLE',
             dataState: 'UNAVAILABLE',
+            verifiedCycloneStatus: 'UNAVAILABLE',
+            stale: false,
+            staleReason: rawRateLimited ? 'rate_limited' : raw.staleReason ?? 'provider_unavailable',
+            retryAfterSeconds: rawRateLimited
+              ? Math.max(1, Math.ceil((this.cooldownUntil - now) / 1000))
+              : raw.retryAfterSeconds ?? null,
+            cooldownUntil: rawRateLimited ? new Date(this.cooldownUntil).toISOString() : raw.cooldownUntil ?? null,
+            lastError: rawRateLimited
+              ? { code: 'RATE_LIMITED', httpStatus: 429, message: upstreamError }
+              : raw.lastError ?? { code: 'UNAVAILABLE', message: upstreamError },
           };
         }
 
+        const fetchedAtMs = Date.now();
         const verifiedPayload: CyclonePayload = {
           ...raw,
+          fetchedAt: raw.fetchedAt || raw.lastSync,
           dataStatus: 'LIVE',
           dataState: 'LIVE',
+          stale: false,
+          staleReason: null,
+          retryAfterSeconds: null,
+          cooldownUntil: null,
+          lastError: null,
         };
 
         this.cachedPayload = verifiedPayload;
-        this.lastFetchTime = Date.now();
+        this.lastFetchTime = fetchedAtMs;
         this.lastFailureTime = 0;
         this.cooldownUntil = 0;
+        this.consecutive429s = 0;
+        this.lastFailureCode = null;
         this.lastFailureState = 'UNAVAILABLE';
         this.lastFailureMessage = '';
         this.lastWarningTime = 0;
 
+        this.persistVerifiedCache(verifiedPayload, fetchedAtMs);
+        this.tabChannel?.postMessage({
+          type: 'VERIFIED_CACHE',
+          payload: verifiedPayload,
+          fetchedAtMs,
+        });
         this.notifyListeners(verifiedPayload);
         return verifiedPayload;
       } catch (error) {
@@ -466,10 +747,23 @@ export class CycloneLiveDataService {
         this.lastFailureTime = now;
         this.cooldownUntil = now + backoffMs;
         this.lastFailureState = failureState;
+        this.lastFailureCode = isAbort && this.cancelReason === 'timeout' ? 'TIMEOUT' : failureCode;
+
+        if (this.lastFailureCode === 'RATE_LIMITED') {
+          this.persistRateLimitCooldown(this.cooldownUntil, this.consecutive429s, this.lastFailureMessage);
+          this.tabChannel?.postMessage({
+            type: 'RATE_LIMITED',
+            until: this.cooldownUntil,
+            consecutive429s: this.consecutive429s,
+            message: this.lastFailureMessage,
+          });
+        }
 
         this.logFailureOnce(this.lastFailureMessage, requestId);
 
-        return this.getFallbackPayload(failureState, this.lastFailureMessage);
+        const fallback = this.getFallbackPayload(failureState, this.lastFailureMessage);
+        this.notifyListeners(fallback);
+        return fallback;
       } finally {
         if (timeoutId) clearTimeout(timeoutId);
         if (this.abortController === controller) {
@@ -620,6 +914,15 @@ export class CycloneLiveDataService {
     if (typeof window !== 'undefined' && this.onlineHandler) {
       window.removeEventListener('online', this.onlineHandler);
       this.onlineHandler = null;
+    }
+
+    if (this.tabChannel) {
+      try {
+        this.tabChannel.close();
+      } catch {
+        // ignore close error
+      }
+      this.tabChannel = null;
     }
 
     this.listeners.clear();
