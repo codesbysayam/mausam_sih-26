@@ -82,10 +82,10 @@
         <div class="mausam-consent-pref-card">
           <div class="mausam-consent-pref-header">
             <label for="mausam-pref-analytics" class="mausam-consent-pref-title" style="cursor: pointer; display: flex; align-items: center; gap: 8px;">
-              <input type="checkbox" id="mausam-pref-analytics" ${analyticsChecked ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #0b72b9;">
+              <input type="checkbox" id="mausam-pref-analytics" ${analyticsChecked ? 'checked' : ''} style="width: 16px; height: 16px; accent-color: #3b82f6;">
               Anonymous Telemetry & Analytics
             </label>
-            <span style="font-size: 11px; color: #94a3b8;">Optional</span>
+            <span style="font-size: 11px; color: #8494ad;">Optional</span>
           </div>
           <p class="mausam-consent-pref-desc">
             Allows anonymous operational error counting and page-view frequency to assist IMD meteorological data reliability. No personal information or exact GPS coords are logged.

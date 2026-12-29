@@ -14,7 +14,14 @@ import {
 } from '../utils/rateLimitGuard';
 
 const OVERPASS_DEFAULT_TTL_MS = 20 * 60 * 1000;
+const OVERPASS_CORS_COOLDOWN_MS = 5 * 60 * 1000;
 const NOMINATIM_DEFAULT_TTL_MS = 30 * 60 * 1000;
+
+let overpassCooldownUntil = 0;
+
+export function resetOverpassCooldownForTest(): void {
+  overpassCooldownUntil = 0;
+}
 
 export async function fetchOverpassSafe(
   overpassQuery: string,
@@ -28,17 +35,44 @@ export async function fetchOverpassSafe(
 
   const throwOnError = Boolean(options?.throwOnError);
 
+  if (Date.now() < overpassCooldownUntil) {
+    if (throwOnError) {
+      throw new Error('Overpass temporarily paused after network/CORS failure.');
+    }
+    return { elements: [] };
+  }
+
   return enqueueRateLimited(
     async () => {
       if (signal?.aborted) {
         throw new DOMException('Aborted', 'AbortError');
       }
-      const res = await fetch('https://overpass-api.de/api/interpreter', {
-        method: 'POST',
-        signal,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: `data=${encodeURIComponent(overpassQuery)}`,
-      });
+      if (Date.now() < overpassCooldownUntil) {
+        if (throwOnError) {
+          throw new Error('Overpass temporarily paused after network/CORS failure.');
+        }
+        return { elements: [] };
+      }
+
+      let res: Response;
+      try {
+        res = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          signal,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: `data=${encodeURIComponent(overpassQuery)}`,
+        });
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') {
+          throw err;
+        }
+        // Browser CORS block or upstream network failure — back off to prevent repeated request storms
+        overpassCooldownUntil = Date.now() + OVERPASS_CORS_COOLDOWN_MS;
+        if (throwOnError) {
+          throw err;
+        }
+        return { elements: [] };
+      }
 
       const text = await res.text();
       if (isRateLimitResponse(res.status, text)) {

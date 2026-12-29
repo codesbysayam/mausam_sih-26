@@ -66,6 +66,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/health",
+      "destination": "/api/system?mode=capabilities"
+    },
+    {
       "source": "/api/system/health",
       "destination": "/api/system?mode=health"
     },

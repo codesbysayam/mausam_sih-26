@@ -1,6 +1,6 @@
 /* ====================================================================
    MAUSAM — The Atmospheric Observatory
-   Cookie & Local Storage Consent Styling (Obsidian × Brass)
+   Cookie & Local Storage Consent Styling (Canonical Navy × Cobalt)
    ==================================================================== */
 
 #mausam-consent-banner {
@@ -9,13 +9,22 @@
   left: 0;
   right: 0;
   z-index: 9999;
-  background-color: #111314;
-  border-top: 1px solid rgba(226, 219, 200, 0.16);
-  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.52);
-  color: #F0EEE7;
+  background-color: var(--mausam-surface-overlay, rgba(13, 20, 34, 0.94));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--mausam-border-strong, rgba(148, 163, 184, 0.22));
+  box-shadow: 0 -10px 28px rgba(2, 6, 16, 0.56);
+  color: var(--mausam-text, #f1f5f9);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   padding: 16px 20px;
-  animation: mausamSlideUp 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  animation: mausamSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mausam-consent-banner {
+    animation: none;
+  }
 }
 
 @keyframes mausamSlideUp {
@@ -49,13 +58,13 @@
 .mausam-consent-text {
   font-size: 13px;
   line-height: 1.5;
-  color: #C1BFB5;
+  color: var(--mausam-text-secondary, #b4c0d4);
   margin: 0;
   flex: 1;
 }
 
 .mausam-consent-text strong {
-  color: #F0EEE7;
+  color: var(--mausam-text, #f1f5f9);
   font-weight: 600;
 }
 
@@ -70,8 +79,9 @@
 .mausam-consent-btn {
   font-size: 12px;
   font-weight: 600;
-  padding: 8px 16px;
-  border-radius: 7px;
+  padding: 9px 16px;
+  min-height: 36px;
+  border-radius: var(--mausam-radius-control, 10px);
   cursor: pointer;
   border: 1px solid transparent;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
@@ -79,40 +89,42 @@
 }
 
 .mausam-consent-btn-primary {
-  background-color: #C5A46D;
-  color: #0B0C0D;
-  border-color: #E0C18A;
+  background-color: var(--mausam-accent-strong, #2563eb);
+  color: var(--mausam-on-accent, #ffffff);
+  border-color: var(--mausam-accent-hover, #3b82f6);
 }
 
 .mausam-consent-btn-primary:hover {
-  background-color: #E0C18A;
+  background-color: var(--mausam-accent-hover, #3b82f6);
+  border-color: var(--mausam-accent, #5b9cff);
 }
 
 .mausam-consent-btn-secondary {
-  background-color: #202424;
-  color: #C1BFB5;
-  border-color: rgba(226, 219, 200, 0.16);
+  background-color: var(--mausam-surface-2, #111c2d);
+  color: var(--mausam-text-secondary, #b4c0d4);
+  border-color: var(--mausam-border-strong, rgba(148, 163, 184, 0.24));
 }
 
 .mausam-consent-btn-secondary:hover {
-  background-color: #292E2D;
-  color: #F0EEE7;
+  background-color: var(--mausam-surface-3, #17243a);
+  color: var(--mausam-text, #f1f5f9);
+  border-color: rgba(148, 163, 184, 0.36);
 }
 
 .mausam-consent-btn-text {
   background-color: transparent;
-  color: #C5A46D;
+  color: var(--mausam-accent, #5b9cff);
   border-color: transparent;
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 3px;
 }
 
 .mausam-consent-btn-text:hover {
-  color: #E0C18A;
+  color: #93c5fd;
 }
 
 .mausam-consent-btn:focus-visible {
-  outline: 2px solid #E0C18A;
+  outline: 2px solid var(--mausam-accent, #5b9cff);
   outline-offset: 2px;
 }
 
@@ -121,46 +133,47 @@
   position: fixed;
   inset: 0;
   z-index: 10000;
-  background-color: rgba(7, 8, 9, 0.84);
+  background-color: rgba(2, 6, 16, 0.82);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 
 .mausam-consent-modal {
-  background-color: #191C1D;
-  border: 1px solid rgba(226, 219, 200, 0.18);
-  border-radius: 11px;
+  background-color: var(--mausam-surface-1, #0d1422);
+  border: 1px solid var(--mausam-border-strong, rgba(148, 163, 184, 0.24));
+  border-radius: var(--mausam-radius-panel, 14px);
   width: 100%;
   max-width: 540px;
   max-height: 90vh;
   overflow-y: auto;
-  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.62);
+  box-shadow: var(--mausam-shadow-dialog, 0 22px 56px rgba(2, 6, 16, 0.64));
   padding: 24px;
-  color: #F0EEE7;
+  color: var(--mausam-text, #f1f5f9);
 }
 
 .mausam-consent-modal h2 {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 18px;
   font-weight: 700;
-  color: #F0EEE7;
+  color: var(--mausam-text, #f1f5f9);
   margin: 0 0 8px 0;
 }
 
 .mausam-consent-modal p.desc {
   font-size: 13px;
-  color: #898B83;
+  color: var(--mausam-text-muted, #8494ad);
   margin: 0 0 20px 0;
   line-height: 1.5;
 }
 
 .mausam-consent-pref-card {
-  background-color: #111314;
-  border: 1px solid rgba(226, 219, 200, 0.13);
-  border-radius: 7px;
+  background-color: var(--mausam-surface-inset, #0a101c);
+  border: 1px solid var(--mausam-border, rgba(148, 163, 184, 0.14));
+  border-radius: var(--mausam-radius-sm, 8px);
   padding: 14px 16px;
   margin-bottom: 12px;
 }
@@ -175,15 +188,15 @@
 .mausam-consent-pref-title {
   font-size: 14px;
   font-weight: 600;
-  color: #F0EEE7;
+  color: var(--mausam-text, #f1f5f9);
 }
 
 .mausam-consent-badge-required {
   font-size: 10px;
   font-weight: 700;
-  color: #C5A46D;
-  background-color: rgba(197, 164, 109, 0.16);
-  border: 1px solid rgba(197, 164, 109, 0.34);
+  color: var(--mausam-accent, #5b9cff);
+  background-color: var(--mausam-accent-soft, rgba(91, 156, 255, 0.14));
+  border: 1px solid var(--mausam-border-active, rgba(91, 156, 255, 0.42));
   padding: 2px 8px;
   border-radius: 4px;
   text-transform: uppercase;
@@ -192,7 +205,7 @@
 
 .mausam-consent-pref-desc {
   font-size: 12px;
-  color: #898B83;
+  color: var(--mausam-text-muted, #8494ad);
   margin: 0;
   line-height: 1.5;
 }
@@ -203,5 +216,5 @@
   gap: 10px;
   margin-top: 24px;
   padding-top: 16px;
-  border-top: 1px solid rgba(226, 219, 200, 0.13);
+  border-top: 1px solid var(--mausam-border, rgba(148, 163, 184, 0.14));
 }

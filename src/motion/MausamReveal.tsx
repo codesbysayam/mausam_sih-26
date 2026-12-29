@@ -170,23 +170,25 @@ export function MausamMaskHeadline({
   return (
     <Tag className={className} style={style} aria-label={text}>
       {words.map((word, idx) => (
-        <span
-          key={`${word}-${idx}`}
-          className="inline-block overflow-hidden align-bottom mr-[0.26em] last:mr-0 pb-[0.06em]"
-          aria-hidden="true"
-        >
-          <motion.span
-            className="inline-block"
-            initial={{ y: '108%', opacity: 0.01 }}
-            animate={{ y: '0%', opacity: 1 }}
-            transition={{
-              duration: MAUSAM_MOTION.duration.reveal * Math.max(0.55, durationScale || 1),
-              delay: delay + idx * MAUSAM_MOTION.stagger.tight,
-              ease: MAUSAM_MOTION.ease.out,
-            }}
+        <span key={`${word}-${idx}`}>
+          <span
+            className="inline-block overflow-hidden align-bottom pb-[0.06em]"
+            aria-hidden="true"
           >
-            {word}
-          </motion.span>
+            <motion.span
+              className="inline-block"
+              initial={{ y: '108%', opacity: 0.01 }}
+              animate={{ y: '0%', opacity: 1 }}
+              transition={{
+                duration: MAUSAM_MOTION.duration.reveal * Math.max(0.55, durationScale || 1),
+                delay: delay + idx * MAUSAM_MOTION.stagger.tight,
+                ease: MAUSAM_MOTION.ease.out,
+              }}
+            >
+              {word}
+            </motion.span>
+          </span>
+          {idx < words.length - 1 ? <span aria-hidden="true"> </span> : null}
         </span>
       ))}
     </Tag>

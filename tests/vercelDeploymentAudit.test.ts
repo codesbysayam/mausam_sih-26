@@ -46,6 +46,11 @@ describe('Vercel deployment & ESM serverless contract audit', () => {
 
     assert.ok(
       rewrites.some(
+        (r) => r.source === '/api/health' && r.destination === '/api/system?mode=capabilities'
+      )
+    );
+    assert.ok(
+      rewrites.some(
         (r) => r.source === '/api/system/capabilities' && r.destination === '/api/system?mode=capabilities'
       )
     );
@@ -79,5 +84,42 @@ describe('Vercel deployment & ESM serverless contract audit', () => {
     assert.ok(cpcbSrc.includes('isWithinIndiaBounds'));
     assert.ok(cpcbSrc.includes('res.status === 404'));
     assert.ok(cpcbSrc.includes('cpcbEndpointCooldownUntil'));
+  });
+
+  it('backs off Overpass after CORS/network failure and preserves spaces in MausamMaskHeadline', async () => {
+    const { fetchOverpassSafe, resetOverpassCooldownForTest } = await import(
+      '../src/services/rateSafeGeo'
+    );
+    resetOverpassCooldownForTest();
+
+    const originalFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new TypeError('Failed to fetch');
+    }) as typeof fetch;
+
+    try {
+      const first = await fetchOverpassSafe('[out:json];node(0);out;', 'test_cors_key_1');
+      const second = await fetchOverpassSafe('[out:json];node(0);out;', 'test_cors_key_2');
+      assert.deepEqual(first, { elements: [] });
+      assert.deepEqual(second, { elements: [] });
+      assert.equal(calls, 1);
+
+      await assert.rejects(
+        () =>
+          fetchOverpassSafe('[out:json];node(0);out;', 'test_cors_key_3', undefined, 1000, {
+            throwOnError: true,
+          }),
+        /paused after network\/CORS failure/i
+      );
+      assert.equal(calls, 1);
+    } finally {
+      globalThis.fetch = originalFetch;
+      resetOverpassCooldownForTest();
+    }
+
+    const revealSrc = fs.readFileSync(path.join(ROOT, 'src/motion/MausamReveal.tsx'), 'utf8');
+    assert.ok(revealSrc.includes("idx < words.length - 1 ? <span aria-hidden=\"true\"> </span> : null"));
   });
 });
