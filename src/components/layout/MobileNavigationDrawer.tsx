@@ -27,10 +27,9 @@ import {
   Tv,
   MapPin,
   Sparkles,
-  Sun,
-  Moon,
   LineChart,
 } from 'lucide-react';
+import { ThemeSelector } from '../common/ThemeSelector';
 import type { MainNavTab } from './MainNavigation';
 import { useExperience, type DisplayProfile, type ExperienceMode } from '../../context/ExperienceContext';
 import { triggerHaptic } from '../../utils/haptics';
@@ -78,8 +77,6 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
   const {
     mode,
     setMode,
-    surfaceTheme,
-    setSurfaceTheme,
     displayProfile,
     setDisplayProfile,
   } = useExperience();
@@ -319,37 +316,12 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
           </nav>
         </div>
 
-        {/* Footer: Surface Theme Toggle */}
-        <div className="px-4 py-3 border-t border-[var(--m-border)] bg-[var(--m-surface-inset)] flex items-center justify-between gap-2 shrink-0">
-          <span className="text-xs font-medium text-[var(--m-text-secondary)]">Surface Theme</span>
-          <div className="inline-flex rounded-lg border border-[var(--m-border)] p-0.5 bg-[var(--m-surface-2)]">
-            <button
-              type="button"
-              onClick={() => setSurfaceTheme('paper')}
-              aria-pressed={surfaceTheme === 'paper'}
-              className={`min-h-[36px] px-2.5 rounded-md text-xs font-semibold flex items-center gap-1 cursor-pointer ${
-                surfaceTheme === 'paper'
-                  ? 'bg-[var(--m-accent)] text-[#090A0F]'
-                  : 'text-[var(--m-text-secondary)]'
-              }`}
-            >
-              <Sun className="w-3.5 h-3.5" />
-              Light
-            </button>
-            <button
-              type="button"
-              onClick={() => setSurfaceTheme('dark')}
-              aria-pressed={surfaceTheme === 'dark'}
-              className={`min-h-[36px] px-2.5 rounded-md text-xs font-semibold flex items-center gap-1 cursor-pointer ${
-                surfaceTheme === 'dark'
-                  ? 'bg-[var(--m-accent)] text-[#090A0F]'
-                  : 'text-[var(--m-text-secondary)]'
-              }`}
-            >
-              <Moon className="w-3.5 h-3.5" />
-              Dark
-            </button>
-          </div>
+        {/* Footer: Three-Mode Theme Selector */}
+        <div className="px-4 py-3 border-t border-[var(--m-border)] bg-[var(--m-surface-inset)] flex flex-col gap-2 shrink-0">
+          <span className="text-[11px] font-mono uppercase tracking-wider font-semibold text-[var(--m-text-muted)]">
+            Display Theme
+          </span>
+          <ThemeSelector variant="segmented" />
         </div>
       </aside>
     </div>

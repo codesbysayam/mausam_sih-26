@@ -17,8 +17,15 @@ import {
   type CustomOverlayScaleMap,
 } from '../utils/overlayColorScales';
 
+import {
+  cycleSurfaceTheme as nextSurfaceTheme,
+  normalizeSurfaceTheme,
+  SURFACE_THEME_STORAGE_KEY,
+  type SurfaceTheme,
+} from '../utils/themePreference';
+
+export type { SurfaceTheme };
 export type ExperienceMode = 'explore' | 'analyze' | 'classic';
-export type SurfaceTheme = 'paper' | 'dark';
 export type DisplayProfile = 'standard' | 'projector' | 'tv';
 export type ForecastModelId = 'open-meteo' | 'ecmwf' | 'gfs';
 export type ForecastSourceKey =
@@ -413,6 +420,7 @@ interface ExperienceContextValue {
   setMode: (mode: ExperienceMode) => void;
   surfaceTheme: SurfaceTheme;
   setSurfaceTheme: (theme: SurfaceTheme) => void;
+  cycleSurfaceTheme: () => void;
   displayProfile: DisplayProfile;
   setDisplayProfile: (profile: DisplayProfile) => void;
   isPresentationMode: boolean;
@@ -476,7 +484,7 @@ interface ExperienceContextValue {
 }
 
 const GUIDE_DISMISSED_KEY = 'mausam_observatory_guide_dismissed_v2';
-const SURFACE_THEME_KEY = 'mausam_surface_theme_v3';
+const SURFACE_THEME_KEY = SURFACE_THEME_STORAGE_KEY;
 const DISPLAY_PROFILE_KEY = 'mausam_display_profile_v1';
 const FORECAST_MODEL_KEY = 'mausam_forecast_model_v1';
 
@@ -489,8 +497,7 @@ function detectInitialReducedMotion(): boolean {
 
 function readInitialSurfaceTheme(): SurfaceTheme {
   const saved = safeStorageGet('local', SURFACE_THEME_KEY);
-  if (saved === 'dark' || saved === 'paper') return saved;
-  return 'dark';
+  return normalizeSurfaceTheme(saved);
 }
 
 function readInitialDisplayProfile(): DisplayProfile {
@@ -551,8 +558,17 @@ export const ExperienceProvider: React.FC<{
   }, []);
 
   const setSurfaceTheme = useCallback((nextTheme: SurfaceTheme) => {
-    setSurfaceThemeState(nextTheme);
-    safeStorageSet('local', SURFACE_THEME_KEY, nextTheme);
+    const normalized = normalizeSurfaceTheme(nextTheme);
+    setSurfaceThemeState(normalized);
+    safeStorageSet('local', SURFACE_THEME_KEY, normalized);
+  }, []);
+
+  const cycleSurfaceTheme = useCallback(() => {
+    setSurfaceThemeState((prev) => {
+      const next = nextSurfaceTheme(prev);
+      safeStorageSet('local', SURFACE_THEME_KEY, next);
+      return next;
+    });
   }, []);
 
   const setDisplayProfile = useCallback((nextProfile: DisplayProfile) => {
@@ -704,6 +720,7 @@ export const ExperienceProvider: React.FC<{
       setMode,
       surfaceTheme,
       setSurfaceTheme,
+      cycleSurfaceTheme,
       displayProfile,
       setDisplayProfile,
       isPresentationMode,
@@ -770,6 +787,7 @@ export const ExperienceProvider: React.FC<{
       setMode,
       surfaceTheme,
       setSurfaceTheme,
+      cycleSurfaceTheme,
       displayProfile,
       setDisplayProfile,
       isPresentationMode,

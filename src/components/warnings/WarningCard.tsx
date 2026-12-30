@@ -23,30 +23,40 @@ export const WarningCard: React.FC<WarningCardProps> = ({
       case 'red':
         return {
           border: 'border-[var(--m-danger)]/45',
+          cardClass: 'mausam-warning-card--severe',
+          dotClass: 'mausam-warning-dot mausam-warning-dot--severe',
           badge: 'bg-[var(--m-danger-soft)] text-[var(--m-danger)] border-[var(--m-danger)]/40',
           label: 'RED ALERT',
         };
       case 'orange':
         return {
           border: 'border-[var(--m-alert)]/45',
+          cardClass: 'mausam-warning-card--alert',
+          dotClass: 'mausam-warning-dot mausam-warning-dot--alert',
           badge: 'bg-[var(--m-alert-soft)] text-[var(--m-alert)] border-[var(--m-alert)]/40',
           label: 'ORANGE ALERT',
         };
       case 'yellow':
         return {
           border: 'border-[var(--m-watch)]/45',
+          cardClass: 'mausam-warning-card--watch',
+          dotClass: null,
           badge: 'bg-[var(--m-watch-soft)] text-[var(--m-watch)] border-[var(--m-watch)]/40',
           label: 'YELLOW WATCH',
         };
       case 'purple':
         return {
           border: 'border-[var(--m-accent)]/45',
+          cardClass: '',
+          dotClass: null,
           badge: 'bg-[var(--m-accent-soft)] text-[var(--m-accent)] border-[var(--m-accent)]/40',
           label: 'ADVISORY',
         };
       default:
         return {
           border: 'border-[var(--m-ok)]/40',
+          cardClass: '',
+          dotClass: null,
           badge: 'bg-[var(--m-ok-soft)] text-[var(--m-ok)] border-[var(--m-ok)]/35',
           label: 'GREEN CODE',
         };
@@ -68,7 +78,8 @@ export const WarningCard: React.FC<WarningCardProps> = ({
   return (
     <article
       id={`warning-card-${warning.id}`}
-      className={`m-panel p-5 flex flex-col min-w-0 h-full transition-colors hover:border-[var(--m-border-strong)] ${theme.border}`}
+      data-severity={warning.severity}
+      className={`m-panel p-5 flex flex-col min-w-0 h-full transition-colors hover:border-[var(--m-border-strong)] ${theme.border} ${theme.cardClass}`}
     >
       <header className="flex items-start justify-between gap-3 pb-3 border-b border-[var(--m-border)]">
         <div className="min-w-0 flex-1">
@@ -90,9 +101,10 @@ export const WarningCard: React.FC<WarningCardProps> = ({
         </div>
 
         <span
-          className={`px-2 py-0.5 rounded border font-mono text-[10px] font-bold uppercase tracking-wider shrink-0 whitespace-nowrap ${theme.badge}`}
+          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded border font-mono text-[10px] font-bold uppercase tracking-wider shrink-0 whitespace-nowrap ${theme.badge}`}
         >
-          {theme.label}
+          {theme.dotClass && <span className={theme.dotClass} aria-hidden="true" />}
+          <span>{theme.label}</span>
         </span>
       </header>
 

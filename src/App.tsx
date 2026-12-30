@@ -17,6 +17,10 @@ import { FloatingBrandBar } from './components/experience/FloatingBrandBar';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ObservatoryErrorBoundary, StartupTimeoutWatcher } from './components/mausam/StartupGuard';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import {
+  applySurfaceThemeToDocument,
+  resolveActiveDataTheme,
+} from './utils/themePreference';
 import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { useAlertAudio } from './hooks/useAlertAudio';
 import { useTvSpatialNavigation } from './hooks/useTvSpatialNavigation';
@@ -171,22 +175,12 @@ export default function App() {
   );
 
   // Sync active mode theme to documentElement & theme-color meta:
-  // Explore -> dark-workspace (3D atmospheric stage)
-  // Analyze & Classic -> Observatory dark default (or user-selected paper theme)
-  const activeTheme = mode === 'explore' ? 'dark-workspace' : surfaceTheme;
+  // Selecting Classic Paper or High-Contrast applies across all workspaces (Explore, Analyze & Classic);
+  // Dark Atmospheric uses dark-workspace on Explore and dark observatory chrome on Analyze/Classic.
+  const activeTheme = resolveActiveDataTheme(mode, surfaceTheme);
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.documentElement.setAttribute('data-theme', activeTheme);
-    const isDarkSurface = activeTheme === 'dark' || activeTheme === 'dark-workspace';
-    document.documentElement.classList.toggle('dark', isDarkSurface);
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute(
-        'content',
-        activeTheme === 'paper' ? '#F1F0EA' : '#090A0F'
-      );
-    }
-  }, [activeTheme]);
+    applySurfaceThemeToDocument(activeTheme, surfaceTheme);
+  }, [activeTheme, surfaceTheme]);
 
   // If landing directly on a deep sub-route (e.g. /forecast or /radar), synchronize initial mode cleanly
   useEffect(() => {
@@ -455,9 +449,9 @@ export default function App() {
     <div
       role="status"
       aria-live="polite"
-      className="min-h-[70dvh] w-full flex flex-col items-center justify-center gap-3 bg-[#05080F] text-[#94A3B8]"
+      className="min-h-[70dvh] w-full flex flex-col items-center justify-center gap-3 bg-[var(--m-canvas)] text-[var(--m-text-secondary)]"
     >
-      <div className="w-7 h-7 rounded-full border-2 border-[#3B82F6]/25 border-t-[#3B82F6] animate-spin" />
+      <div className="w-7 h-7 rounded-full border-2 border-[var(--m-accent)]/25 border-t-[var(--m-accent)] animate-spin" />
       <span className="text-xs font-mono tracking-wider uppercase">Loading workspace…</span>
     </div>
   );

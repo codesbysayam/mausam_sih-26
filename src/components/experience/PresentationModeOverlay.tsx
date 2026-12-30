@@ -21,6 +21,7 @@ import {
   Map as MapIcon,
   Sun,
   Moon,
+  Contrast,
   Clock,
   MapPin,
   RefreshCw,
@@ -55,7 +56,7 @@ export const PresentationModeOverlay: React.FC<PresentationModeOverlayProps> = (
     displayProfile,
     setDisplayProfile,
     surfaceTheme,
-    setSurfaceTheme,
+    cycleSurfaceTheme,
     isPresentationMode,
     isTvMode,
   } = useExperience();
@@ -136,7 +137,7 @@ export const PresentationModeOverlay: React.FC<PresentationModeOverlayProps> = (
             type="button"
             data-tv-focusable="true"
             onClick={() => setBoardCollapsedToMap(false)}
-            className="min-h-[44px] px-3.5 rounded-xl bg-[var(--m-accent)] text-[#090A0F] text-xs font-bold cursor-pointer m-focus-ring whitespace-nowrap"
+            className="min-h-[44px] px-3.5 rounded-xl bg-[var(--m-accent)] text-[var(--m-on-accent)] text-xs font-bold cursor-pointer m-focus-ring whitespace-nowrap"
           >
             Open Briefing Board
           </button>
@@ -183,7 +184,7 @@ export const PresentationModeOverlay: React.FC<PresentationModeOverlayProps> = (
       <header className="w-full border-b-2 border-[var(--m-border)] bg-[var(--m-surface-inset)] px-[var(--page-gutter)] py-4 shrink-0">
         <div className="page-container-wide flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            <div className="px-3 py-1.5 rounded-lg bg-[var(--m-accent)] text-[#090A0F] font-display font-extrabold tracking-tight text-lg shrink-0">
+            <div className="px-3 py-1.5 rounded-lg bg-[var(--m-accent)] text-[var(--m-on-accent)] font-display font-extrabold tracking-tight text-lg shrink-0">
               MAUSAM
             </div>
             <div className="min-w-0">
@@ -215,7 +216,7 @@ export const PresentationModeOverlay: React.FC<PresentationModeOverlayProps> = (
                 setBoardCollapsedToMap(true);
                 onOpenMapView();
               }}
-              className="min-h-[48px] px-4 rounded-xl bg-[var(--m-accent)] text-[#090A0F] text-sm font-bold inline-flex items-center gap-2 cursor-pointer m-focus-ring whitespace-nowrap"
+              className="min-h-[48px] px-4 rounded-xl bg-[var(--m-accent)] text-[var(--m-on-accent)] text-sm font-bold inline-flex items-center gap-2 cursor-pointer m-focus-ring whitespace-nowrap"
             >
               <MapIcon className="w-4 h-4" />
               Live Weather Map
@@ -235,12 +236,22 @@ export const PresentationModeOverlay: React.FC<PresentationModeOverlayProps> = (
             <button
               type="button"
               data-tv-focusable="true"
-              onClick={() => setSurfaceTheme(surfaceTheme === 'dark' ? 'paper' : 'dark')}
+              onClick={cycleSurfaceTheme}
               className="min-h-[48px] px-3.5 rounded-xl bg-[var(--m-surface-2)] border border-[var(--m-border-strong)] text-sm font-semibold inline-flex items-center gap-2 cursor-pointer m-focus-ring whitespace-nowrap"
-              aria-label="Toggle high-contrast light or dark theme"
+              aria-label={`Cycle theme mode (current: ${surfaceTheme})`}
             >
-              {surfaceTheme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              {surfaceTheme === 'dark' ? 'Light Board' : 'Dark Board'}
+              {surfaceTheme === 'paper' ? (
+                <Sun className="w-4 h-4" />
+              ) : surfaceTheme === 'high-contrast' ? (
+                <Contrast className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+              {surfaceTheme === 'paper'
+                ? 'Classic Paper'
+                : surfaceTheme === 'high-contrast'
+                ? 'High-Contrast'
+                : 'Dark Atmospheric'}
             </button>
 
             <button

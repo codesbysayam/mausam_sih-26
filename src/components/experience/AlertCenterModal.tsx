@@ -24,6 +24,8 @@ interface AlertCenterModalProps {
 
 function getSeverityVisual(severity?: string): {
   badgeClass: string;
+  cardClass: string;
+  dotClass: string | null;
   label: string;
   Icon: typeof AlertTriangle;
 } {
@@ -31,6 +33,8 @@ function getSeverityVisual(severity?: string): {
   if (s.includes('extreme') || s.includes('severe') || s.includes('red') || s.includes('danger')) {
     return {
       badgeClass: 'bg-[var(--mausam-danger-soft)] border-[var(--mausam-danger)]/40 text-[var(--mausam-danger)]',
+      cardClass: 'mausam-warning-card--severe',
+      dotClass: 'mausam-warning-dot mausam-warning-dot--severe',
       label: severity || 'Severe',
       Icon: ShieldAlert,
     };
@@ -38,6 +42,8 @@ function getSeverityVisual(severity?: string): {
   if (s.includes('orange') || s.includes('warning') || s.includes('alert') || s.includes('high')) {
     return {
       badgeClass: 'bg-[var(--mausam-alert-soft)] border-[var(--mausam-alert)]/40 text-[var(--mausam-alert)]',
+      cardClass: 'mausam-warning-card--alert',
+      dotClass: 'mausam-warning-dot mausam-warning-dot--alert',
       label: severity || 'Alert',
       Icon: AlertTriangle,
     };
@@ -45,12 +51,16 @@ function getSeverityVisual(severity?: string): {
   if (s.includes('yellow') || s.includes('watch') || s.includes('moderate') || s.includes('advisory')) {
     return {
       badgeClass: 'bg-[var(--mausam-warning-soft)] border-[var(--mausam-warning)]/40 text-[var(--mausam-warning)]',
+      cardClass: 'mausam-warning-card--watch',
+      dotClass: null,
       label: severity || 'Watch',
       Icon: AlertTriangle,
     };
   }
   return {
     badgeClass: 'bg-[var(--mausam-accent-soft)] border-[var(--mausam-border-active)] text-[var(--mausam-accent)]',
+    cardClass: '',
+    dotClass: null,
     label: severity || 'Notice',
     Icon: Info,
   };
@@ -177,13 +187,14 @@ export const AlertCenterModal: React.FC<AlertCenterModalProps> = ({
               return (
                 <div
                   key={alert.id}
-                  className="rounded-xl bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] p-3.5 text-xs flex flex-col gap-1.5"
+                  className={`rounded-xl bg-[var(--mausam-surface-inset)] border border-[var(--mausam-border)] p-3.5 text-xs flex flex-col gap-1.5 ${sev.cardClass}`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span className="font-semibold text-[var(--mausam-text)]">{alert.title}</span>
                     <span
-                      className={`inline-flex items-center gap-1 text-[10px] font-mono font-semibold uppercase px-1.5 py-0.5 rounded border shrink-0 ${sev.badgeClass}`}
+                      className={`inline-flex items-center gap-1.5 text-[10px] font-mono font-semibold uppercase px-1.5 py-0.5 rounded border shrink-0 ${sev.badgeClass}`}
                     >
+                      {sev.dotClass && <span className={sev.dotClass} aria-hidden="true" />}
                       <SevIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
                       <span>{sev.label}</span>
                     </span>

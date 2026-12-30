@@ -61,7 +61,7 @@ export function renderStartupRecoveryMessage(reason?: string): void {
     statusEl.textContent =
       reason ||
       'Observatory startup timed out after 12 seconds. Clear cached bundles and reload to recover.';
-    statusEl.style.color = '#F0EEE7';
+    statusEl.style.color = '#F1F5F9';
   }
   if (actionsEl && actionsEl.childElementCount === 0) {
     actionsEl.style.display = 'flex';
@@ -70,7 +70,7 @@ export function renderStartupRecoveryMessage(reason?: string): void {
     clearBtn.id = 'mausam-boot-clear-cache-btn';
     clearBtn.textContent = 'Clear Cache & Reload';
     clearBtn.style.cssText =
-      'min-height:42px;padding:10px 18px;border-radius:8px;border:none;background:#3B82F6;color:#090A0F;font-weight:700;font-size:12px;cursor:pointer;';
+      'min-height:42px;padding:10px 18px;border-radius:8px;border:none;background:#2563EB;color:#FFFFFF;font-weight:700;font-size:12px;cursor:pointer;';
     clearBtn.onclick = () => {
       void clearObservatoryCacheAndReload();
     };

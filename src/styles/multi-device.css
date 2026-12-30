@@ -314,6 +314,16 @@ html.presentation-mode[data-theme="light"] {
   --m-border-strong: rgba(15, 20, 18, 0.48);
 }
 
+html.presentation-mode[data-theme="high-contrast"] {
+  --m-canvas: #000000;
+  --m-text-primary: #ffffff;
+  --m-text-secondary: #f1f5f9;
+  --m-text-muted: #d4d4d8;
+  --m-border: #ffffff;
+  --m-border-strong: #ffffff;
+  --m-focus: #facc15;
+}
+
 html.presentation-mode .nonessential-controls,
 html.presentation-mode .secondary-footer-links {
   display: none !important;
@@ -365,6 +375,16 @@ html.tv-mode[data-theme="dark-workspace"] {
   --m-text-muted: #bfc2ba;
   --m-border: rgba(240, 238, 231, 0.28);
   --m-border-strong: rgba(240, 238, 231, 0.5);
+}
+
+html.tv-mode[data-theme="high-contrast"] {
+  --m-canvas: #000000;
+  --m-text-primary: #ffffff;
+  --m-text-secondary: #f1f5f9;
+  --m-text-muted: #d4d4d8;
+  --m-border: #ffffff;
+  --m-border-strong: #ffffff;
+  --m-focus: #facc15;
 }
 
 html.tv-mode button,

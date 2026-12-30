@@ -41,19 +41,58 @@
 
     <!-- Stylesheets are imported once through src/main.tsx -->
 
+    <!-- Pre-paint theme bootstrap (prevents flash across Dark Atmospheric, Classic Paper, and High-Contrast) -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('mausam_surface_theme_v3');
+          var theme = saved === 'paper' || saved === 'light'
+            ? 'paper'
+            : (saved === 'high-contrast' || saved === 'contrast' ? 'high-contrast' : 'dark');
+          var root = document.documentElement;
+          root.setAttribute('data-theme', theme === 'dark' ? 'dark-workspace' : theme);
+          root.setAttribute('data-surface-theme', theme);
+          root.classList.toggle('dark', theme !== 'paper');
+          root.classList.toggle('high-contrast', theme === 'high-contrast');
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', theme === 'paper' ? '#F5F7FB' : (theme === 'high-contrast' ? '#000000' : '#070B14'));
+          }
+        } catch (e) {}
+      })();
+    </script>
+
     <!-- Critical Atmospheric Observatory Shell (Zero Flash) -->
     <style>
       :root {
         color-scheme: dark light;
       }
       html, body {
-        background-color: #04070D;
-        color: #F8FAFC;
+        background-color: #070B14;
+        color: #F1F5F9;
         margin: 0;
         padding: 0;
         min-height: 100dvh;
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
         -webkit-font-smoothing: antialiased;
+      }
+      html[data-surface-theme="paper"],
+      html[data-surface-theme="paper"] body {
+        background-color: #F5F7FB;
+        color: #0F172A;
+      }
+      html[data-surface-theme="high-contrast"],
+      html[data-surface-theme="high-contrast"] body {
+        background-color: #000000;
+        color: #FFFFFF;
+      }
+      html[data-surface-theme="paper"] #mausam-boot-loader {
+        background-color: #F5F7FB !important;
+        color: #0F172A !important;
+      }
+      html[data-surface-theme="high-contrast"] #mausam-boot-loader {
+        background-color: #000000 !important;
+        color: #FFFFFF !important;
       }
       .skip-link {
         position: absolute !important;

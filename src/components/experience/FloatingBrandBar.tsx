@@ -19,8 +19,6 @@ import {
   Layers,
   X,
   WifiOff,
-  Sun,
-  Moon,
   Menu,
   Monitor,
   Presentation,
@@ -46,6 +44,7 @@ import {
   useExperience,
 } from '../../context/ExperienceContext';
 import { PWAInstallButton } from '../common/PWAInstallButton';
+import { ThemeSelector } from '../common/ThemeSelector';
 import { AnimatePresence, motion } from 'motion/react';
 import { MOTION_DURATION, MOTION_EASE, MOTION_SPRING } from '../../motion';
 
@@ -74,8 +73,6 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
 }) => {
   const {
     mode,
-    surfaceTheme,
-    setSurfaceTheme,
     displayProfile,
     setDisplayProfile,
     rendererMode,
@@ -711,6 +708,8 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                 <span className="text-[#60A5FA] whitespace-nowrap">Ask MAUSAM</span>
               </button>
 
+              <ThemeSelector variant="popover" isExplore />
+
               <div ref={settingsRef} className="relative shrink-0">
                 <button
                   ref={settingsTriggerRef}
@@ -759,6 +758,12 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                         >
                           <X className="w-4 h-4" />
                         </button>
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-[11px] font-mono text-[var(--m-text-muted)] uppercase tracking-wider font-semibold">
+                          Display Theme
+                        </span>
+                        <ThemeSelector variant="segmented" />
                       </div>
                       <div className="flex flex-col gap-1.5">
                         <span className="text-[11px] font-mono text-[var(--m-text-muted)] uppercase tracking-wider font-semibold">
@@ -1201,6 +1206,8 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
             <span className="text-[#60A5FA] whitespace-nowrap">Ask MAUSAM</span>
           </button>
 
+          <ThemeSelector variant="popover" />
+
           <PWAInstallButton isExplore={false} />
 
           {/* Render & Accessibility Settings Popover (includes Projector / Smart TV modes) */}
@@ -1243,39 +1250,12 @@ export const FloatingBrandBar: React.FC<FloatingBrandBarProps> = ({
                     </button>
                   </div>
 
-                  {/* Workspace Surface Theme Switcher (Observatory Dark default vs Warm Paper) */}
+                  {/* Display Theme Switcher (Dark Atmospheric / Classic Paper / High-Contrast) */}
                   <div className="flex flex-col gap-1.5">
                     <span className="text-[11px] font-mono text-[var(--m-text-muted)] uppercase tracking-wider font-semibold">
-                      Workspace Surface Theme
+                      Display Theme
                     </span>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setSurfaceTheme('dark')}
-                        aria-pressed={surfaceTheme === 'dark'}
-                        className={`min-h-[36px] px-2.5 rounded-lg font-medium border flex items-center justify-center gap-1.5 cursor-pointer m-focus-ring ${
-                          surfaceTheme === 'dark'
-                            ? 'bg-[var(--m-accent-soft)] border-[var(--m-accent)] text-[var(--m-text-primary)] font-semibold'
-                            : 'bg-[var(--m-surface-2)] border-[var(--m-border)] text-[var(--m-text-secondary)] hover:border-[var(--m-border-strong)]'
-                        }`}
-                      >
-                        <Moon className="w-3.5 h-3.5" />
-                        <span>Observatory Dark</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSurfaceTheme('paper')}
-                        aria-pressed={surfaceTheme === 'paper'}
-                        className={`min-h-[36px] px-2.5 rounded-lg font-medium border flex items-center justify-center gap-1.5 cursor-pointer m-focus-ring ${
-                          surfaceTheme === 'paper'
-                            ? 'bg-[var(--m-accent-soft)] border-[var(--m-accent)] text-[var(--m-text-primary)] font-semibold'
-                            : 'bg-[var(--m-surface-2)] border-[var(--m-border)] text-[var(--m-text-secondary)] hover:border-[var(--m-border-strong)]'
-                        }`}
-                      >
-                        <Sun className="w-3.5 h-3.5" />
-                        <span>Warm Paper</span>
-                      </button>
-                    </div>
+                    <ThemeSelector variant="segmented" />
                   </div>
 
                   {/* Screen & Display Profile: Standard / Projector / Smart TV */}

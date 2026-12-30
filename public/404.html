@@ -10,8 +10,8 @@
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background-color: #0B0C0D;
-      color: #F0EEE7;
+      background-color: #070B14;
+      color: #F1F5F9;
       font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       min-height: 100vh;
       display: flex;
@@ -20,22 +20,22 @@
       padding: 20px;
     }
     .card {
-      background-color: #191C1D;
-      border: 1px solid rgba(226, 219, 200, 0.14);
+      background-color: #0D1422;
+      border: 1px solid rgba(148, 163, 184, 0.18);
       border-radius: 15px;
       padding: 40px 32px;
       max-width: 520px;
       width: 100%;
       text-align: center;
-      box-shadow: 0 20px 44px rgba(0,0,0,0.55);
+      box-shadow: 0 22px 56px rgba(2, 6, 16, 0.64);
     }
     .badge {
       display: inline-block;
       padding: 4px 12px;
-      background: rgba(197, 164, 109, 0.14);
-      border: 1px solid rgba(197, 164, 109, 0.34);
+      background: rgba(91, 156, 255, 0.14);
+      border: 1px solid rgba(91, 156, 255, 0.42);
       border-radius: 7px;
-      color: #C5A46D;
+      color: #5B9CFF;
       font-size: 11px;
       font-weight: 700;
       letter-spacing: 1px;
@@ -45,18 +45,18 @@
       font-size: 64px;
       font-weight: 800;
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-      color: #F0EEE7;
+      color: #F1F5F9;
       margin-bottom: 8px;
     }
     h2 {
       font-size: 22px;
       font-weight: 700;
-      color: #F0EEE7;
+      color: #F1F5F9;
       margin-bottom: 12px;
     }
     p {
       font-size: 14px;
-      color: #C1BFB5;
+      color: #B4C0D4;
       line-height: 1.6;
       margin-bottom: 32px;
     }
@@ -71,27 +71,33 @@
       align-items: center;
       justify-content: center;
       padding: 12px 24px;
-      border-radius: 7px;
+      border-radius: 10px;
       font-size: 14px;
       font-weight: 600;
       text-decoration: none;
-      transition: background 0.15s ease, color 0.15s ease;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
     }
     a.btn-primary {
-      background-color: #C5A46D;
-      color: #0B0C0D;
+      background-color: #2563EB;
+      color: #FFFFFF;
+      border: 1px solid #3B82F6;
     }
     a.btn-primary:hover {
-      background-color: #E0C18A;
+      background-color: #3B82F6;
+      border-color: #5B9CFF;
     }
     a.btn-secondary {
-      background-color: #202424;
-      color: #F0EEE7;
-      border: 1px solid rgba(226, 219, 200, 0.22);
+      background-color: #111C2D;
+      color: #F1F5F9;
+      border: 1px solid rgba(148, 163, 184, 0.26);
     }
     a.btn-secondary:hover {
-      background-color: #292E2D;
-      color: #F0EEE7;
+      background-color: #17243A;
+      color: #FFFFFF;
+    }
+    a.btn:focus-visible {
+      outline: 2px solid #5B9CFF;
+      outline-offset: 2px;
     }
   </style>
 </head>
